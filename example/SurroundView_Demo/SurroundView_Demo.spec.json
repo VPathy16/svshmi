@@ -1,0 +1,79 @@
+{
+  "generator": "4.0.0",
+  "project": {
+    "name": "SurroundView_Demo",
+    "width": 1920,
+    "height": 720
+  },
+  "vehicle": {
+    "length": 4.6,
+    "width": 1.9,
+    "wheelbase": 2.9
+  },
+  "layout": {
+    "iconBar": "left",
+    "appearance": "night",
+    "features": {
+      "view_2d": true,
+      "view_3d": true,
+      "around_mirror": true,
+      "blind_mirror": true,
+      "settings": true
+    }
+  },
+  "view2d": {
+    "defaultCamera": "front",
+    "viewWidth": 1280,
+    "viewHeight": 720,
+    "staticGuidelines": true,
+    "dynamicGuidelines": true,
+    "topViewGuidelines": true,
+    "quickSettings": true
+  },
+  "view3d": {
+    "carpetWidth": 3.4,
+    "carpetLength": 5.6,
+    "bowlRadius": 3.6,
+    "bowlHeight": 2.6,
+    "yaw": -28,
+    "elevation": 34,
+    "guidelines": true
+  },
+  "mirrors": {
+    "aroundPosition": "top",
+    "aroundTrigger": "reverse"
+  },
+  "behavior": {
+    "openOnReverse": true,
+    "closeAboveSpeed": true,
+    "closeSpeed": 15,
+    "earlyRvc": true,
+    "earlyRvcFit": "fill"
+  },
+  "signals": {
+    "vehicle.speed": true,
+    "vehicle.gear": true,
+    "vehicle.steering_angle": true,
+    "vehicle.turn_indicator": true,
+    "camera.fault": true,
+    "camera.feed": true,
+    "camera.early_rvc": true,
+    "body.door_open": false,
+    "sensor.ultrasonic_distance": true,
+    "sensor.cross_traffic_distance": true
+  },
+  "packs": {
+    "view_2d": true,
+    "view_3d": true,
+    "around_mirror": true,
+    "blind_mirror": true,
+    "settings": false
+  },
+  "attachments": {
+    "view_2d": [],
+    "view_3d": [],
+    "around_mirror": [],
+    "blind_mirror": [],
+    "settings": []
+  }
+}

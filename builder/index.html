@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guided Builder for Godot</title>
+<meta name="claude:search" content="Guided Builder is a configurator that generates a Godot 4 surround view HMI project. Pick the views, icon set position, display resolution, guidelines, bowl and carpet sizes, mirror views and vehicle signals; the generated GDScript, scenes and typed signal data classes update live beside a preview of the screen. Download the project as a zip. An engineering tool with a section list, a dimensioned preview, an inspector and a code browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&amp;family=Barlow:wght@400;500;600&amp;family=Barlow+Semi+Condensed:wght@500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="12" cy="10.5" rx="10.5" ry="5" stroke="currentColor" stroke-width="1.4" opacity=".45"/><ellipse cx="12" cy="13.5" rx="8" ry="3.8" stroke="currentColor" stroke-width="1.6"/><rect x="9.6" y="7.5" width="4.8" height="9.5" rx="1.6" fill="currentColor"/></svg>
+      <span>Guided Builder</span>
+    </div>
+    <div class="proj" id="proj"></div>
+    <span class="grow"></span>
+    <span class="toast" id="toast" role="status" aria-live="polite"></span>
+    <span class="status" id="status" data-level="ok">Ready</span>
+    <button type="button" class="btn primary" id="download"><span class="long">Download project .zip</span><span class="short">Download .zip</span></button>
+  </header>
+
+  <div class="work">
+    <nav class="nav" id="nav" aria-label="Sections"></nav>
+
+    <div class="center">
+      <section class="view" aria-label="Preview">
+        <div class="pane-head">
+          <h2>Preview</h2>
+          <span class="note" id="view-note"></span>
+          <span class="grow"></span>
+          <span class="note" id="scale-note"></span>
+        </div>
+        <div class="view-body" id="view-body">
+          <div class="frame" id="frame">
+            <div class="dim dim-x"><span id="dim-x"></span></div>
+            <div class="dim dim-y"><span id="dim-y"></span></div>
+            <div class="screen-wrap" id="screen-wrap"><div class="screen" id="screen"></div></div>
+          </div>
+        </div>
+        <div class="sim" id="sim" aria-label="Mock signal values"></div>
+      </section>
+
+      <section class="files" aria-label="Generated files">
+        <div class="pane-head">
+          <h2>Generated project</h2>
+          <span class="note" id="files-note"></span>
+          <select class="sel file-select" id="file-select" aria-label="File"></select>
+        </div>
+        <div class="tree" id="tree"></div>
+        <div class="code">
+          <div class="code-head">
+            <span class="path" id="code-path"></span>
+            <span class="meta" id="code-meta"></span>
+            <span class="grow"></span>
+            <button type="button" class="btn small" id="copy">Copy</button>
+          </div>
+          <pre id="code" tabindex="0" aria-label="File contents"></pre>
+        </div>
+      </section>
+    </div>
+
+    <aside class="insp" id="insp" aria-label="Settings for this section"></aside>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="assets.js"></script>
+<script src="generator.js"></script>
+<script src="preview.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
