@@ -6,6 +6,14 @@ A production-grade desktop engineering studio (**Vite + TypeScript + React + Ele
 
 Everything runs **100% offline** with bundled assets, JSZip, Three.js, and Manrope typography.
 
+## Live HMI Walkthrough
+
+24-second recording of the generated pure-C# Godot 4.8 HMI (`example/SurroundView_Demo/`): Standby → Open HMI → 2D camera ring selection → 3D orbital bowl presets & drag orbit with live wheel steering → BVM blind-spot mirror & turn indicator → Reverse AVM + left camera fault degradation → Settings toggles & brightness slider.
+
+![SVS HMI Live Demo — 2D/3D Orbit, Camera Selection, BVM/AVM, Fault & Settings](docs/media/svs_hmi_demo.gif)
+
+[Download full-resolution 1920×720 30 fps MP4](docs/media/svs_hmi_demo.mp4)
+
 ## Visual Showcase
 
 Captured directly from the generated pure-C# Godot 4.8 project (`example/SurroundView_Demo/`) at `1920×720`:
@@ -27,6 +35,7 @@ Captured directly from the generated pure-C# Godot 4.8 project (`example/Surroun
 | `assets/vehicle/` | Standardized 2024 Tesla Model 3 Highland PBR GLB (`car_suv.glb`), matched top-down sprite (`car_top_suv.png`), and CC-BY-4.0 attribution (`ATTRIBUTION.md`) |
 | `assets/fonts/` | Bundled Manrope typeface (SIL Open Font License, `OFL.txt`) |
 | `docs/images/` | Showcase screenshots captured from the generated Godot 4.8 C# project |
+| `docs/media/` | Animated walkthrough GIF and full-res `1920×720` MP4 demo video of the Godot 4.8 C# HMI |
 | `tools/` | Node, C#, and shell CLI tools (`gen_cli.js`, `fuzz_cli.js`, `zip_cli.js`, `CaptureDriver.cs`, `capture.tscn`, `shoot.sh`, `verify.sh`) |
 | `tests/` | Automated Node test suite verifying presets, validation, feature isolation, zero `.gd` output, multi-variant `dotnet build`, and C++17 CMake compilation |
 | `example/SurroundView_Demo/` | Reference pure-C# Godot 4.8 .NET + C++17 HardwareBuffer project generated from the default v5.0.0 spec |
