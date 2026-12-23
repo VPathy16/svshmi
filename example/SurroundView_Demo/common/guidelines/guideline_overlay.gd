@@ -1,9 +1,9 @@
 class_name GuidelineOverlay
 extends Control
-## Parking guidelines drawn over a camera view.
+## Calibrated parking guidelines drawn over a camera view.
 ##
-## Ground points are projected through a pinhole camera model. The defaults
-## match the mock frames; replace them with the calibration of the real camera.
+## Ground points are projected through the active camera calibration profile
+## (CameraCalibration) with safe depth clamping and optional distance labels.
 
 @export_group("Vehicle")
 @export var track_width_m := 1.9
@@ -13,23 +13,36 @@ extends Control
 @export var camera_height_m := 0.9
 @export var camera_pitch_deg := 22.0
 @export var horizontal_fov_deg := 130.0
+@export var active_cam: SignalEnums.Cam = SignalEnums.Cam.FRONT:
+	set(value):
+		active_cam = value
+		_sync_calibration()
+		queue_redraw()
 @export_group("Range")
 @export var near_m := 0.5
 @export var far_m := 3.0
 ## Writes the distance beside each cross bar.
-@export var show_distance_labels := false
+@export var show_distance_labels := true
 
 const RED := Color(1.0, 0.33, 0.33)
 const AMBER := Color(1.0, 0.78, 0.28)
 const GREEN := Color(0.3, 0.86, 0.56)
-const PATH := Color(0.2, 0.58, 1, 1)
+const PATH := Color(0.23, 0.51, 0.98, 1)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sync_calibration()
 	resized.connect(queue_redraw)
 	ViewState.settings.changed.connect(queue_redraw)
 	SignalHub.Vehicle.SteeringAngleChanged.connect(_on_steering_changed)
+
+
+func _sync_calibration() -> void:
+	var cal := CameraCalibration.get_camera(active_cam)
+	camera_height_m = float(cal.get("height_m", camera_height_m))
+	camera_pitch_deg = float(cal.get("pitch_deg", camera_pitch_deg))
+	horizontal_fov_deg = float(cal.get("fov_deg", horizontal_fov_deg))
 
 
 func _on_steering_changed(_value: float) -> void:
@@ -37,12 +50,12 @@ func _on_steering_changed(_value: float) -> void:
 
 
 ## Ground point in metres (x to the right, y ahead of the camera) to view pixels.
-## The image is scaled to cover the view, so the focal length follows the larger axis.
+## Guards against near-zero depth to prevent inverted projections under extreme pitch.
 func project(ground: Vector2) -> Vector2:
 	var pitch := deg_to_rad(camera_pitch_deg)
 	var cover := maxf(size.x, size.y * 1.7778)
-	var focal := cover * 0.5 / tan(deg_to_rad(horizontal_fov_deg) * 0.5)
-	var depth := ground.y * cos(pitch) + camera_height_m * sin(pitch)
+	var focal := cover * 0.5 / tan(deg_to_rad(clampf(horizontal_fov_deg, 40.0, 175.0)) * 0.5)
+	var depth := maxf(0.05, ground.y * cos(pitch) + camera_height_m * sin(pitch))
 	var down := camera_height_m * cos(pitch) - ground.y * sin(pitch)
 	return Vector2(size.x * 0.5 + focal * ground.x / depth, size.y * 0.5 + focal * down / depth)
 
@@ -76,7 +89,7 @@ func _draw_static() -> void:
 		draw_dashed_line(left, right, Color(1.0, 1.0, 1.0, 0.85), width * 0.45, width * 1.8)
 		if show_distance_labels:
 			var label := "%d m" % int(band[1])
-			draw_string_outline(font, right + Vector2(width * 2.0, font_size * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color(0.0, 0.0, 0.0, 0.5))
+			draw_string_outline(font, right + Vector2(width * 2.0, font_size * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color(0.0, 0.0, 0.0, 0.55))
 			draw_string(font, right + Vector2(width * 2.0, font_size * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
 
 

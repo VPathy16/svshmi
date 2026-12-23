@@ -1,0 +1,38 @@
+{
+  "schema": "svs.calibration.v1",
+  "aspect": 1.7777777777777777,
+  "cameras": {
+    "front": {
+      "height_m": 0.9,
+      "pitch_deg": 22,
+      "fov_deg": 130,
+      "outset_m": 0.06,
+      "ahead_m": 0,
+      "k1": 0
+    },
+    "rear": {
+      "height_m": 0.9,
+      "pitch_deg": 22,
+      "fov_deg": 130,
+      "outset_m": 0.06,
+      "ahead_m": 0,
+      "k1": 0
+    },
+    "left": {
+      "height_m": 1,
+      "pitch_deg": 30,
+      "fov_deg": 130,
+      "outset_m": 0.1,
+      "ahead_m": 0.2,
+      "k1": 0
+    },
+    "right": {
+      "height_m": 1,
+      "pitch_deg": 30,
+      "fov_deg": 130,
+      "outset_m": 0.1,
+      "ahead_m": 0.2,
+      "k1": 0
+    }
+  }
+}

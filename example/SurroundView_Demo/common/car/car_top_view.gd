@@ -6,9 +6,9 @@ extends Control
 
 enum Path { NONE, AHEAD, BEHIND, BY_GEAR }
 
-const ACCENT := Color(0.2, 0.58, 1, 1)
-const TRACK := Color(0.16, 0.18, 0.22, 1)
-const PATH_COLOR := Color(0.2, 0.58, 1, 1)
+const ACCENT := Color(0.23, 0.51, 0.98, 1)
+const TRACK := Color(0.145, 0.16, 0.192, 1)
+const PATH_COLOR := Color(0.23, 0.51, 0.98, 1)
 ## Metres from the body to the ring the view angle buttons sit on.
 const RING_M := 1.72
 ## Band colours, nearest first: red, amber, then green while far.
@@ -25,8 +25,10 @@ const PARKING_LIMITS_M: Array[float] = [0.55, 0.85, 1.15, 1.5]
 ## Crossing traffic lights the first band whose limit it is inside, in metres.
 const TRAFFIC_LIMITS_M: Array[float] = [3.0, 6.0, 10.0, 15.0]
 
-## Top-view artwork of the car, nose up.
+## Top-view artwork of the car, nose up (transparent PNG or SVG).
 @export var car_texture: Texture2D
+## Optional stitched 2D Bird-Eye View (BEV) surround camera feed behind the vehicle.
+@export var bev_texture: Texture2D
 @export var car_length_m := 4.6
 @export var car_width_m := 1.9
 @export var wheelbase_m := 2.9
@@ -90,13 +92,77 @@ func ring_point(index: int) -> Vector2:
 func _draw() -> void:
 	var unit := scale_px()
 	var half := Vector2(car_width_m, car_length_m) * 0.5
+	if bev_texture != null:
+		var tex_size := bev_texture.get_size()
+		if tex_size.x > 0.0 and tex_size.y > 0.0:
+			var zoom := maxf(size.x / tex_size.x, size.y / tex_size.y)
+			var src_size := size / zoom
+			var src := Rect2((tex_size - src_size) * 0.5, src_size)
+			draw_texture_rect_region(bev_texture, Rect2(Vector2.ZERO, size), src)
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.05, 0.07, 0.32))
+	_draw_fault_sectors(half)
 	if active_camera >= 0 and not SignalHub.Camera.GetFault(active_camera):
 		_draw_field_of_view(half)
 	_draw_arcs(half)
 	if path != Path.NONE and ViewState.settings.top_view_guidelines:
 		_draw_path(half)
 	if car_texture != null:
-		draw_texture_rect(car_texture, Rect2(to_px(-half * 1.06), half * 2.12 * unit), false)
+		var tex_sz := car_texture.get_size()
+		var draw_h := half.y * 2.18 * unit
+		var draw_w := draw_h * (tex_sz.x / maxf(1.0, tex_sz.y)) if tex_sz.y > 0.0 else half.x * 2.2 * unit
+		var car_rect := Rect2(size * 0.5 - Vector2(draw_w, draw_h) * 0.5, Vector2(draw_w, draw_h))
+		draw_texture_rect(car_texture, Rect2(car_rect.position + Vector2(0.0, 5.0), car_rect.size), false, Color(0.0, 0.0, 0.0, 0.52))
+		draw_texture_rect(car_texture, car_rect, false)
+
+
+## Blacks out the stitched top-view ground sector for any camera reporting a fault.
+func _draw_fault_sectors(half: Vector2) -> void:
+	var fl := to_px(Vector2(-half.x, -half.y))
+	var fr := to_px(Vector2(half.x, -half.y))
+	var rr := to_px(Vector2(half.x, half.y))
+	var rl := to_px(Vector2(-half.x, half.y))
+	var tl := Vector2(0.0, 0.0)
+	var tr := Vector2(size.x, 0.0)
+	var br := Vector2(size.x, size.y)
+	var bl := Vector2(0.0, size.y)
+	var polys: Array[PackedVector2Array] = [
+		PackedVector2Array([tl, tr, fr, fl]),
+		PackedVector2Array([rl, rr, br, bl]),
+		PackedVector2Array([tl, fl, rl, bl]),
+		PackedVector2Array([fr, tr, br, rr]),
+	]
+	var seams: Array = [
+		[fl, tl, fr, tr],
+		[rl, bl, rr, br],
+		[fl, tl, rl, bl],
+		[fr, tr, rr, br],
+	]
+	var labels: Array[String] = ["FRONT FAULT", "REAR FAULT", "LEFT FAULT", "RIGHT FAULT"]
+	var label_pts: Array[Vector2] = [
+		Vector2(size.x * 0.5, fl.y * 0.64),
+		Vector2(size.x * 0.5, rr.y + (size.y - rr.y) * 0.36),
+		Vector2(fl.x * 0.48, size.y * 0.5 + 66.0),
+		Vector2(fr.x + (size.x - fr.x) * 0.52, size.y * 0.5 + 66.0),
+	]
+	var font := get_theme_default_font()
+	var fsize := maxi(11, int(size.x * 0.023))
+	for side in 4:
+		if not SignalHub.Camera.GetFault(side):
+			continue
+		draw_colored_polygon(polys[side], Color(0.015, 0.018, 0.024, 0.97))
+		var s: Array = seams[side]
+		draw_line(s[0], s[1], Color(0.95, 0.28, 0.26, 0.90), 2.0, true)
+		draw_line(s[2], s[3], Color(0.95, 0.28, 0.26, 0.90), 2.0, true)
+		draw_line(s[0], s[2], Color(0.95, 0.28, 0.26, 0.72), 2.0, true)
+		var c := label_pts[side]
+		var tri_r := 8.5
+		var tri_y := c.y - fsize * 1.65
+		var tri := PackedVector2Array([Vector2(c.x, tri_y - tri_r), Vector2(c.x - tri_r * 1.12, tri_y + tri_r * 0.85), Vector2(c.x + tri_r * 1.12, tri_y + tri_r * 0.85)])
+		draw_colored_polygon(tri, Color(0.95, 0.28, 0.26, 0.24))
+		draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(0.98, 0.36, 0.34, 0.96), 1.8, true)
+		var txt := labels[side]
+		var dim := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
+		draw_string(font, Vector2(c.x - dim.x * 0.5, c.y + fsize * 0.35), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.98, 0.78, 0.76, 0.96))
 
 
 ## A soft fan from the camera position, fading out with distance.

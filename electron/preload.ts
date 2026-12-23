@@ -1,0 +1,56 @@
+import { contextBridge, ipcRenderer } from 'electron';
+
+export interface ToolProbeResult {
+  ok: boolean;
+  path: string;
+  version: string;
+}
+
+export interface DetectedTools {
+  platform: string;
+  arch: string;
+  dotnet: ToolProbeResult;
+  godot: ToolProbeResult;
+}
+
+export interface BuildLogChunk {
+  runId: string;
+  stream: 'meta' | 'stdout' | 'stderr';
+  text: string;
+}
+
+const api = {
+  isElectron: true,
+  detectTools: (customGodot?: string): Promise<DetectedTools> =>
+    ipcRenderer.invoke('svs:detect-tools', customGodot),
+  pickDirectory: (title?: string): Promise<string | null> =>
+    ipcRenderer.invoke('svs:pick-directory', title),
+  pickGodotBinary: (): Promise<string | null> =>
+    ipcRenderer.invoke('svs:pick-godot-binary'),
+  exportProject: (payload: {
+    rootDir: string;
+    projectName: string;
+    files: Array<{ path: string; content?: string; base64?: string }>;
+  }): Promise<{ ok: boolean; targetRoot: string; written: number }> =>
+    ipcRenderer.invoke('svs:export-project', payload),
+  saveSpec: (defaultName: string, jsonText: string): Promise<string | null> =>
+    ipcRenderer.invoke('svs:save-spec', defaultName, jsonText),
+  openSpec: (): Promise<{ filePath: string; content: string } | null> =>
+    ipcRenderer.invoke('svs:open-spec'),
+  openPath: (targetPath: string): Promise<boolean> =>
+    ipcRenderer.invoke('svs:open-path', targetPath),
+  runBuildStep: (payload: {
+    runId: string;
+    cwd: string;
+    step: 'dotnet_build' | 'check_deps' | 'export_packs' | 'full_export';
+    godotBinary?: string;
+  }): Promise<{ code: number; cmdLine: string }> =>
+    ipcRenderer.invoke('svs:run-build-step', payload),
+  onBuildLog: (listener: (chunk: BuildLogChunk) => void): (() => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, chunk: BuildLogChunk) => listener(chunk);
+    ipcRenderer.on('svs:build-log', wrapped);
+    return () => ipcRenderer.removeListener('svs:build-log', wrapped);
+  },
+};
+
+contextBridge.exposeInMainWorld('svsDesktop', api);

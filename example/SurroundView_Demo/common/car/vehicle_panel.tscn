@@ -1,11 +1,29 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://common/car/vehicle_panel.gd" id="1"]
 [ext_resource type="Script" path="res://common/car/car_top_view.gd" id="2"]
-[ext_resource type="Texture2D" path="res://common/car/car_top.svg" id="3"]
+[ext_resource type="Texture2D" path="res://common/car/car_top_suv.png" id="3"]
 [ext_resource type="Texture2D" path="res://common/icons/video.svg" id="4"]
+[ext_resource type="Texture2D" path="res://common/mock/feeds/bev_top.jpg" id="5"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bev_pill"]
+content_margin_left = 10.0
+content_margin_top = 4.0
+content_margin_right = 10.0
+content_margin_bottom = 4.0
+bg_color = Color(0.04, 0.055, 0.08, 0.78)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1.0, 1.0, 1.0, 0.14)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
 
 [node name="VehiclePanel" type="PanelContainer"]
+clip_children = 2
 theme_type_variation = &"Card"
 script = ExtResource("1")
 
@@ -24,6 +42,20 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2")
 car_texture = ExtResource("3")
+bev_texture = ExtResource("5")
+
+[node name="BevTag" type="PanelContainer" parent="Body"]
+layout_mode = 0
+offset_left = 12.0
+offset_top = 12.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bev_pill")
+
+[node name="BevTagLabel" type="Label" parent="Body/BevTag"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.86, 0.90, 0.96, 0.92)
+text = "360° TOP VIEW"
 
 [node name="Angle0" type="Button" parent="Body"]
 unique_name_in_owner = true

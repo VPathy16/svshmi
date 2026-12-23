@@ -1,0 +1,18 @@
+[configuration]
+
+entry_symbol = "svs_hwbuffer_library_init"
+compatibility_minimum = "4.8"
+reloadable = true
+
+[libraries]
+
+android.debug.arm64 = "res://native/hwbuffer_camera/bin/libsvs_hwbuffer_gdext.android.arm64.so"
+android.release.arm64 = "res://native/hwbuffer_camera/bin/libsvs_hwbuffer_gdext.android.arm64.so"
+linux.debug.x86_64 = "res://native/hwbuffer_camera/bin/libsvs_hwbuffer_gdext.so"
+linux.release.x86_64 = "res://native/hwbuffer_camera/bin/libsvs_hwbuffer_gdext.so"
+linux.debug.arm64 = "res://native/hwbuffer_camera/bin/libsvs_hwbuffer_gdext.arm64.so"
+linux.release.arm64 = "res://native/hwbuffer_camera/bin/libsvs_hwbuffer_gdext.arm64.so"
+windows.debug.x86_64 = "res://native/hwbuffer_camera/bin/svs_hwbuffer_gdext.dll"
+windows.release.x86_64 = "res://native/hwbuffer_camera/bin/svs_hwbuffer_gdext.dll"
+macos.debug = "res://native/hwbuffer_camera/bin/libsvs_hwbuffer_gdext.dylib"
+macos.release = "res://native/hwbuffer_camera/bin/libsvs_hwbuffer_gdext.dylib"

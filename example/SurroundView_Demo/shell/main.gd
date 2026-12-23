@@ -1,18 +1,10 @@
 extends Control
 ## Shell: the view area, the vehicle panel beside it, which every view shares,
-## the status bar above that panel, and the dock.
+## the status bar above that panel, safety degraded banner, and the dock.
 ##
-## ViewState says whether the surround view is open. Closed, only the standby
-## screen shows. While the early rear camera is up, it covers the display and
-## everything else is hidden.
-##
-## The view area has the pixel size of the camera view: 1280 x 720. The dock
-## floats over one edge of it and tells every view how much room it takes.
-##
-## Views are exclusive and fill the view host. Overlays (the mirror views)
-## float over them and decide for themselves when to show. Every feature is
-## addressed by scene path only, so it can ship in its own pack or be left
-## out without touching this script.
+## ViewState drives the lifecycle state machine (STANDBY / OPEN / REVERSE_HOLD /
+## EARLY_RVC / DEGRADED). Features are addressed by scene path only so each can
+## ship in its own .pck pack without modifying this shell.
 
 const VIEWS := {
 	&"view_2d": "res://features/view_2d/view_2d.tscn",
@@ -28,10 +20,11 @@ const PACK_DIR := "packs"
 const FADE_SECONDS := 0.18
 ## Room the dock takes from each edge of the view area, in pixels: left, top,
 ## right, bottom. Views keep their own buttons and labels inside it.
-const SAFE_MARGINS: Array[int] = [132, 0, 0, 0]
+const SAFE_MARGINS: Array[int] = [0, 0, 0, 0]
 const GEARS := ["P", "R", "N", "D"]
 ## The early rear camera, which covers the whole display while its signal is up.
 const EARLY_RVC := "res://features/early_rvc/early_rvc.tscn"
+const DIAG_HUD := "res://common/diagnostics/diagnostics_hud.tscn"
 
 @onready var _stage: Control = %Stage
 @onready var _side: Control = %Side
@@ -45,6 +38,13 @@ const EARLY_RVC := "res://features/early_rvc/early_rvc.tscn"
 @onready var _clock_timer: Timer = %ClockTimer
 @onready var _speed: Label = %Speed
 @onready var _gear: Label = %Gear
+@onready var _gear_chip: PanelContainer = %GearChip
+@onready var _cam_health: Label = %CamHealth
+@onready var _cam_health_chip: PanelContainer = %CamHealthChip
+@onready var _safety_banner: Control = %SafetyBanner
+@onready var _safety_label: Label = %SafetyLabel
+@onready var _hold_pill: Control = %HoldPill
+@onready var _hold_label: Label = %HoldLabel
 
 var _views := {}
 var _overlays := {}
@@ -78,15 +78,57 @@ func _ready() -> void:
 	_on_speed_changed(SignalHub.Vehicle.Speed)
 	SignalHub.Vehicle.GearChanged.connect(_on_gear_changed)
 	_on_gear_changed(SignalHub.Vehicle.Gear)
+	SignalHub.Camera.FaultChanged.connect(_on_camera_fault_changed)
+	_refresh_cam_health()
 	if ResourceLoader.exists(EARLY_RVC):
 		_early = _instantiate(EARLY_RVC)
 		if _early != null:
 			add_child(_early)
 			_early.visibility_changed.connect(_refresh_layers)
+	if ResourceLoader.exists(DIAG_HUD):
+		var hud_scene := load(DIAG_HUD) as PackedScene
+		if hud_scene != null:
+			var hud := hud_scene.instantiate() as Control
+			if hud != null:
+				add_child(hud)
 	_open_button.pressed.connect(ViewState.open_view)
 	ViewState.open_changed.connect(_on_open_changed)
+	ViewState.mode_changed.connect(_on_mode_changed)
 	ViewState.view_requested.connect(show_view)
+	ViewState.hold_changed.connect(_on_hold_changed)
 	_refresh_layers()
+	_refresh_safety_banner()
+
+
+func _on_camera_fault_changed(_index: int, _faulted: bool) -> void:
+	_refresh_cam_health()
+
+
+func _refresh_cam_health() -> void:
+	var ok := 0
+	for i in SignalEnums.CAM_COUNT:
+		if not SignalHub.Camera.GetFault(i):
+			ok += 1
+	var box := _cam_health_chip.get_theme_stylebox(&"panel").duplicate() as StyleBoxFlat
+	if ok == SignalEnums.CAM_COUNT:
+		_cam_health.text = "●  4/4 CAM"
+		_cam_health.add_theme_color_override(&"font_color", Color(0.32, 0.90, 0.58))
+		if box != null:
+			box.bg_color = Color(0.06, 0.19, 0.12, 0.94)
+			box.border_color = Color(0.20, 0.78, 0.46, 0.50)
+			_cam_health_chip.add_theme_stylebox_override(&"panel", box)
+	else:
+		_cam_health.text = "▲  %d/%d FAULT" % [ok, SignalEnums.CAM_COUNT]
+		_cam_health.add_theme_color_override(&"font_color", Color(1.0, 0.44, 0.42))
+		if box != null:
+			box.bg_color = Color(0.28, 0.06, 0.08, 0.94)
+			box.border_color = Color(0.96, 0.30, 0.28, 0.72)
+			_cam_health_chip.add_theme_stylebox_override(&"panel", box)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12:
+		ViewState.toggle_diagnostics()
 
 
 ## Shows the open view, the standby screen, or nothing but the early rear camera.
@@ -98,10 +140,28 @@ func _refresh_layers() -> void:
 	_dock.visible = shown
 	_standby.visible = not ViewState.open and not early
 	_open_button.disabled = not ViewState.can_open()
+	_refresh_safety_banner()
 
 
 func _on_open_changed(_value: bool) -> void:
 	_refresh_layers()
+
+
+func _on_mode_changed(_mode: int) -> void:
+	_refresh_safety_banner()
+
+
+func _refresh_safety_banner() -> void:
+	var show_banner: bool = ViewState.degraded and _stage.visible
+	_safety_banner.visible = show_banner
+	if show_banner:
+		_safety_label.text = "DEGRADED: %s  —  Check surroundings directly" % ViewState.degraded_reason
+
+
+func _on_hold_changed(remaining_sec: float) -> void:
+	_hold_pill.visible = remaining_sec > 0.05 and _stage.visible
+	if _hold_pill.visible:
+		_hold_label.text = "Hold  %.1fs" % remaining_sec
 
 
 ## The buttons of the dock that stand for a feature.
@@ -126,6 +186,15 @@ func _on_speed_changed(value: float) -> void:
 
 func _on_gear_changed(value: SignalEnums.Gear) -> void:
 	_gear.text = GEARS[value]
+	if value == SignalEnums.Gear.REVERSE:
+		var rbox := StyleBoxFlat.new()
+		rbox.bg_color = Color(0.76, 0.14, 0.16, 1.0)
+		rbox.set_corner_radius_all(9)
+		_gear_chip.add_theme_stylebox_override(&"panel", rbox)
+		_gear.add_theme_color_override(&"font_color", Color(1, 1, 1, 1))
+	else:
+		_gear_chip.remove_theme_stylebox_override(&"panel")
+		_gear.remove_theme_color_override(&"font_color")
 	_open_button.disabled = not ViewState.can_open()
 
 

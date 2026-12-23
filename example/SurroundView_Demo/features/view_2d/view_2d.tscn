@@ -1,10 +1,8 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://features/view_2d/view_2d.gd" id="1"]
 [ext_resource type="Script" path="res://common/camera/camera_view.gd" id="2"]
 [ext_resource type="Script" path="res://common/guidelines/guideline_overlay.gd" id="3"]
-[ext_resource type="Texture2D" path="res://common/icons/video.svg" id="4"]
-[ext_resource type="Texture2D" path="res://common/icons/tune.svg" id="5"]
 
 [node name="View2D" type="Control"]
 layout_mode = 3
@@ -15,7 +13,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
 
-[node name="Frame" type="AspectRatioContainer" parent="."]
+[node name="Frame" type="Control" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -23,10 +21,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-ratio = 1.7778
 
 [node name="FeedArea" type="Control" parent="Frame"]
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="FeedCard" type="Panel" parent="Frame/FeedArea"]
 clip_children = 2
@@ -85,90 +87,9 @@ mouse_filter = 2
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Tools" type="HBoxContainer" parent="Frame/FeedArea/Safe/Chrome"]
-layout_mode = 1
-anchors_preset = 0
-offset_left = 16.0
-offset_top = 16.0
-offset_right = 16.0
-offset_bottom = 16.0
-theme_override_constants/separation = 10
-
-[node name="Selector" type="OptionButton" parent="Frame/FeedArea/Safe/Chrome/Tools"]
-unique_name_in_owner = true
-layout_mode = 2
-tooltip_text = "Choose a camera"
-theme_type_variation = &"CameraSelect"
-
-[node name="Glyph" type="TextureRect" parent="Frame/FeedArea/Safe/Chrome/Tools/Selector"]
-layout_mode = 1
-anchors_preset = 4
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_left = 18.0
-offset_top = -13
-offset_right = 44.0
-offset_bottom = 13
-grow_vertical = 2
-mouse_filter = 2
-texture = ExtResource("4")
-expand_mode = 1
-
-[node name="Tune" type="Button" parent="Frame/FeedArea/Safe/Chrome/Tools"]
-unique_name_in_owner = true
-layout_mode = 2
-tooltip_text = "Guidelines and brightness"
-theme_type_variation = &"GlassIcon"
-toggle_mode = true
-icon = ExtResource("5")
-icon_alignment = 1
-
-[node name="QuickPanel" type="PanelContainer" parent="Frame/FeedArea/Safe/Chrome"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(303, 0)
-layout_mode = 1
-anchors_preset = 0
-offset_left = 16.0
-offset_top = 80.0
-offset_right = 16.0
-offset_bottom = 80.0
-theme_type_variation = &"GlassCard"
-
-[node name="Rows" type="VBoxContainer" parent="Frame/FeedArea/Safe/Chrome/QuickPanel"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="QuickGuidelines" type="CheckButton" parent="Frame/FeedArea/Safe/Chrome/QuickPanel/Rows"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"GlassSwitch"
-text = "Guidelines"
-
-[node name="BrightnessRow" type="HBoxContainer" parent="Frame/FeedArea/Safe/Chrome/QuickPanel/Rows"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="Label" type="Label" parent="Frame/FeedArea/Safe/Chrome/QuickPanel/Rows/BrightnessRow"]
-layout_mode = 2
-theme_type_variation = &"PillLabel"
-text = "Brightness"
-
-[node name="QuickBrightness" type="HSlider" parent="Frame/FeedArea/Safe/Chrome/QuickPanel/Rows/BrightnessRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(110, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-tooltip_text = "Camera brightness"
-theme_type_variation = &"GlassSlider"
-min_value = 0.6
-max_value = 1.4
-step = 0.05
-value = 1.0
-
 [node name="NearestPill" type="PanelContainer" parent="Frame/FeedArea/Safe/Chrome"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0

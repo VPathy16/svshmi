@@ -1,9 +1,12 @@
 {
-  "generator": "4.0.0",
+  "generator": "5.0.0",
   "project": {
     "name": "SurroundView_Demo",
     "width": 1920,
-    "height": 720
+    "height": 720,
+    "packageId": "com.oem.svshmi",
+    "version": "1.0.0",
+    "buildNumber": 1
   },
   "vehicle": {
     "length": 4.6,
@@ -23,32 +26,110 @@
   },
   "view2d": {
     "defaultCamera": "front",
-    "viewWidth": 1280,
-    "viewHeight": 720,
+    "viewWidth": 1176,
+    "viewHeight": 688,
     "staticGuidelines": true,
     "dynamicGuidelines": true,
+    "distanceLabels": true,
     "topViewGuidelines": true,
-    "quickSettings": true
+    "quickSettings": false
   },
   "view3d": {
     "carpetWidth": 3.4,
     "carpetLength": 5.6,
-    "bowlRadius": 3.6,
+    "bowlRadius": 4.8,
     "bowlHeight": 2.6,
     "yaw": -28,
     "elevation": 34,
-    "guidelines": true
+    "guidelines": true,
+    "pinchZoom": true
   },
   "mirrors": {
     "aroundPosition": "top",
     "aroundTrigger": "reverse"
   },
+  "calibration": {
+    "runtimeOverride": true,
+    "front": {
+      "height": 0.9,
+      "pitch": 22,
+      "fov": 130,
+      "outset": 0.06,
+      "ahead": 0,
+      "distortion": 0
+    },
+    "rear": {
+      "height": 0.9,
+      "pitch": 22,
+      "fov": 130,
+      "outset": 0.06,
+      "ahead": 0,
+      "distortion": 0
+    },
+    "left": {
+      "height": 1,
+      "pitch": 30,
+      "fov": 130,
+      "outset": 0.1,
+      "ahead": 0.2,
+      "distortion": 0
+    },
+    "right": {
+      "height": 1,
+      "pitch": 30,
+      "fov": 130,
+      "outset": 0.1,
+      "ahead": 0.2,
+      "distortion": 0
+    }
+  },
+  "hwbuffer": {
+    "enabled": true,
+    "backend": "dual_hal",
+    "pixelFormat": "NV12",
+    "frameWidth": 1280,
+    "frameHeight": 800,
+    "targetFps": 30,
+    "zeroCopyExternalTexture": true,
+    "exportCAbi": true,
+    "queuePolicy": "latest_drop_old",
+    "autoDisableMock": true
+  },
   "behavior": {
     "openOnReverse": true,
     "closeAboveSpeed": true,
     "closeSpeed": 15,
+    "closeHysteresis": 3,
+    "reverseHoldSec": 4,
     "earlyRvc": true,
     "earlyRvcFit": "fill"
+  },
+  "safety": {
+    "signalWatchdog": true,
+    "signalTimeoutMs": 1000,
+    "frameWatchdog": true,
+    "frameTimeoutMs": 500,
+    "degradedBanner": true,
+    "clampInputs": true,
+    "threadSafeQueue": true
+  },
+  "bridge": {
+    "platform": "android_vhal",
+    "cameraPipeline": "auto",
+    "diagnosticsHud": true
+  },
+  "deploy": {
+    "targets": {
+      "android_automotive": true,
+      "linux_ivi": true,
+      "windows": false,
+      "macos": false
+    },
+    "androidMinSdk": 30,
+    "androidTargetSdk": 34,
+    "androidArch": "arm64-v8a",
+    "linuxArch": "x86_64",
+    "renderer": "gl_compatibility"
   },
   "signals": {
     "vehicle.speed": true,

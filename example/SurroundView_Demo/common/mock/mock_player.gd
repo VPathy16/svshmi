@@ -38,6 +38,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time = fmod(_time + delta, LOOP_SECONDS)
+	SignalHub.Vehicle.Touch()
 	var reversing := _time < REVERSE_UNTIL
 	SignalHub.Camera.EarlyRvc = _time < EARLY_RVC_UNTIL
 	SignalHub.Vehicle.Gear = SignalEnums.Gear.REVERSE if reversing else SignalEnums.Gear.DRIVE
@@ -55,6 +56,11 @@ func _process(delta: float) -> void:
 	else:
 		SignalHub.Vehicle.TurnIndicator = SignalEnums.TurnIndicator.OFF
 	SignalHub.Camera.SetFault(SignalEnums.Cam.LEFT, _time >= 17.5 and _time < 19.5)
+	var pipeline := get_node_or_null("/root/CameraPipeline")
+	if pipeline != null and pipeline.has_method(&"notify_frame"):
+		for cam in SignalEnums.CAM_COUNT:
+			if not SignalHub.Camera.GetFault(cam):
+				pipeline.call(&"notify_frame", cam)
 	for index in SignalEnums.ULTRASONIC_DISTANCE_COUNT:
 		SignalHub.Sensor.SetUltrasonicDistance(index, snappedf(1.0 + 0.8 * sin(_time * 0.9 + index * 0.55), 0.05))
 	# traffic sweeps in towards each side in turn: 21 m away down to 1 m

@@ -1,6 +1,6 @@
 class_name AndroidCameraSource
 extends Node
-## Zero-copy camera frames on Android.
+## Zero-copy camera frames on Android Automotive (EVS / HardwareBuffer).
 ##
 ## Binds one ExternalTexture per camera to SignalHub.Camera. An Android plugin
 ## that receives HardwareBuffer frames from the camera service passes each
@@ -31,6 +31,9 @@ func attach() -> bool:
 func push_buffer(cam: SignalEnums.Cam, external_buffer_id: int) -> void:
 	if cam < _textures.size():
 		_textures[cam].call(&"set_external_buffer_id", external_buffer_id)
+		var pipeline := get_node_or_null("/root/CameraPipeline")
+		if pipeline != null and pipeline.has_method(&"notify_frame"):
+			pipeline.call(&"notify_frame", cam)
 
 
 ## OpenGL texture id for plugins that render through a SurfaceTexture instead.

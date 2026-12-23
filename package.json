@@ -1,0 +1,72 @@
+{
+  "name": "svs-hmi-studio",
+  "version": "5.0.0",
+  "description": "SVS HMI Studio — Production-grade desktop generator and simulator for Godot 4 automotive surround view HMIs.",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "desktop:dev": "npm run build:electron && concurrently -k \"vite\" \"wait-on http://localhost:5173 && ELECTRON_START_URL=http://localhost:5173 electron .\"",
+    "desktop:start": "npm run build && npm run build:electron && electron .",
+    "desktop:pack": "npm run build && npm run build:electron && electron-builder --dir",
+    "desktop:dist": "npm run build && npm run build:electron && electron-builder",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "test": "node --test tests/generator.test.mjs",
+    "sync:example": "node tools/zip_cli.js example"
+  },
+  "build": {
+    "appId": "com.svshmi.studio",
+    "productName": "SVS HMI Studio",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "assets/**/*",
+      "builder/generator.js",
+      "builder/assets.js"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Development"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.developer-tools"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    }
+  },
+  "dependencies": {
+    "jszip": "^3.10.1",
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.170.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.0",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "wait-on": "^8.0.1"
+  }
+}

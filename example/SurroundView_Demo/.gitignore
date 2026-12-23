@@ -1,3 +1,8 @@
 .godot/
+build/android/
+build/linux/
+build/windows/
+build/macos/
 build/packs/
+native/hwbuffer_camera/build/
 *.pck

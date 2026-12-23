@@ -4,10 +4,11 @@
 
 [sub_resource type="Environment" id="Environment_world"]
 background_mode = 1
-background_color = Color(0.043, 0.052, 0.07, 1)
+background_color = Color(0.03, 0.035, 0.045, 1)
 ambient_light_source = 2
-ambient_light_color = Color(1, 1, 1, 1)
-ambient_light_energy = 0.7
+ambient_light_color = Color(0.92, 0.96, 1, 1)
+ambient_light_energy = 0.45
+tonemap_mode = 2
 
 [sub_resource type="StandardMaterial3D" id="Material_paint"]
 vertex_color_use_as_albedo = true
@@ -21,7 +22,7 @@ roughness = 0.9
 [sub_resource type="StandardMaterial3D" id="Material_carpet"]
 transparency = 1
 shading_mode = 0
-albedo_color = Color(0.09, 0.21, 0.349, 0.9)
+albedo_color = Color(0.025, 0.03, 0.04, 0.9)
 
 [sub_resource type="CylinderMesh" id="Mesh_wheel"]
 material = SubResource("Material_tyre")
@@ -32,7 +33,7 @@ radial_segments = 24
 
 [sub_resource type="PlaneMesh" id="Mesh_carpet"]
 material = SubResource("Material_carpet")
-size = Vector2(3.4, 5.6)
+size = Vector2(2.014, 4.784)
 
 [node name="View3D" type="Control"]
 layout_mode = 3
@@ -77,8 +78,14 @@ render_target_update_mode = 4
 environment = SubResource("Environment_world")
 
 [node name="Sun" type="DirectionalLight3D" parent="Card/ViewportContainer/Viewport/World"]
-transform = Transform3D(0.81915, -0.48642, 0.30395, 0, 0.52992, 0.84805, -0.57358, -0.69468, 0.43408, 0, 6, 0)
-light_energy = 1.05
+transform = Transform3D(0.78801, -0.45753, 0.41196, 0, 0.66913, 0.74314, -0.61566, -0.58561, 0.52728, 0, 7, 0)
+light_energy = 0.92
+shadow_enabled = true
+
+[node name="RimLight" type="DirectionalLight3D" parent="Card/ViewportContainer/Viewport/World"]
+transform = Transform3D(-0.78801, 0.32625, -0.52211, 0, 0.84805, 0.52992, 0.61566, 0.41758, -0.66827, 0, 5, 0)
+light_color = Color(0.76, 0.88, 1, 1)
+light_energy = 0.42
 
 [node name="Bowl" type="MeshInstance3D" parent="Card/ViewportContainer/Viewport/World"]
 unique_name_in_owner = true
@@ -91,6 +98,7 @@ mesh = SubResource("Mesh_carpet")
 unique_name_in_owner = true
 
 [node name="Car" type="Node3D" parent="Card/ViewportContainer/Viewport/World"]
+unique_name_in_owner = true
 
 [node name="Body" type="MeshInstance3D" parent="Card/ViewportContainer/Viewport/World/Car"]
 unique_name_in_owner = true
@@ -118,7 +126,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
 
 [node name="Camera" type="Camera3D" parent="Card/ViewportContainer/Viewport/World/Pivot"]
 unique_name_in_owner = true
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 12.24)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 11.52)
 current = true
 fov = 42.0
 

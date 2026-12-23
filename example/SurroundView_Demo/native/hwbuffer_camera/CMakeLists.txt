@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.16)
+project(SurroundView_Demo_hwbuffer LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# 1. Standalone C++17 HardwareBuffer Core Library (zero Godot dependency).
+#    Link ANY C++ vehicle HAL, EVS daemon, or V4L2 service against svs_hwbuffer_core.
+add_library(svs_hwbuffer_core SHARED
+    src/camera_buffer_hub.cpp
+)
+target_include_directories(svs_hwbuffer_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+target_compile_definitions(svs_hwbuffer_core PRIVATE SVS_HWBUFFER_EXPORTS)
+if(MSVC)
+    target_compile_options(svs_hwbuffer_core PRIVATE /W4)
+else()
+    target_compile_options(svs_hwbuffer_core PRIVATE -Wall -Wextra -Werror)
+endif()
+
+if(ANDROID)
+    target_link_libraries(svs_hwbuffer_core PRIVATE android log)
+endif()
+
+# Standalone C++ caller verification executable
+add_executable(svs_cpp_caller_demo examples/sample_cpp_caller.cpp)
+target_link_libraries(svs_cpp_caller_demo PRIVATE svs_hwbuffer_core)
+if(UNIX AND NOT ANDROID)
+    find_package(Threads REQUIRED)
+    target_link_libraries(svs_cpp_caller_demo PRIVATE Threads::Threads)
+endif()
+
+# 2. Optional Godot 4 GDExtension target (pass -DGODOT_CPP_DIR=/path/to/godot-cpp).
+set(GODOT_CPP_DIR "" CACHE PATH "Path to godot-cpp checkout matching Godot 4.8")
+if(GODOT_CPP_DIR AND EXISTS "${GODOT_CPP_DIR}/CMakeLists.txt")
+    add_subdirectory("${GODOT_CPP_DIR}" godot-cpp EXCLUDE_FROM_ALL)
+    add_library(svs_hwbuffer_gdext SHARED
+        src/hwbuffer_camera_server.cpp
+        src/register_types.cpp
+    )
+    target_link_libraries(svs_hwbuffer_gdext PRIVATE svs_hwbuffer_core godot::cpp)
+    set_target_properties(svs_hwbuffer_gdext PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
+    )
+endif()

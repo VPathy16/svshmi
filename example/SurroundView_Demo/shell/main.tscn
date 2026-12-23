@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://shell/main.gd" id="1"]
 [ext_resource type="PackedScene" path="res://common/car/vehicle_panel.tscn" id="2"]
@@ -8,6 +8,70 @@
 [ext_resource type="Texture2D" path="res://common/icons/around_mirror.svg" id="6"]
 [ext_resource type="Texture2D" path="res://common/icons/blind_mirror.svg" id="7"]
 [ext_resource type="Texture2D" path="res://common/icons/settings.svg" id="8"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_status"]
+content_margin_left = 16.0
+content_margin_top = 6.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+bg_color = Color(0.043, 0.049, 0.062, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.085)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_cam_pill"]
+content_margin_left = 10.0
+content_margin_top = 4.0
+content_margin_right = 10.0
+content_margin_bottom = 4.0
+bg_color = Color(0.08, 0.22, 0.14, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.22, 0.72, 0.44, 0.45)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_safety"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.68, 0.11, 0.12, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1.0, 0.36, 0.34, 0.75)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hold"]
+content_margin_left = 12.0
+content_margin_top = 6.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+bg_color = Color(0.05, 0.10, 0.20, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.23, 0.51, 0.98, 0.65)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -25,7 +89,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.012, 0.016, 0.024, 1)
+color = Color(0, 0, 0, 1)
 
 [node name="ClockTimer" type="Timer" parent="."]
 unique_name_in_owner = true
@@ -34,10 +98,10 @@ autostart = true
 [node name="Stage" type="Control" parent="."]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 0.0
-offset_top = 0.0
-offset_right = 1280.0
-offset_bottom = 720.0
+offset_left = 128.0
+offset_top = 16.0
+offset_right = 1304.0
+offset_bottom = 704.0
 
 [node name="ViewHost" type="Control" parent="Stage"]
 unique_name_in_owner = true
@@ -54,7 +118,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 132.0
+offset_left = 0.0
 offset_top = 0.0
 offset_right = 0.0
 offset_bottom = 0.0
@@ -62,25 +126,74 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
+[node name="SafetyBanner" type="PanelContainer" parent="Stage"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -58.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_safety")
+
+[node name="SafetyLabel" type="Label" parent="Stage/SafetyBanner"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "DEGRADED: Check surroundings directly"
+horizontal_alignment = 1
+text_overrun_behavior = 3
+
+[node name="HoldPill" type="PanelContainer" parent="Stage"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -148.0
+offset_top = 66.0
+offset_right = -16.0
+offset_bottom = 102.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hold")
+
+[node name="HoldLabel" type="Label" parent="Stage/HoldPill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PillLabel"
+theme_override_colors/font_color = Color(0.86, 0.94, 1, 1)
+text = "Hold  4.0s"
+horizontal_alignment = 1
+
 [node name="Side" type="VBoxContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 1296.0
-offset_top = 10.0
+offset_left = 1316.0
+offset_top = 16.0
 offset_right = 1904.0
 offset_bottom = 704.0
-theme_override_constants/separation = 8
+theme_override_constants/separation = 12
 
-[node name="StatusBar" type="HBoxContainer" parent="Side"]
-custom_minimum_size = Vector2(0, 40)
+[node name="StatusCard" type="PanelContainer" parent="Side"]
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_styles/panel = SubResource("StyleBoxFlat_status")
 
-[node name="Lead" type="Control" parent="Side/StatusBar"]
-custom_minimum_size = Vector2(6, 0)
+[node name="StatusBar" type="HBoxContainer" parent="Side/StatusCard"]
 layout_mode = 2
+theme_override_constants/separation = 12
 
-[node name="Clock" type="Label" parent="Side/StatusBar"]
+[node name="Clock" type="Label" parent="Side/StatusCard/StatusBar"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -88,28 +201,40 @@ theme_type_variation = &"Clock"
 text = "7:15"
 vertical_alignment = 1
 
-[node name="Speed" type="Label" parent="Side/StatusBar"]
+[node name="CamHealthChip" type="PanelContainer" parent="Side/StatusCard/StatusBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBoxFlat_cam_pill")
+
+[node name="CamHealth" type="Label" parent="Side/StatusCard/StatusBar/CamHealthChip"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "●  4/4 CAM"
+vertical_alignment = 1
+
+[node name="Speed" type="Label" parent="Side/StatusCard/StatusBar"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Status"
 text = "0 km/h"
 vertical_alignment = 1
 
-[node name="GearChip" type="PanelContainer" parent="Side/StatusBar"]
+[node name="GearChip" type="PanelContainer" parent="Side/StatusCard/StatusBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 30)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"Chip"
 
-[node name="Gear" type="Label" parent="Side/StatusBar/GearChip"]
+[node name="Gear" type="Label" parent="Side/StatusCard/StatusBar/GearChip"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"ChipText"
 text = "P"
 horizontal_alignment = 1
-
-[node name="Trail" type="Control" parent="Side/StatusBar"]
-custom_minimum_size = Vector2(6, 0)
-layout_mode = 2
+vertical_alignment = 1
 
 [node name="VehiclePanel" parent="Side" instance=ExtResource("2")]
 layout_mode = 2
@@ -120,18 +245,18 @@ unique_name_in_owner = true
 layout_mode = 0
 offset_left = 16.0
 offset_top = 16.0
-offset_right = 132.0
+offset_right = 116.0
 offset_bottom = 704.0
 theme_type_variation = &"Dock"
 
 [node name="Icons" type="BoxContainer" parent="Dock"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 vertical = true
 
 [node name="View2DButton" type="Button" parent="Dock/Icons"]
-custom_minimum_size = Vector2(96, 78)
+custom_minimum_size = Vector2(84, 82)
 layout_mode = 2
 tooltip_text = "2D view"
 theme_type_variation = &"DockButton"
@@ -143,7 +268,7 @@ vertical_icon_alignment = 0
 metadata/feature = &"view_2d"
 
 [node name="View3DButton" type="Button" parent="Dock/Icons"]
-custom_minimum_size = Vector2(96, 78)
+custom_minimum_size = Vector2(84, 82)
 layout_mode = 2
 tooltip_text = "3D view"
 theme_type_variation = &"DockButton"
@@ -155,7 +280,7 @@ vertical_icon_alignment = 0
 metadata/feature = &"view_3d"
 
 [node name="AroundMirrorButton" type="Button" parent="Dock/Icons"]
-custom_minimum_size = Vector2(96, 78)
+custom_minimum_size = Vector2(84, 82)
 layout_mode = 2
 tooltip_text = "Around view mirror"
 theme_type_variation = &"DockToggle"
@@ -167,7 +292,7 @@ vertical_icon_alignment = 0
 metadata/feature = &"around_mirror"
 
 [node name="BlindMirrorButton" type="Button" parent="Dock/Icons"]
-custom_minimum_size = Vector2(96, 78)
+custom_minimum_size = Vector2(84, 82)
 layout_mode = 2
 tooltip_text = "Blind view mirror"
 theme_type_variation = &"DockToggle"
@@ -184,13 +309,13 @@ size_flags_vertical = 3
 mouse_filter = 2
 
 [node name="Divider" type="ColorRect" parent="Dock/Icons"]
-custom_minimum_size = Vector2(0, 2)
+custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
 mouse_filter = 2
-color = Color(0.16, 0.18, 0.22, 1)
+color = Color(0.145, 0.16, 0.192, 1)
 
 [node name="SettingsButton" type="Button" parent="Dock/Icons"]
-custom_minimum_size = Vector2(96, 78)
+custom_minimum_size = Vector2(84, 82)
 layout_mode = 2
 tooltip_text = "Settings"
 theme_type_variation = &"DockButton"
@@ -216,7 +341,7 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="Icon" type="TextureRect" parent="Standby/Column"]
-modulate = Color(0.62, 0.66, 0.72, 1)
+modulate = Color(0.56, 0.6, 0.67, 1)
 custom_minimum_size = Vector2(60, 60)
 layout_mode = 2
 size_flags_horizontal = 4

@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_back;
-// Projects the four camera feeds onto the bowl.
+// Projects the four camera feeds onto the bowl with per-camera radial distortion.
 //
 // Every fragment is a point in car space (metres, Y up, -Z to the front). Each
 // camera that sees the point contributes its pixel, weighted so that frames
@@ -17,6 +17,8 @@ uniform vec3 cam_up[4];
 uniform vec3 cam_forward[4];
 // Tangent of half the horizontal and half the vertical field of view.
 uniform vec2 cam_lens[4];
+// Per-camera radial distortion coefficient k1 (0 = pinhole).
+uniform float cam_distortion[4];
 // 0 leaves a camera out: no frame yet, or a fault.
 uniform float cam_live[4];
 // Half the width and half the length of the car, in metres.
@@ -43,6 +45,8 @@ vec4 tap(sampler2D feed, int cam, vec3 point) {
 		return vec4(0.0);
 	}
 	vec2 plane = vec2(dot(ray, cam_right[cam]), dot(ray, cam_up[cam])) / (depth * cam_lens[cam]);
+	float r2 = dot(plane, plane);
+	plane *= 1.0 + cam_distortion[cam] * min(r2, 2.5);
 	float inside = min(1.0 - abs(plane.x), 1.0 - abs(plane.y));
 	// Feather the frame edge. Just outside the frame the edge pixels carry on at
 	// a very low weight, which closes the gaps between cameras that do not overlap.

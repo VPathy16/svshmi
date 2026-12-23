@@ -7,6 +7,12 @@ extends Object
 ## hands an enum to GDScript as its number; these names read it back.
 ## Change both together.
 
+## Signal validity state. Same order as the C# enum SignalQuality.
+enum SignalQuality { VALID, STALE, FAULT, NOT_AVAILABLE }
+
+## Automotive HMI operational state machine.
+enum HmiMode { STANDBY, OPEN, REVERSE_HOLD, EARLY_RVC, DEGRADED }
+
 ## Selected gear. Same order as the C# enum Gear.
 enum Gear { PARK, REVERSE, NEUTRAL, DRIVE }
 

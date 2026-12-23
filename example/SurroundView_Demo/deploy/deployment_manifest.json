@@ -1,0 +1,111 @@
+{
+  "schema": "svs.deployment.v1",
+  "generator": "5.0.0",
+  "godotVersion": "4.8",
+  "dotnetFramework": "net10.0",
+  "project": {
+    "name": "SurroundView_Demo",
+    "assembly": "SurroundView_Demo",
+    "packageId": "com.oem.svshmi",
+    "version": "1.0.0",
+    "buildNumber": 1,
+    "resolution": "1920x720",
+    "renderer": "gl_compatibility"
+  },
+  "features": [
+    {
+      "id": "view_2d",
+      "scene": "res://features/view_2d/view_2d.tscn",
+      "ownPack": true
+    },
+    {
+      "id": "view_3d",
+      "scene": "res://features/view_3d/view_3d.tscn",
+      "ownPack": true
+    },
+    {
+      "id": "around_mirror",
+      "scene": "res://features/around_mirror/around_mirror.tscn",
+      "ownPack": true
+    },
+    {
+      "id": "blind_mirror",
+      "scene": "res://features/blind_mirror/blind_mirror.tscn",
+      "ownPack": true
+    },
+    {
+      "id": "settings",
+      "scene": "res://features/settings/settings.tscn",
+      "ownPack": false
+    }
+  ],
+  "earlyRvc": true,
+  "hwbuffer": {
+    "enabled": true,
+    "backend": "dual_hal",
+    "pixelFormat": "NV12",
+    "frameWidth": 1280,
+    "frameHeight": 800,
+    "targetFps": 30,
+    "zeroCopyExternalTexture": true,
+    "exportCAbi": true,
+    "queuePolicy": "latest_drop_old",
+    "autoDisableMock": true
+  },
+  "signals": [
+    {
+      "class": "VehicleSignals",
+      "count": 4,
+      "names": [
+        "Speed",
+        "Gear",
+        "SteeringAngle",
+        "TurnIndicator"
+      ]
+    },
+    {
+      "class": "CameraSignals",
+      "count": 3,
+      "names": [
+        "Fault",
+        "Feed",
+        "EarlyRvc"
+      ]
+    },
+    {
+      "class": "SensorSignals",
+      "count": 2,
+      "names": [
+        "UltrasonicDistance",
+        "CrossTrafficDistance"
+      ]
+    }
+  ],
+  "safety": {
+    "signalWatchdog": true,
+    "signalTimeoutMs": 1000,
+    "frameWatchdog": true,
+    "frameTimeoutMs": 500,
+    "degradedBanner": true,
+    "clampInputs": true,
+    "threadSafeQueue": true
+  },
+  "lifecycle": {
+    "openOnReverse": true,
+    "closeAboveSpeed": true,
+    "closeSpeed": 15,
+    "closeHysteresis": 3,
+    "reopenSpeed": 12,
+    "reverseHoldSec": 4,
+    "fill": true
+  },
+  "bridge": {
+    "platform": "android_vhal",
+    "cameraPipeline": "auto",
+    "diagnosticsHud": true
+  },
+  "targets": [
+    "android_automotive",
+    "linux_ivi"
+  ]
+}
