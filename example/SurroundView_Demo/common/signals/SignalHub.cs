@@ -9,7 +9,7 @@ using Godot;
 /// </summary>
 /// <remarks>
 /// Features never communicate with each other; they read and listen here.
-/// C#: SignalHub.Instance.Vehicle. GDScript: SignalHub.Vehicle.
+/// SignalHub.Instance.Vehicle.
 /// </remarks>
 public partial class SignalHub : Node
 {

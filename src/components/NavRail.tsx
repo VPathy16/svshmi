@@ -28,15 +28,15 @@ export interface SectionDef {
 
 export const STUDIO_SECTIONS: SectionDef[] = [
   { id: 'hwbuffer', group: 'HMI & Views', label: 'HardwareBuffer C++', defaultFile: 'native/hwbuffer_camera/include/svs_camera_buffer_api.h', icon: <HardDrive size={15} /> },
-  { id: 'view2d', group: 'HMI & Views', label: '2D Camera View', defaultFile: 'features/view_2d/view_2d.gd', icon: <Camera size={15} /> },
-  { id: 'mirrors', group: 'HMI & Views', label: 'Mirror Overlays', defaultFile: 'features/around_mirror/around_mirror.gd', icon: <Eye size={15} /> },
+  { id: 'view2d', group: 'HMI & Views', label: '2D Camera View', defaultFile: 'features/view_2d/View2D.cs', icon: <Camera size={15} /> },
+  { id: 'mirrors', group: 'HMI & Views', label: 'Mirror Overlays', defaultFile: 'features/around_mirror/AroundMirror.cs', icon: <Eye size={15} /> },
   { id: 'layout', group: 'HMI & Views', label: 'Layout & Theme', defaultFile: 'shell/main.tscn', icon: <LayoutGrid size={15} /> },
   { id: 'project', group: 'HMI & Views', label: 'Project & Vehicle', defaultFile: 'project.godot', icon: <FolderGit2 size={15} /> },
-  { id: 'view3d', group: 'HMI & Views', label: '3D Bowl View', defaultFile: 'features/view_3d/view_3d.gd', icon: <Box size={15} /> },
+  { id: 'view3d', group: 'HMI & Views', label: '3D Bowl View', defaultFile: 'features/view_3d/View3D.cs', icon: <Box size={15} /> },
   { id: 'calibration', group: 'Calibration & Safety', label: 'Camera Calibration', defaultFile: 'common/camera/calibration.json', icon: <SlidersHorizontal size={15} /> },
-  { id: 'safety', group: 'Calibration & Safety', label: 'Safety & Lifecycle', defaultFile: 'common/state/view_state.gd', icon: <ShieldAlert size={15} /> },
+  { id: 'safety', group: 'Calibration & Safety', label: 'Safety & Lifecycle', defaultFile: 'common/state/ViewState.cs', icon: <ShieldAlert size={15} /> },
   { id: 'signals', group: 'System & Export', label: 'Signals & Bridge', defaultFile: 'common/signals/PlatformBridge.cs', icon: <Cpu size={15} /> },
-  { id: 'features', group: 'System & Export', label: 'Features & Packs', defaultFile: 'tools/export_feature_packs.gd', icon: <PackageCheck size={15} /> },
+  { id: 'features', group: 'System & Export', label: 'Features & Packs', defaultFile: 'tools/ExportFeaturePacks.cs', icon: <PackageCheck size={15} /> },
   { id: 'deploy', group: 'System & Export', label: 'Export & Deploy', defaultFile: 'export_presets.cfg', icon: <Rocket size={15} /> },
 ];
 

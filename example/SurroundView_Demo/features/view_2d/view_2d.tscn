@@ -1,8 +1,8 @@
 [gd_scene load_steps=4 format=3]
 
-[ext_resource type="Script" path="res://features/view_2d/view_2d.gd" id="1"]
-[ext_resource type="Script" path="res://common/camera/camera_view.gd" id="2"]
-[ext_resource type="Script" path="res://common/guidelines/guideline_overlay.gd" id="3"]
+[ext_resource type="Script" path="res://features/view_2d/View2D.cs" id="1"]
+[ext_resource type="Script" path="res://common/camera/CameraView.cs" id="2"]
+[ext_resource type="Script" path="res://common/guidelines/GuidelineOverlay.cs" id="3"]
 
 [node name="View2D" type="Control"]
 layout_mode = 3

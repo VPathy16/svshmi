@@ -1,20 +1,35 @@
-# SVS HMI Studio — Production 2D Surround View HMI & C++ HardwareBuffer Builder
+# SVS HMI Studio — Automotive Surround View HMI & C++17 HardwareBuffer Builder
 
-A production-grade desktop engineering studio (**Vite + TypeScript + React + Electron**) and **Godot 4.8 .NET + C++17** project generator for automotive Surround View Systems (SVS): real 2D camera video feeds via **HardwareBuffer / DMA-BUF**, mirror overlays (AVM/BVM), Early RVC, safety watchdogs, thread-safe platform bridges, and one-command target deployment (with optional 3D bowl disabled by default).
+A production-grade desktop engineering studio (**Vite + TypeScript + React + Electron + Three.js**) and **100% C# (.NET 10) Godot 4.8 + C++17** project generator for automotive Surround View Systems (SVS) — zero GDScript. Built with real camera video ingestion via **HardwareBuffer / DMA-BUF**, a **3D orbital surround view bowl** enabled by default alongside 2D feeds, AVM/BVM mirror overlays, Early RVC, safety watchdogs, thread-safe platform bridges, and Tesla-inspired OLED night/day themes.
 
-Everything runs **100% offline** with bundled assets, JSZip, and Manrope typography.
+![3D Orbital Surround View HMI in Godot 4.8 C#](docs/images/hmi_3d_surround.png)
+
+Everything runs **100% offline** with bundled assets, JSZip, Three.js, and Manrope typography.
+
+## Visual Showcase
+
+Captured directly from the generated pure-C# Godot 4.8 project (`example/SurroundView_Demo/`) at `1920×720`:
+
+| 2D Front Camera & 360° Top View | Rear Reverse + AVM Overlay + Left Camera Fault |
+| --- | --- |
+| ![2D Front Camera and 360° Top View](docs/images/hmi_2d_front.png) | ![Rear Camera with AVM Overlay and Left Camera Fault](docs/images/hmi_camera_fault.png) |
+| Live front view with `1 m / 2 m / 3 m` guidelines, ultrasonic `Obstacle 1.2 m` chip, `4/4 CAM` health badge, and matched 360° Top View arcs. | Active reverse (`R`) state with Around View Mirror overlay, `▲ 3/4 FAULT` chip, red `LEFT FAULT` BEV sector blackout, and `DEGRADED` safety banner. |
 
 ## What is in this repository
 
 | Path | Description |
 | --- | --- |
-| `src/` | React + TypeScript Studio UI: HardwareBuffer C++ inspector, live 2D video/webcam HMI preview, scenario & fault simulator, C++/C#/GDScript diff browser, and readiness/build console |
+| `src/` | React + TypeScript Studio UI: Three.js 3D orbital surround view & live 2D video/webcam HMI preview (`src/lib/hmiRenderer.ts`), HardwareBuffer C++ inspector, scenario & fault simulator, C++/C# diff browser, and readiness/build console |
 | `electron/` | Electron desktop main & preload processes: native local folder export, `.spec.json` dialogs, `dotnet`/`godot` toolchain detection, and streaming build runner |
-| `builder/generator.js` | Shared v5.0.0 UMD generator core (spec in → complete Godot 4.8 .NET + C++17 HardwareBuffer project out) |
-| `assets/` | Mock surround camera frames and bundled Manrope typeface (SIL OFL) |
-| `tools/` | Node and shell CLI tools (`gen_cli.js`, `fuzz_cli.js`, `zip_cli.js`, `verify.sh`, `shoot.sh`) |
-| `tests/` | Automated Node test suite verifying presets, validation, feature isolation, C# bridge contracts, and CMake C++17 compilation |
-| `example/SurroundView_Demo/` | Reference Godot 4.8 .NET + C++17 HardwareBuffer project generated from the default v5.0.0 spec |
+| `builder/generator.js` | Shared v5.0.0 UMD generator core (spec in → 100% C# Godot 4.8 `.NET` + C++17 HardwareBuffer project out) |
+| `assets/feeds/` | Matched courtyard surround camera frames (`front.jpg`, `rear.jpg`, `left.jpg`, `right.jpg`, `bev_top.jpg`) |
+| `assets/env/` | Equirectangular studio softbox IBL (`studio_ibl.jpg`) for PBR clearcoat and glass reflections |
+| `assets/vehicle/` | Standardized 2024 Tesla Model 3 Highland PBR GLB (`car_suv.glb`), matched top-down sprite (`car_top_suv.png`), and CC-BY-4.0 attribution (`ATTRIBUTION.md`) |
+| `assets/fonts/` | Bundled Manrope typeface (SIL Open Font License, `OFL.txt`) |
+| `docs/images/` | Showcase screenshots captured from the generated Godot 4.8 C# project |
+| `tools/` | Node, C#, and shell CLI tools (`gen_cli.js`, `fuzz_cli.js`, `zip_cli.js`, `CaptureDriver.cs`, `capture.tscn`, `shoot.sh`, `verify.sh`) |
+| `tests/` | Automated Node test suite verifying presets, validation, feature isolation, zero `.gd` output, multi-variant `dotnet build`, and C++17 CMake compilation |
+| `example/SurroundView_Demo/` | Reference pure-C# Godot 4.8 .NET + C++17 HardwareBuffer project generated from the default v5.0.0 spec |
 
 ## Run the Desktop Studio
 
@@ -23,10 +38,10 @@ npm install
 npm run desktop:dev       # Launches the Electron desktop app (Linux / macOS / Windows)
 ```
 
-Or run in local browser mode:
+Or run in Vite dev mode:
 
 ```sh
-npm run dev               # Vite dev server on http://localhost:5173
+npm run dev               # Vite dev server
 ```
 
 Package standalone desktop installers (`AppImage`/`.deb`, `.dmg`, `.exe`):
@@ -34,6 +49,14 @@ Package standalone desktop installers (`AppImage`/`.deb`, `.dmg`, `.exe`):
 ```sh
 npm run desktop:dist
 ```
+
+## 3D Orbital Bowl & Vehicle Visualization
+
+- **C² Bowl Geometry (`BowlMeshBuilder.cs`)**: Procedural `48×128` radial ring mesh with a flat parking floor (`FloorRadiusM = 5.0 m`) that transitions smoothly into a curved rim wall (`RimRadiusM = 10.5 m`, `BowlHeightM = 3.4 m`, `pow(climb, 2.2)` profile).
+- **Seamless Angular-Sector Shader (`bowl_projection.gdshader`)**: Projects all four camera feeds in car space with corner-diagonal feathering, per-camera radial lens distortion (`k1`), faulted-sector blackout with highlighted live neighbor seam edges, and a superellipse underbody ambient-occlusion contact shadow.
+- **Studio Softbox IBL (`assets/env/studio_ibl.jpg`)**: Equirectangular studio lighting drives crisp clearcoat paint, obsidian tinted glass, and metallic alloy reflections in both Godot 4.8 and the Studio's Three.js preview.
+- **2024 Model 3 Highland PBR Vehicle (`car_suv.glb`)**: Runtime-tuned Pearl White Multi-Coat clearcoat, tinted glass, DRL headlamps, taillights, live front-wheel steering synced to `VehicleSignals.SteeringAngle`, and `1.5 Hz` blinking turn indicators synced to `VehicleSignals.TurnIndicator`.
+- **Flat Static & Dynamic 3D Guidelines (`View3D.cs`)**: Ground-hugging Red/Amber/Green distance rails with dashed rungs paired with a curved Ackermann steering corridor that flips automatically between `Drive` and `Reverse`.
 
 ## Real Video Feed via C++17 HardwareBuffer (`native/hwbuffer_camera/`)
 
@@ -51,24 +74,30 @@ svs::CameraBufferHub::instance().push_dmabuf(
     svs::PixelFormat::NV12, timestamp_ns);
 ```
 
-## Production Capabilities Generated (v5.0.0)
+## Pure C# (.NET 10) Generated Architecture & Production Capabilities
 
-- **Real Video HardwareBuffer Pipeline (`native/hwbuffer_camera/`, `camera_pipeline.gd`)**: Thread-safe latest-frame ring slots with zero-copy Godot `ExternalTexture` binding (and automatic CPU `ImageTexture` fallback), `extern "C"` C ABI for FFI/JNI/dlopen, and automatic `MockPlayer` handoff on first real frame.
-- **Per-Camera Calibration (`common/camera/calibration.json`, `camera_calibration.gd`)**: Independent height, pitch, FOV, outset, and radial lens distortion (`k1`) per camera, with optional runtime override from `user://camera_calibration.json` without recompiling.
-- **Safety Watchdogs & Thread-Safe Ingestion (`SignalHub.cs`, `SignalQuality.cs`, `PlatformBridge.cs`)**:
-  - `ConcurrentQueue<Action>` (`SignalHub.Post(...)`) for thread-safe ingestion from native Android VHAL, Linux SOME/IP, or SocketCAN threads.
-  - Physical range clamping and `NaN`/`Infinity` rejection on numeric setters.
-  - Configurable vehicle bus staleness watchdog (`SignalTimeoutMs`) and camera frame-freeze watchdog (`CameraPipeline`, `FRAME_TIMEOUT_MS`), plus a bounded diagnostic fault ring buffer.
-- **Hardened HMI State Machine (`ViewState`)**: Explicit `HmiMode` (`STANDBY`, `OPEN`, `REVERSE_HOLD`, `EARLY_RVC`, `DEGRADED`), speed-lockout hysteresis (`CLOSE_SPEED_KMH` / `REOPEN_SPEED_KMH`), reverse-exit hold countdown, and high-contrast Safety Degraded Banner.
-- **Ready-to-Export Deployment**: Generates `export_presets.cfg` (Android Automotive AAOS, Linux IVI, Windows, macOS), `deploy/deployment_manifest.json`, and `tools/build_and_export.sh` (including CMake native build).
+All generated runtime, feature, shell, and tool scripts are **100% C# (`GodotSharp 4.8.0`)** with zero GDScript:
+
+- **Autoload Singletons (`project.godot`)**:
+  - `HmiTheme` (`ThemeFonts.cs`) — Bundled Manrope fonts and OLED-first night/day HMI theme tokens.
+  - `SignalHub` (`SignalHub.cs`) — Typed `VehicleSignals`, `CameraSignals`, and `SensorSignals`, `ConcurrentQueue<Action>` thread-safe ingestion (`SignalHub.Instance.Post(...)`), range clamping / `NaN`/`Infinity` rejection, vehicle bus staleness watchdog (`SignalTimeoutMs = 1000`), and bounded diagnostic fault ring buffer (`MaxFaultHistory = 32`).
+  - `CameraPipeline` (`CameraPipeline.cs`) — HardwareBuffer / GDExtension frame binding (zero-copy `ExternalTexture` with automatic CPU `ImageTexture` fallback), camera freeze watchdog, and automatic `MockPlayer` handoff on first real frame.
+  - `ViewState` (`ViewState.cs`) — Hardened HMI lifecycle state machine with explicit `HmiMode` (`Standby`, `Open`, `ReverseHold`, `EarlyRvc`, `Degraded`), speed-lockout hysteresis (`15 km/h` close / `12 km/h` reopen), `4.0 s` reverse-exit hold timer, and degraded safety banner coordination.
+  - `MockPlayer` (`MockPlayer.cs`) — Built-in telemetry and courtyard video playback driver for offline simulation.
+- **Isolated Feature Modules (`features/`)**: `View2D`, `View3D`, `AroundMirror`, `BlindMirror`, `EarlyRvc`, and `SettingsView` — addressed strictly by scene path so each feature can ship as its own `.pck` pack.
+- **Per-Camera JSON Calibration (`common/camera/calibration.json`, `CameraCalibration.cs`)**: Independent height, pitch, FOV, outset, and radial lens distortion (`k1`) per camera, with optional runtime override via `user://camera_calibration.json`.
+- **Diagnostics HUD (`common/diagnostics/`)**: Press `F12` at runtime to toggle the live engineering diagnostics overlay and fault history log.
+- **Headless C# Tooling & Export (`tools/`, `deploy/`)**: `CheckDependencies.cs` (verifies zero cross-feature coupling), `ExportFeaturePacks.cs` (exports isolated `.pck` feature packs), `build_and_export.sh` (CMake native build + Godot export), `export_presets.cfg`, and `deploy/deployment_manifest.json`.
 
 ## Verification & Checks
 
 ```sh
-npm test                  # Run automated generator, isolation & C++17 CMake compile-and-run test suite
+npm test                  # Generator, zero-.gd check, feature isolation, 4-variant dotnet build & C++17 CMake test suite
 npm run typecheck         # TypeScript check for Studio + Electron
 npm run build             # Production Vite bundle
-npm run sync:example      # Regenerate example/SurroundView_Demo from default spec
+npm run build:electron    # Compile Electron main & preload scripts
+npm run sync:example      # Regenerate example/SurroundView_Demo from default v5.0.0 spec
+dotnet build example/SurroundView_Demo/SurroundView_Demo.csproj -nologo -p:TreatWarningsAsErrors=true -v minimal
 ```
 
 To verify generated variants end-to-end with `.NET 10` and `Godot 4.8 .NET`:
@@ -80,6 +109,8 @@ node tools/fuzz_cli.js /tmp/gb_fuzz 10
 bash tools/verify.sh /tmp/gb_out
 ```
 
-## Licence of bundled material
+## Licences & Attribution
 
-The Manrope typeface is under the SIL Open Font License (`assets/fonts/OFL.txt`). The mock camera frames were rendered for this project.
+- **Typography**: The Manrope typeface is licensed under the SIL Open Font License (`assets/fonts/OFL.txt`).
+- **3D Vehicle Asset (`assets/vehicle/car_suv.glb`)**: *"2024 Tesla Model 3"* by **RBLXSupercars** (https://sketchfab.com/3d-models/2024-tesla-model-3-fd22be415215453693d67e33aa7812d0), licensed under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). See [`assets/vehicle/ATTRIBUTION.md`](assets/vehicle/ATTRIBUTION.md) for modifications and attribution details. *Tesla and Model 3 are trademarks of Tesla, Inc. This project is not affiliated with or endorsed by Tesla, Inc.*
+- **Environment & Surround Feeds**: The studio softbox IBL (`assets/env/studio_ibl.jpg`), matched courtyard surround camera frames (`assets/feeds/`), and top-down vehicle sprite (`assets/vehicle/car_top_suv.png`) were generated and rendered for this project.

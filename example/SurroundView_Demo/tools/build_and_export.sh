@@ -14,14 +14,14 @@ else
   echo "cmake not found; skipping native/hwbuffer_camera build."
 fi
 
-echo "[2/5] Building C# signal & bridge assembly..."
+echo "[2/5] Building C# assembly..."
 dotnet build -c ExportRelease -nologo
 
 echo "[3/5] Verifying feature dependency isolation..."
-"$GODOT_BIN" --headless --path . --script tools/check_dependencies.gd
+"$GODOT_BIN" --headless --path . --script tools/CheckDependencies.cs
 
 echo "[4/5] Exporting modular feature packs (.pck)..."
-"$GODOT_BIN" --headless --path . --script tools/export_feature_packs.gd
+"$GODOT_BIN" --headless --path . --script tools/ExportFeaturePacks.cs
 
 echo "[5/5] Exporting configured deployment targets..."
 mkdir -p build/android && "$GODOT_BIN" --headless --path . --export-release "Android Automotive" "build/android/SurroundView_Demo-1.0.0.apk"

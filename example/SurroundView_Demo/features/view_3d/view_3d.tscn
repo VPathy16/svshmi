@@ -1,14 +1,28 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
-[ext_resource type="Script" path="res://features/view_3d/view_3d.gd" id="1"]
+[ext_resource type="Script" path="res://features/view_3d/View3D.cs" id="1"]
+[ext_resource type="Texture2D" path="res://common/env/studio_ibl.jpg" id="2"]
+
+[sub_resource type="PanoramaSkyMaterial" id="SkyMaterial_studio"]
+panorama = ExtResource("2")
+
+[sub_resource type="Sky" id="Sky_studio"]
+sky_material = SubResource("SkyMaterial_studio")
 
 [sub_resource type="Environment" id="Environment_world"]
 background_mode = 1
-background_color = Color(0.03, 0.035, 0.045, 1)
-ambient_light_source = 2
-ambient_light_color = Color(0.92, 0.96, 1, 1)
-ambient_light_energy = 0.45
-tonemap_mode = 2
+background_color = Color(0, 0, 0, 1)
+sky = SubResource("Sky_studio")
+ambient_light_source = 3
+ambient_light_sky_contribution = 1.0
+ambient_light_energy = 1.1
+reflected_light_source = 2
+tonemap_mode = 3
+tonemap_exposure = 1.0
+glow_enabled = true
+glow_intensity = 0.35
+glow_bloom = 0.08
+glow_hdr_threshold = 1.1
 
 [sub_resource type="StandardMaterial3D" id="Material_paint"]
 vertex_color_use_as_albedo = true
@@ -19,21 +33,12 @@ roughness = 0.34
 albedo_color = Color(0.05, 0.05, 0.06, 1)
 roughness = 0.9
 
-[sub_resource type="StandardMaterial3D" id="Material_carpet"]
-transparency = 1
-shading_mode = 0
-albedo_color = Color(0.025, 0.03, 0.04, 0.9)
-
 [sub_resource type="CylinderMesh" id="Mesh_wheel"]
 material = SubResource("Material_tyre")
 top_radius = 0.34
 bottom_radius = 0.34
 height = 0.24
 radial_segments = 24
-
-[sub_resource type="PlaneMesh" id="Mesh_carpet"]
-material = SubResource("Material_carpet")
-size = Vector2(2.014, 4.784)
 
 [node name="View3D" type="Control"]
 layout_mode = 3
@@ -78,21 +83,20 @@ render_target_update_mode = 4
 environment = SubResource("Environment_world")
 
 [node name="Sun" type="DirectionalLight3D" parent="Card/ViewportContainer/Viewport/World"]
-transform = Transform3D(0.78801, -0.45753, 0.41196, 0, 0.66913, 0.74314, -0.61566, -0.58561, 0.52728, 0, 7, 0)
-light_energy = 0.92
+transform = Transform3D(0.82904, -0.4524, 0.32869, 0, 0.58779, 0.80902, -0.55919, -0.67071, 0.4873, 0, 7, 0)
+light_energy = 1.05
+light_specular = 0.35
 shadow_enabled = true
+shadow_blur = 2.4
 
 [node name="RimLight" type="DirectionalLight3D" parent="Card/ViewportContainer/Viewport/World"]
 transform = Transform3D(-0.78801, 0.32625, -0.52211, 0, 0.84805, 0.52992, 0.61566, 0.41758, -0.66827, 0, 5, 0)
-light_color = Color(0.76, 0.88, 1, 1)
-light_energy = 0.42
+light_color = Color(0.84, 0.91, 1, 1)
+light_energy = 0.45
+light_specular = 0.25
 
 [node name="Bowl" type="MeshInstance3D" parent="Card/ViewportContainer/Viewport/World"]
 unique_name_in_owner = true
-
-[node name="Carpet" type="MeshInstance3D" parent="Card/ViewportContainer/Viewport/World"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-mesh = SubResource("Mesh_carpet")
 
 [node name="Guidelines3D" type="MeshInstance3D" parent="Card/ViewportContainer/Viewport/World"]
 unique_name_in_owner = true
@@ -126,9 +130,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
 
 [node name="Camera" type="Camera3D" parent="Card/ViewportContainer/Viewport/World/Pivot"]
 unique_name_in_owner = true
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 11.52)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9.75)
 current = true
-fov = 42.0
+fov = 38.0
 
 [node name="Edge" type="Panel" parent="."]
 layout_mode = 1

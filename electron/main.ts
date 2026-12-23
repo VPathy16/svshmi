@@ -179,10 +179,10 @@ function registerIpc(): void {
 
       if (payload.step === 'check_deps') {
         cmd = godotBin;
-        args = ['--headless', '--path', '.', '--script', 'tools/check_dependencies.gd'];
+        args = ['--headless', '--path', '.', '--script', 'tools/CheckDependencies.cs'];
       } else if (payload.step === 'export_packs') {
         cmd = godotBin;
-        args = ['--headless', '--path', '.', '--script', 'tools/export_feature_packs.gd'];
+        args = ['--headless', '--path', '.', '--script', 'tools/ExportFeaturePacks.cs'];
       } else if (payload.step === 'full_export') {
         cmd = 'bash';
         args = ['tools/build_and_export.sh'];

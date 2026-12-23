@@ -15,8 +15,8 @@ for dir in "$OUT"/*/; do
     rel=${scene#$dir}
     (cd "$dir" && timeout 120 $G --headless --path . "$rel" --quit-after 40 >> "$log/features.log" 2>&1)
   done
-  (cd "$dir" && timeout 60 $G --headless --path . --script tools/check_dependencies.gd > "$log/deps.log" 2>&1); rc_dep=$?
-  (cd "$dir" && timeout 60 $G --headless --path . --script tools/export_feature_packs.gd > "$log/packs.log" 2>&1); rc_pack=$?
+  (cd "$dir" && timeout 60 $G --headless --path . --script tools/CheckDependencies.cs > "$log/deps.log" 2>&1); rc_dep=$?
+  (cd "$dir" && timeout 60 $G --headless --path . --script tools/ExportFeaturePacks.cs > "$log/packs.log" 2>&1); rc_pack=$?
   # the headless import step of the .NET editor prints one harmless line about a missing editor singleton
   problems=$(grep -hiE "error|warning|failed|invalid|cannot|not found|null instance|exception" "$log"/*.log | grep -viE "^Godot Engine|dummy|Parameter \"singleton\" is null" | sort | uniq -c | head -40)
   built=$(grep -cE "error|warn" "$log/build.txt")

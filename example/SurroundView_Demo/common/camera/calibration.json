@@ -3,35 +3,35 @@
   "aspect": 1.7777777777777777,
   "cameras": {
     "front": {
-      "height_m": 0.9,
-      "pitch_deg": 22,
-      "fov_deg": 130,
+      "height_m": 0.88,
+      "pitch_deg": 26,
+      "fov_deg": 138,
       "outset_m": 0.06,
       "ahead_m": 0,
       "k1": 0
     },
     "rear": {
-      "height_m": 0.9,
-      "pitch_deg": 22,
-      "fov_deg": 130,
+      "height_m": 0.88,
+      "pitch_deg": 26,
+      "fov_deg": 138,
       "outset_m": 0.06,
       "ahead_m": 0,
       "k1": 0
     },
     "left": {
-      "height_m": 1,
-      "pitch_deg": 30,
-      "fov_deg": 130,
+      "height_m": 1.05,
+      "pitch_deg": 36,
+      "fov_deg": 142,
       "outset_m": 0.1,
-      "ahead_m": 0.2,
+      "ahead_m": 0,
       "k1": 0
     },
     "right": {
-      "height_m": 1,
-      "pitch_deg": 30,
-      "fov_deg": 130,
+      "height_m": 1.05,
+      "pitch_deg": 36,
+      "fov_deg": 142,
       "outset_m": 0.1,
-      "ahead_m": 0.2,
+      "ahead_m": 0,
       "k1": 0
     }
   }

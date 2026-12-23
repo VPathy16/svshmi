@@ -1,6 +1,5 @@
 /// <summary>
 /// Signal validity state shared by every signal group and SignalHub watchdog.
-/// Same order as SignalEnums.SignalQuality in GDScript.
 /// </summary>
 public enum SignalQuality
 {

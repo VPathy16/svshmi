@@ -622,6 +622,11 @@ interface ThreeCtx {
   carGlbTemplate?: THREE.Object3D | null;
   carGlbBox?: THREE.Box3 | null;
   carGlbLoading?: boolean;
+  studioEnvTex?: THREE.Texture | null;
+  wheelFL?: THREE.Object3D | null;
+  wheelFR?: THREE.Object3D | null;
+  indLMats?: THREE.MeshStandardMaterial[];
+  indRMats?: THREE.MeshStandardMaterial[];
 }
 
 const three: ThreeCtx = { tried: false, ok: false, key: '' };
@@ -653,7 +658,7 @@ uniform float fadeTo;
 uniform float brightness;
 varying vec3 carPoint;
 
-vec4 tap(sampler2D feed, vec3 origin, vec3 right, vec3 up, vec3 forward, vec2 lens, float distK1, float live, vec3 point) {
+vec4 tapRaw(sampler2D feed, vec3 origin, vec3 right, vec3 up, vec3 forward, vec2 lens, float distK1, vec3 point) {
   vec3 ray = point - origin;
   float depth = dot(ray, forward);
   if (depth <= 0.05) return vec4(0.0);
@@ -661,27 +666,99 @@ vec4 tap(sampler2D feed, vec3 origin, vec3 right, vec3 up, vec3 forward, vec2 le
   float r2 = dot(plane, plane);
   plane *= 1.0 + distK1 * min(r2, 2.5);
   float inside = min(1.0 - abs(plane.x), 1.0 - abs(plane.y));
-  float weight = (smoothstep(0.0, 0.12, inside) + 0.003 * smoothstep(-0.7, 0.0, inside)) * live * depth / length(ray);
-  if (weight <= 0.0) return vec4(0.0);
-  return vec4(texture2D(feed, clamp(plane, -1.0, 1.0) * 0.5 + 0.5).rgb, 1.0) * weight;
+  float frameW = smoothstep(0.0, 0.07, inside);
+  if (frameW <= 0.0) return vec4(0.0);
+  float viewW = pow(clamp(depth / length(ray), 0.0, 1.0), 1.5);
+  return vec4(texture2D(feed, plane * 0.5 + 0.5).rgb, frameW * viewW);
 }
 
-float quarterLive(vec3 point) {
+vec4 tapClamped(sampler2D feed, vec3 origin, vec3 right, vec3 up, vec3 forward, vec2 lens, float distK1, float live, vec3 point) {
+  vec3 ray = point - origin;
+  float depth = dot(ray, forward);
+  if (depth <= 0.05) return vec4(0.0);
+  vec2 plane = vec2(dot(ray, right), dot(ray, up)) / (depth * lens);
+  float r2 = dot(plane, plane);
+  plane *= 1.0 + distK1 * min(r2, 2.5);
+  vec2 clamped = clamp(plane, vec2(-0.995), vec2(0.995));
+  return vec4(texture2D(feed, clamped * 0.5 + 0.5).rgb, live);
+}
+
+int quarterIndex(vec3 point) {
   float ahead = -point.z - carHalf.y;
   float behind = point.z - carHalf.y;
   float beside = abs(point.x) - carHalf.x;
-  if (ahead >= beside && ahead >= behind) return camLive[0];
-  if (behind >= beside) return camLive[1];
-  return point.x < 0.0 ? camLive[2] : camLive[3];
+  if (ahead >= beside && ahead >= behind) return 0;
+  if (behind >= beside) return 1;
+  return point.x < 0.0 ? 2 : 3;
+}
+
+float camLiveAt(int idx) {
+  if (idx == 0) return camLive[0];
+  if (idx == 1) return camLive[1];
+  if (idx == 2) return camLive[2];
+  return camLive[3];
 }
 
 void main() {
-  vec4 sum = tap(feedFront, camOrigin[0], camRight[0], camUp[0], camForward[0], camLens[0], camDistortion[0], camLive[0], carPoint)
-    + tap(feedRear, camOrigin[1], camRight[1], camUp[1], camForward[1], camLens[1], camDistortion[1], camLive[1], carPoint)
-    + tap(feedLeft, camOrigin[2], camRight[2], camUp[2], camForward[2], camLens[2], camDistortion[2], camLive[2], carPoint)
-    + tap(feedRight, camOrigin[3], camRight[3], camUp[3], camForward[3], camLens[3], camDistortion[3], camLive[3], carPoint);
-  vec3 color = sum.a > 0.0 ? sum.rgb / sum.a * brightness : blindColor;
-  if (quarterLive(carPoint) < 0.5) color = blindColor;
+  float d0 = -carPoint.z - carHalf.y;
+  float d1 =  carPoint.z - carHalf.y;
+  float d2 = -carPoint.x - carHalf.x;
+  float d3 =  carPoint.x - carHalf.x;
+  float dMax = max(max(d0, d1), max(d2, d3));
+  float seamW = 0.30 + 0.06 * max(0.0, length(carPoint.xz) - 2.5);
+
+  float s0 = smoothstep(-seamW, 0.0, d0 - dMax) + 0.005;
+  float s1 = smoothstep(-seamW, 0.0, d1 - dMax) + 0.005;
+  float s2 = smoothstep(-seamW, 0.0, d2 - dMax) + 0.005;
+  float s3 = smoothstep(-seamW, 0.0, d3 - dMax) + 0.005;
+
+  vec4 t0 = tapRaw(feedFront, camOrigin[0], camRight[0], camUp[0], camForward[0], camLens[0], camDistortion[0], carPoint);
+  vec4 t1 = tapRaw(feedRear,  camOrigin[1], camRight[1], camUp[1], camForward[1], camLens[1], camDistortion[1], carPoint);
+  vec4 t2 = tapRaw(feedLeft,  camOrigin[2], camRight[2], camUp[2], camForward[2], camLens[2], camDistortion[2], carPoint);
+  vec4 t3 = tapRaw(feedRight, camOrigin[3], camRight[3], camUp[3], camForward[3], camLens[3], camDistortion[3], carPoint);
+
+  float w0 = t0.a * camLive[0] * s0;
+  float w1 = t1.a * camLive[1] * s1;
+  float w2 = t2.a * camLive[2] * s2;
+  float w3 = t3.a * camLive[3] * s3;
+  float wSum = w0 + w1 + w2 + w3;
+  vec3 color;
+  if (wSum > 0.0001) {
+    color = (t0.rgb * w0 + t1.rgb * w1 + t2.rgb * w2 + t3.rgb * w3) / wSum * brightness;
+  } else {
+    vec4 c0 = tapClamped(feedFront, camOrigin[0], camRight[0], camUp[0], camForward[0], camLens[0], camDistortion[0], camLive[0], carPoint) * s0;
+    vec4 c1 = tapClamped(feedRear,  camOrigin[1], camRight[1], camUp[1], camForward[1], camLens[1], camDistortion[1], camLive[1], carPoint) * s1;
+    vec4 c2 = tapClamped(feedLeft,  camOrigin[2], camRight[2], camUp[2], camForward[2], camLens[2], camDistortion[2], camLive[2], carPoint) * s2;
+    vec4 c3 = tapClamped(feedRight, camOrigin[3], camRight[3], camUp[3], camForward[3], camLens[3], camDistortion[3], camLive[3], carPoint) * s3;
+    float cSum = c0.a + c1.a + c2.a + c3.a;
+    color = cSum > 0.0001 ? (c0.rgb * c0.a + c1.rgb * c1.a + c2.rgb * c2.a + c3.rgb * c3.a) / cSum * brightness * 0.28 : blindColor;
+  }
+
+  int q = quarterIndex(carPoint);
+  if (camLiveAt(q) < 0.5) {
+    color = blindColor;
+    // Second-largest sector distance for sleek crimson fault boundary seam
+    float dSec = -1e6;
+    if (q != 0) dSec = max(dSec, d0);
+    if (q != 1) dSec = max(dSec, d1);
+    if (q != 2) dSec = max(dSec, d2);
+    if (q != 3) dSec = max(dSec, d3);
+    int neighbor = (q != 0 && d0 >= dSec) ? 0 : ((q != 1 && d1 >= dSec) ? 1 : ((q != 2 && d2 >= dSec) ? 2 : 3));
+    if (camLiveAt(neighbor) >= 0.5) {
+      float seamEdge = smoothstep(0.09, 0.0, abs(dMax - dSec));
+      color = mix(color, vec3(0.88, 0.22, 0.22), seamEdge * 0.85);
+    }
+  }
+
+  // Soft superellipse underbody ambient-occlusion contact shadow hugging the Model 3 footprint
+  vec2 nd = carPoint.xz / (carHalf * vec2(1.04, 1.01));
+  float footprint = pow(abs(nd.x), 3.0) + pow(abs(nd.y), 3.0);
+  float floorMask = 1.0 - smoothstep(0.04, 0.25, carPoint.y);
+  float ao = mix(0.14, 1.0, smoothstep(0.45, 1.38, footprint));
+  color *= mix(1.0, ao, floorMask);
+  float coreMask = smoothstep(0.75, 0.35, footprint) * floorMask;
+  color = mix(color, vec3(0.015, 0.018, 0.022), coreMask);
+
   gl_FragColor = vec4(mix(color, fadeColor, smoothstep(fadeFrom, fadeTo, carPoint.y)), 1.0);
 }`;
 
@@ -692,8 +769,8 @@ function cameraMount(cam: number, car: SvsSpec['vehicle'], r: ResolvedSpec) {
   const origins: Array<[number[], number]> = [
     [[0, cal.height, -hl - cal.outset], 0],
     [[0, cal.height, hl + cal.outset], 180],
-    [[-hw - cal.outset, cal.height, -(cal.ahead || 0.2)], 90],
-    [[hw + cal.outset, cal.height, -(cal.ahead || 0.2)], -90],
+    [[-hw - cal.outset, cal.height, -(cal.ahead ?? 0)], 90],
+    [[hw + cal.outset, cal.height, -(cal.ahead ?? 0)], -90],
   ];
   const [origin, yawDeg] = origins[cam];
   const yaw = (yawDeg * Math.PI) / 180;
@@ -798,16 +875,41 @@ function init3d(): boolean {
     three.renderer.toneMappingExposure = 1.0;
     three.scene = new THREE.Scene();
     three.scene.background = new THREE.Color(0x000000);
-    three.camera = new THREE.PerspectiveCamera(42, 2, 0.1, 200);
-    three.scene.add(new THREE.AmbientLight(0xebf4ff, 0.52));
-    const sun = new THREE.DirectionalLight(0xffffff, 0.95);
+    three.camera = new THREE.PerspectiveCamera(38, 2, 0.1, 200);
+    three.scene.add(new THREE.AmbientLight(0xebf4ff, 0.45));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.05);
     sun.position.set(3.5, 8.5, 4.5);
     three.scene.add(sun);
-    const rim = new THREE.DirectionalLight(0xc2dcff, 0.45);
+    const rim = new THREE.DirectionalLight(0xd6e8ff, 0.45);
     rim.position.set(-4.5, 5.0, -5.0);
     three.scene.add(rim);
     three.group = new THREE.Group();
     three.scene.add(three.group);
+
+    // Load studio softbox IBL equirectangular reflections via PMREMGenerator
+    const iblB64 = getBundledAssets()['env/studio_ibl.jpg'];
+    if (iblB64) {
+      const iblImg = new Image();
+      iblImg.onload = () => {
+        try {
+          const equirect = new THREE.Texture(iblImg);
+          equirect.colorSpace = THREE.SRGBColorSpace;
+          equirect.mapping = THREE.EquirectangularReflectionMapping;
+          equirect.needsUpdate = true;
+          const pmrem = new THREE.PMREMGenerator(three.renderer!);
+          pmrem.compileEquirectangularShader();
+          three.studioEnvTex = pmrem.fromEquirectangular(equirect).texture;
+          three.scene!.environment = three.studioEnvTex;
+          equirect.dispose();
+          pmrem.dispose();
+          readyCallback?.();
+        } catch {
+          // ignore IBL fallback
+        }
+      };
+      iblImg.src = 'data:image/jpeg;base64,' + iblB64;
+    }
+
     three.textures = feeds.map((img) => {
       const t = new THREE.Texture(img) as THREE.Texture & { primed?: boolean };
       t.minFilter = THREE.LinearFilter;
@@ -830,10 +932,10 @@ function init3d(): boolean {
       camDistortion: { value: [0, 0, 0, 0] },
       camLive: { value: [1, 1, 1, 1] },
       carHalf: { value: new THREE.Vector2(0.95, 2.3) },
-      blindColor: { value: new THREE.Color(0.04, 0.045, 0.06) },
-      fadeColor: { value: new THREE.Color() },
-      fadeFrom: { value: 0.8 },
-      fadeTo: { value: 2.6 },
+      blindColor: { value: new THREE.Color(0.025, 0.028, 0.036) },
+      fadeColor: { value: new THREE.Color(0, 0, 0) },
+      fadeFrom: { value: 1.4 },
+      fadeTo: { value: 3.2 },
       brightness: { value: 1 },
     };
     three.bowlMaterial = new THREE.ShaderMaterial({
@@ -859,7 +961,6 @@ function init3d(): boolean {
           '',
           (gltf) => {
             const root = gltf.scene;
-            root.rotation.y = Math.PI;
             root.updateMatrixWorld(true);
             three.carGlbBox = new THREE.Box3().setFromObject(root);
             three.carGlbTemplate = root;
@@ -881,11 +982,107 @@ function init3d(): boolean {
   return three.ok;
 }
 
+function tuneThreeCar(root: THREE.Object3D, isDay: boolean): void {
+  three.wheelFL = null;
+  three.wheelFR = null;
+  three.indLMats = [];
+  three.indRMats = [];
+  root.traverse((obj) => {
+    const nm = obj.name.toLowerCase();
+    if (nm === 'wheel_fl') three.wheelFL = obj;
+    else if (nm === 'wheel_fr') three.wheelFR = obj;
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const nextMats = mats.map((m) => {
+      if (!m) return m;
+      const lower = (m.name || '').toLowerCase();
+      const std = m as THREE.MeshStandardMaterial;
+      if (lower.includes('paint')) {
+        return new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          color: isDay ? new THREE.Color(0.18, 0.2, 0.23) : new THREE.Color(0.92, 0.93, 0.95),
+          metalness: isDay ? 0.72 : 0.32,
+          roughness: 0.16,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.04,
+          envMapIntensity: 1.25,
+          side: THREE.DoubleSide,
+        });
+      }
+      if (lower.includes('window') || lower.includes('glass')) {
+        return new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          color: new THREE.Color(0.025, 0.032, 0.048),
+          metalness: 0.25,
+          roughness: 0.04,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.02,
+          transparent: true,
+          opacity: 0.88,
+          envMapIntensity: 1.4,
+          side: THREE.DoubleSide,
+        });
+      }
+      if (lower.includes('tire')) {
+        const c = std.clone();
+        c.color = new THREE.Color(0.055, 0.06, 0.068);
+        c.metalness = 0.04;
+        c.roughness = 0.88;
+        return c;
+      }
+      if (lower.includes('rim') || lower.includes('ln7')) {
+        const c = std.clone();
+        c.color = lower.includes('sub01') ? new THREE.Color(0.14, 0.15, 0.17) : new THREE.Color(0.48, 0.5, 0.54);
+        c.metalness = 0.88;
+        c.roughness = 0.24;
+        return c;
+      }
+      if (lower.includes('head_lamp')) {
+        const c = std.clone();
+        c.color = new THREE.Color(0.95, 0.98, 1.0);
+        c.roughness = 0.12;
+        c.emissive = new THREE.Color(0.94, 0.97, 1.0);
+        c.emissiveIntensity = 1.5;
+        return c;
+      }
+      if (lower.includes('tail_lamp')) {
+        const c = std.clone();
+        c.color = new THREE.Color(0.75, 0.05, 0.06);
+        c.roughness = 0.12;
+        c.emissive = new THREE.Color(0.98, 0.07, 0.08);
+        c.emissiveIntensity = 1.25;
+        return c;
+      }
+      if (lower.includes('indicator_l')) {
+        const c = std.clone();
+        c.color = new THREE.Color(0.28, 0.14, 0.04);
+        c.roughness = 0.16;
+        c.emissive = new THREE.Color(1.0, 0.56, 0.04);
+        c.emissiveIntensity = 0;
+        three.indLMats!.push(c);
+        return c;
+      }
+      if (lower.includes('indicator_r')) {
+        const c = std.clone();
+        c.color = new THREE.Color(0.28, 0.14, 0.04);
+        c.roughness = 0.16;
+        c.emissive = new THREE.Color(1.0, 0.56, 0.04);
+        c.emissiveIntensity = 0;
+        three.indRMats!.push(c);
+        return c;
+      }
+      return std;
+    });
+    mesh.material = Array.isArray(mesh.material) ? nextMats : nextMats[0];
+  });
+}
+
 function build3d(spec: SvsSpec, r: ResolvedSpec): void {
   const v = spec.view3d;
   const car = spec.vehicle;
   const palette = r.palette;
-  const key = JSON.stringify([v.carpetWidth, v.carpetLength, v.bowlRadius, v.bowlHeight, v.guidelines, car, spec.layout.appearance, r.calibration, !!three.carGlbTemplate]);
+  const key = JSON.stringify([v.bowlRadius, v.bowlHeight, v.guidelines, car, spec.layout.appearance, r.calibration, !!three.carGlbTemplate]);
   if (key === three.key) return;
   three.key = key;
   const grp = three.group!;
@@ -895,10 +1092,10 @@ function build3d(spec: SvsSpec, r: ResolvedSpec): void {
   }
   three.scene!.background = new THREE.Color(palette.world[0], palette.world[1], palette.world[2]);
 
-  const rings = 28;
-  const segs = 72;
+  const rings = 48;
+  const segs = 128;
   const floorR = v.bowlRadius;
-  const rimR = v.bowlRadius * 1.5;
+  const rimR = v.bowlRadius * 2.1;
   const pos: number[] = [];
   const idx: number[] = [];
   for (let ring = 0; ring <= rings; ring++) {
@@ -910,7 +1107,7 @@ function build3d(spec: SvsSpec, r: ResolvedSpec): void {
       if (outward > 0.5) {
         const climb = (outward - 0.5) * 2;
         radius = floorR + (rimR - floorR) * climb;
-        lift = v.bowlHeight * climb * climb;
+        lift = v.bowlHeight * Math.pow(climb, 2.2);
       }
       pos.push(Math.cos(angle) * radius, lift, Math.sin(angle) * radius);
     }
@@ -941,21 +1138,8 @@ function build3d(spec: SvsSpec, r: ResolvedSpec): void {
   }
   (u.carHalf.value as THREE.Vector2).set(car.width / 2, car.length / 2);
   (u.fadeColor.value as THREE.Color).setRGB(palette.world[0], palette.world[1], palette.world[2]);
-  u.fadeFrom.value = v.bowlHeight * 0.3;
-  u.fadeTo.value = v.bowlHeight;
-
-  const carpet = new THREE.Mesh(
-    new THREE.PlaneGeometry(car.width * 1.06, car.length * 1.04),
-    new THREE.MeshBasicMaterial({
-      color: 0x06080b,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-    })
-  );
-  carpet.rotation.x = -Math.PI / 2;
-  carpet.position.y = 0.015;
-  grp.add(carpet);
+  u.fadeFrom.value = v.bowlHeight * 0.28;
+  u.fadeTo.value = v.bowlHeight * 0.88;
 
   if (three.carGlbTemplate && three.carGlbBox) {
     const size = new THREE.Vector3();
@@ -965,13 +1149,12 @@ function build3d(spec: SvsSpec, r: ResolvedSpec): void {
     const holder = new THREE.Group();
     holder.userData.sharedGlb = true;
     const clone = three.carGlbTemplate.clone(true);
+    tuneThreeCar(clone, spec.layout.appearance === 'day');
     holder.add(clone);
-    if (size.x > 0.01 && size.z > 0.01) {
-      const sx = car.width / size.x;
-      const sz = car.length / size.z;
-      const sy = (sx + sz) * 0.5;
-      holder.scale.set(sx, sy, sz);
-      holder.position.set(-center.x * sx, -three.carGlbBox.min.y * sy, -center.z * sz);
+    if (size.z > 0.01) {
+      const s = car.length / size.z;
+      holder.scale.set(s, s, s);
+      holder.position.set(-center.x * s, -three.carGlbBox.min.y * s, -center.z * s);
     }
     grp.add(holder);
   } else {
@@ -1134,12 +1317,26 @@ function render3d(
     (three.uniforms!.camLive.value as number[])[cam] = img.ready && !sim.faults[cam] ? 1 : 0;
   });
   three.uniforms!.brightness.value = brightness || 1;
+  const steerRad = (Math.max(-34, Math.min(34, sim.steering / 15)) * Math.PI) / 180;
+  if (three.wheelFL) three.wheelFL.rotation.y = steerRad;
+  if (three.wheelFR) three.wheelFR.rotation.y = steerRad;
+  const blinkLit = (performance.now() % 660) < 360;
+  const leftOn = blinkLit && sim.indicator === 'LEFT';
+  const rightOn = blinkLit && sim.indicator === 'RIGHT';
+  three.indLMats?.forEach((m) => {
+    m.emissiveIntensity = leftOn ? 3.2 : 0;
+    m.color.setRGB(leftOn ? 1.0 : 0.28, leftOn ? 0.62 : 0.14, leftOn ? 0.12 : 0.04);
+  });
+  three.indRMats?.forEach((m) => {
+    m.emissiveIntensity = rightOn ? 3.2 : 0;
+    m.color.setRGB(rightOn ? 1.0 : 0.28, rightOn ? 0.62 : 0.14, rightOn ? 0.12 : 0.04);
+  });
   if (three.guide) {
     three.guide.geometry.dispose();
     three.guide.geometry = guideGeometry(spec, sim, r);
     three.guide.visible = flags.guidelines_3d !== false;
   }
-  const d = spec.view3d.bowlRadius * 2.4 * (orbit.zoom || 1);
+  const d = spec.view3d.bowlRadius * 1.95 * (orbit.zoom || 1);
   const e = (orbit.elevation * Math.PI) / 180;
   const yaw = (orbit.yaw * Math.PI) / 180;
   three.camera!.position.set(d * Math.cos(e) * Math.sin(yaw), d * Math.sin(e) + 0.6, d * Math.cos(e) * Math.cos(yaw));

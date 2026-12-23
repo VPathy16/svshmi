@@ -37,10 +37,10 @@
   "view3d": {
     "carpetWidth": 3.4,
     "carpetLength": 5.6,
-    "bowlRadius": 4.8,
-    "bowlHeight": 2.6,
-    "yaw": -28,
-    "elevation": 34,
+    "bowlRadius": 5,
+    "bowlHeight": 3.4,
+    "yaw": -32,
+    "elevation": 28,
     "guidelines": true,
     "pinchZoom": true
   },
@@ -51,35 +51,35 @@
   "calibration": {
     "runtimeOverride": true,
     "front": {
-      "height": 0.9,
-      "pitch": 22,
-      "fov": 130,
+      "height": 0.88,
+      "pitch": 26,
+      "fov": 138,
       "outset": 0.06,
       "ahead": 0,
       "distortion": 0
     },
     "rear": {
-      "height": 0.9,
-      "pitch": 22,
-      "fov": 130,
+      "height": 0.88,
+      "pitch": 26,
+      "fov": 138,
       "outset": 0.06,
       "ahead": 0,
       "distortion": 0
     },
     "left": {
-      "height": 1,
-      "pitch": 30,
-      "fov": 130,
+      "height": 1.05,
+      "pitch": 36,
+      "fov": 142,
       "outset": 0.1,
-      "ahead": 0.2,
+      "ahead": 0,
       "distortion": 0
     },
     "right": {
-      "height": 1,
-      "pitch": 30,
-      "fov": 130,
+      "height": 1.05,
+      "pitch": 36,
+      "fov": 142,
       "outset": 0.1,
-      "ahead": 0.2,
+      "ahead": 0,
       "distortion": 0
     }
   },

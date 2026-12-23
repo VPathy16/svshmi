@@ -26,7 +26,7 @@ import type {
   SvsSpec,
 } from './types/spec';
 
-const STORAGE_SPEC_KEY = 'svs-hmi-studio.spec.v5.3';
+const STORAGE_SPEC_KEY = 'svs-hmi-studio.spec.v5.4';
 const STORAGE_THEME_KEY = 'svs-hmi-studio.theme';
 const MAX_HISTORY = 40;
 
@@ -184,7 +184,7 @@ export const App: React.FC = () => {
     }
   }, [gen.files, selectedFile]);
 
-  // Derive full HMI UI state (matches ViewState.gd + SignalHub health)
+  // Derive full HMI UI state (matches ViewState.cs + SignalHub health)
   const derivedUi: PreviewUiState = useMemo(() => {
     const r = gen.resolved;
     const view = r.views.some((v) => v.id === uiState.view)
@@ -298,7 +298,7 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [handleUndo, handleRedo, handleExportSpec]);
 
-  // Gear change handler mirroring ViewState.gd (open on reverse + reverse-exit hold countdown)
+  // Gear change handler mirroring ViewState.cs (open on reverse + reverse-exit hold countdown)
   const handleSetGear = useCallback(
     (nextGear: GearState) => {
       const r = gen.resolved;

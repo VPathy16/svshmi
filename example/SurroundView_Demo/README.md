@@ -5,11 +5,11 @@ The spec that produced it is `SurroundView_Demo.spec.json`.
 
 ## Run it
 
-The signal data is C#, so the project needs the .NET build of Godot 4.8 and the .NET SDK it asks for (.NET 10.0).
+The project is pure C# (.NET), so it needs the .NET build of Godot 4.8 and the .NET SDK it asks for (.NET 10.0).
 Open the folder in that editor and press Play: the editor builds `SurroundView_Demo.csproj` first. From a shell:
 
 ```sh
-dotnet build                    # builds the signal classes
+dotnet build                    # builds the C# assembly
 godot --path .                  # runs the shell
 ```
 
@@ -19,36 +19,36 @@ For another Godot version, set `Godot.NET.Sdk/4.8.0` and `TargetFramework` in `S
 
 | Folder | Holds |
 | --- | --- |
-| `common/signals` | One C# data class per signal group, the C# `SignalHub` autoload that owns the instances, and `signal_enums.gd`, which names the C# enum values for GDScript |
-| `common/state` | `ViewState` autoload: open or closed, the state of the shared vehicle panel, the settings |
+| `common/signals` | One C# data class per signal group and the C# `SignalHub` autoload that owns the instances |
+| `common/state` | `HmiMode` enum, `PanelState`, and `ViewState` autoload: open or closed, speed hysteresis, reverse hold, panel state and settings |
 | `common/mock` | `MockPlayer` autoload: a looping timeline and four rendered camera frames |
 | `common/theme` | The night theme and the Manrope typeface (SIL Open Font License, see `fonts/OFL.txt`) |
-| `common/` (rest) | Shared drawing code and artwork: camera view and camera rig, guidelines, the vehicle panel with the car top view, bowl mesh and projection shader, car mesh, icons |
-| `features/` | One folder per feature: a scene and its script |
+| `common/` (rest) | Shared C# drawing code and artwork: camera view and camera rig, guidelines, the vehicle panel with the car top view, bowl mesh and projection shader, car mesh, icons |
+| `features/` | One folder per feature: a scene and its C# script |
 | `shell/` | The main scene: the view area at the exact camera view size, the vehicle panel every view shares, the status bar, the dock and the standby screen |
 | `native/hwbuffer_camera/` | C++17 `svs::CameraBufferHub` library (`svs_camera_buffer_api.h`), `extern "C"` C ABI, Godot 4 GDExtension `HardwareBufferCameraServer`, CMake build, and multi-threaded C++ caller demo |
-| `tools/` | Headless scripts: feature packs and the dependency check |
+| `tools/` | Headless C# scripts: feature packs and the dependency check |
 | `docs/` | Requirement files attached in the builder, ignored by the engine |
 
 ## Signals
 
-Every incoming value is a property on a C# data class with a `Changed` signal. Scenes and their scripts stay in GDScript and read the classes through `SignalHub`.
+Every incoming value is a property on a C# data class with a `Changed` signal/event. All features, autoloads, and tools are C# and access the classes directly through `SignalHub.Instance`.
 
 | Class | File | On the hub | Signals |
 | --- | --- | --- | --- |
-| `VehicleSignals` | `common/signals/VehicleSignals.cs` | `SignalHub.Vehicle` | `Speed`, `Gear`, `SteeringAngle`, `TurnIndicator` |
-| `CameraSignals` | `common/signals/CameraSignals.cs` | `SignalHub.Camera` | `Fault`, `Feed`, `EarlyRvc` |
-| `SensorSignals` | `common/signals/SensorSignals.cs` | `SignalHub.Sensor` | `UltrasonicDistance`, `CrossTrafficDistance` |
+| `VehicleSignals` | `common/signals/VehicleSignals.cs` | `SignalHub.Instance.Vehicle` | `Speed`, `Gear`, `SteeringAngle`, `TurnIndicator` |
+| `CameraSignals` | `common/signals/CameraSignals.cs` | `SignalHub.Instance.Camera` | `Fault`, `Feed`, `EarlyRvc` |
+| `SensorSignals` | `common/signals/SensorSignals.cs` | `SignalHub.Instance.Sensor` | `UltrasonicDistance`, `CrossTrafficDistance` |
 
-From GDScript:
+Reading signals in C#:
 
-```gdscript
-SignalHub.Vehicle.SpeedChanged.connect(_on_speed_changed)
-var reversing: bool = SignalHub.Vehicle.Gear == SignalEnums.Gear.REVERSE
-var faulted: bool = SignalHub.Camera.GetFault(SignalEnums.Cam.REAR)
+```csharp
+SignalHub.Instance.Vehicle.SpeedChanged += OnSpeedChanged;
+bool reversing = SignalHub.Instance.Vehicle.Gear == Gear.Reverse;
+bool faulted = SignalHub.Instance.Camera.GetFault(Cam.Rear);
 ```
 
-From C#, for example in a platform bridge:
+Writing signals in C# (for example in a platform bridge):
 
 ```csharp
 SignalHub.Instance.Vehicle.Speed = 12.5f;
@@ -56,9 +56,7 @@ SignalHub.Instance.Vehicle.Gear = Gear.Reverse;
 SignalHub.Instance.Camera.SetFault(Cam.Left, true);
 ```
 
-GDScript cannot see C# enums or constants. `common/signals/signal_enums.gd` is written from the same catalog and names them: `SignalEnums.Gear.REVERSE` is `Gear.Reverse`. Change both together.
-
-Only sources write. `MockPlayer` is the source on a desk. On the target, write from your platform bridge and set `MockPlayer.enabled = false`. For real video frames from any C++ class, push Android `AHardwareBuffer*`, Linux `DMA-BUF fd`, or raw frames into `svs::CameraBufferHub::instance()` (see below).
+Only sources write. `MockPlayer` is the source on a desk. On the target, write from your platform bridge and set `MockPlayer.Instance.Enabled = false`. For real video frames from any C++ class, push Android `AHardwareBuffer*`, Linux `DMA-BUF fd`, or raw frames into `svs::CameraBufferHub::instance()` (see below).
 
 ## Real Video Feed via C++ HardwareBuffer
 
@@ -98,12 +96,12 @@ cmake --build native/hwbuffer_camera/build --parallel
 
 - Reverse gear opens the view on the rear camera.
 - Above 15 km/h the view closes, unless the vehicle is in reverse. It cannot be opened by hand above that speed.
-- `ViewState.open_view()` and `ViewState.close_view()` open and close it from a hard key or a platform bridge. `ViewState.open_changed` tells the bridge when to show and hide the window.
+- `ViewState.Instance.OpenView()` and `ViewState.Instance.CloseView()` open and close it from a hard key or a platform bridge. `ViewState.Instance.OpenChanged` tells the bridge when to show and hide the window.
 - Closed, the shell shows a standby screen with one button.
 
 ## Early rear camera
 
-While `SignalHub.Camera.EarlyRvc` is true, `features/early_rvc` covers the display with the rear camera and the shell hides everything else: dock, status bar, vehicle panel, top view, guidelines. The image fills the display. On a display wider than the camera image this crops it, mostly from the top, so the ground behind the bumper stays in view. Choose "Whole image" in the builder to show all of it with black sides instead.
+While `SignalHub.Instance.Camera.EarlyRvc` is true, `features/early_rvc` covers the display with the rear camera and the shell hides everything else: dock, status bar, vehicle panel, top view, guidelines. The image fills the display. On a display wider than the camera image this crops it, mostly from the top, so the ground behind the bumper stays in view. Choose "Whole image" in the builder to show all of it with black sides instead.
 
 ## Settings
 
@@ -123,11 +121,11 @@ While `SignalHub.Camera.EarlyRvc` is true, `features/early_rvc` covers the displ
 A feature may reference its own folder and `common/`, nothing else. Each scene runs alone with F6, because the autoloads supply the data.
 
 ```sh
-godot --headless --path . --script tools/check_dependencies.gd     # fails on a cross-feature reference
-godot --headless --path . --script tools/export_feature_packs.gd   # writes build/packs/<feature>.pck
+godot --headless --path . --script tools/CheckDependencies.cs     # fails on a cross-feature reference
+godot --headless --path . --script tools/ExportFeaturePacks.cs    # writes build/packs/<feature>.pck
 ```
 
-The shell loads every pack it finds in a `packs` folder beside the executable. Packs hold scenes and GDScript only; the C# signal classes are built into the main assembly.
+The shell loads every pack it finds in a `packs` folder beside the executable.
 
 ## Production Safety, Calibration & Deployment
 
@@ -135,7 +133,7 @@ The shell loads every pack it finds in a `packs` folder beside the executable. P
 - **Speed Hysteresis & Reverse Hold**: Closes above `15 km/h`, re-enables at `12 km/h`, reverse-exit hold `4 s`.
 - **Per-Camera Calibration**: Bundled in `common/camera/calibration.json`. Drop a calibrated JSON file at `user://camera_calibration.json` on target hardware to override without rebuilding.
 - **Platform Bridge**: `common/signals/PlatformBridge.cs` provides the thread-safe `IPlatformBridge` adapter scaffold for `android_vhal`.
-- **Diagnostics HUD**: Press `F12` or call `ViewState.toggle_diagnostics()` for live FPS, HMI mode, pipeline status, and fault history.
+- **Diagnostics HUD**: Press `F12` or call `ViewState.Instance.ToggleDiagnostics()` for live FPS, HMI mode, pipeline status, and fault history.
 
 ### Build, Verify & Export
 
@@ -144,4 +142,4 @@ export GODOT=/path/to/Godot_v4.8-stable_mono_linux.x86_64
 bash tools/build_and_export.sh
 ```
 
-This compiles the C# assembly, enforces feature isolation (`tools/check_dependencies.gd`), exports feature packs (`build/packs/*.pck`), and exports every target preset configured in `export_presets.cfg`.
+This compiles the C# assembly, enforces feature isolation (`tools/CheckDependencies.cs`), exports feature packs (`build/packs/*.pck`), and exports every target preset configured in `export_presets.cfg`.

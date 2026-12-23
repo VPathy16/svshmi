@@ -1085,7 +1085,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         <>
           <div className="insp-head">
             <h2>Features &amp; Modular Packs</h2>
-            <p>Every feature is isolated to its own folder and common/, verified by check_dependencies.gd, and exportable as a standalone .pck.</p>
+            <p>Every feature is isolated to its own folder and common/, verified by CheckDependencies.cs, and exportable as a standalone .pck.</p>
           </div>
           {renderIssues()}
           {GB.FEATURES.map((f) => {

@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
-[ext_resource type="Script" path="res://features/around_mirror/around_mirror.gd" id="1"]
-[ext_resource type="Script" path="res://common/camera/camera_view.gd" id="2"]
+[ext_resource type="Script" path="res://features/around_mirror/AroundMirror.cs" id="1"]
+[ext_resource type="Script" path="res://common/camera/CameraView.cs" id="2"]
 
 [node name="AroundMirror" type="Control"]
 layout_mode = 3
@@ -36,9 +36,9 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2")
-cam = 1
-mirrored = true
-focus = Vector2(0.5, 0.3)
+Cam = 1
+Mirrored = true
+Focus = Vector2(0.5, 0.3)
 
 [node name="Frame" type="Panel" parent="Band"]
 layout_mode = 1

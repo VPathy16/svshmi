@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
-[ext_resource type="Script" path="res://features/early_rvc/early_rvc.gd" id="1"]
-[ext_resource type="Script" path="res://common/camera/camera_view.gd" id="2"]
+[ext_resource type="Script" path="res://features/early_rvc/EarlyRvc.cs" id="1"]
+[ext_resource type="Script" path="res://common/camera/CameraView.cs" id="2"]
 
 [node name="EarlyRvc" type="Control"]
 layout_mode = 3
@@ -31,5 +31,5 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2")
-cam = 1
-focus = Vector2(0.5, 0.75)
+Cam = 1
+Focus = Vector2(0.5, 0.75)

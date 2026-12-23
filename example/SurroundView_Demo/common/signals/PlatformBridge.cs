@@ -32,8 +32,7 @@ public partial class PlatformBridge : Node, IPlatformBridge
         if (!StartTransport()) return false;
         IsBridgeConnected = true;
         // Disable desktop MockPlayer once real target telemetry is active.
-        var mock = GetNodeOrNull<Node>("/root/MockPlayer");
-        mock?.Set("enabled", false);
+        if (MockPlayer.Instance != null) MockPlayer.Instance.Enabled = false;
         EmitSignal(SignalName.ConnectionChanged, true);
         return true;
     }

@@ -1,6 +1,6 @@
 [gd_scene load_steps=13 format=3]
 
-[ext_resource type="Script" path="res://shell/main.gd" id="1"]
+[ext_resource type="Script" path="res://shell/Main.cs" id="1"]
 [ext_resource type="PackedScene" path="res://common/car/vehicle_panel.tscn" id="2"]
 [ext_resource type="Texture2D" path="res://common/icons/video.svg" id="3"]
 [ext_resource type="Texture2D" path="res://common/icons/view_2d.svg" id="4"]

@@ -19,11 +19,11 @@ config/icon="res://icon.svg"
 
 [autoload]
 
-HmiTheme="*res://common/theme/theme_fonts.gd"
+HmiTheme="*res://common/theme/ThemeFonts.cs"
 SignalHub="*res://common/signals/SignalHub.cs"
-CameraPipeline="*res://common/camera/camera_pipeline.gd"
-ViewState="*res://common/state/view_state.gd"
-MockPlayer="*res://common/mock/mock_player.gd"
+CameraPipeline="*res://common/camera/CameraPipeline.cs"
+ViewState="*res://common/state/ViewState.cs"
+MockPlayer="*res://common/mock/MockPlayer.cs"
 
 [display]
 

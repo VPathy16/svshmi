@@ -1,7 +1,7 @@
 [gd_scene load_steps=7 format=3]
 
-[ext_resource type="Script" path="res://common/car/vehicle_panel.gd" id="1"]
-[ext_resource type="Script" path="res://common/car/car_top_view.gd" id="2"]
+[ext_resource type="Script" path="res://common/car/VehiclePanel.cs" id="1"]
+[ext_resource type="Script" path="res://common/car/CarTopView.cs" id="2"]
 [ext_resource type="Texture2D" path="res://common/car/car_top_suv.png" id="3"]
 [ext_resource type="Texture2D" path="res://common/icons/video.svg" id="4"]
 [ext_resource type="Texture2D" path="res://common/mock/feeds/bev_top.jpg" id="5"]
@@ -41,8 +41,8 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2")
-car_texture = ExtResource("3")
-bev_texture = ExtResource("5")
+CarTexture = ExtResource("3")
+BevTexture = ExtResource("5")
 
 [node name="BevTag" type="PanelContainer" parent="Body"]
 layout_mode = 0
