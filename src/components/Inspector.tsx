@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Copy, FileCode2, FolderOutput, RotateCcw } from 'lucide-react';
 import { csKey, GB, pascal } from '../lib/generator';
+import { VisualCalibrationPad } from './VisualCalibrationPad';
 import type {
   BridgePlatform,
   CameraId,
@@ -309,6 +310,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                 <div className="file-link-list">
                   {[
                     ['native/hwbuffer_camera/include/svs_camera_buffer_api.h', 'Public C++17 & C ABI Header'],
+                    ['native/hwbuffer_camera/include/svs_vehicle_bus_api.h', 'Live Loopback UDP Vehicle Bus Publisher Header'],
                     ['native/hwbuffer_camera/src/camera_buffer_hub.cpp', 'Thread-Safe HardwareBuffer Hub'],
                     ['native/hwbuffer_camera/src/hwbuffer_camera_server.cpp', 'Godot GDExtension ExternalTexture Bridge'],
                     ['native/hwbuffer_camera/examples/sample_cpp_caller.cpp', 'Multi-Threaded C++ Caller Example'],
@@ -745,7 +747,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         <>
           <div className="insp-head">
             <h2>Camera Calibration</h2>
-            <p>Per-camera extrinsics, FOV, and radial lens distortion (k1). Applied live to both 2D guidelines and 3D bowl projection.</p>
+            <p>Per-camera 6-DoF extrinsics (height, pitch, roll, yaw), FOV, and radial lens polynomial (k1, k2). Applied live to 2D dewarp, guidelines, and 3D bowl projection.</p>
           </div>
           {renderIssues()}
           <div className="insp-group">
@@ -766,7 +768,7 @@ export const Inspector: React.FC<InspectorProps> = ({
           </div>
           <div className="insp-group">
             <h3>
-              Camera Optics
+              Visual &amp; 6-DoF Optics
               <button
                 type="button"
                 className="btn small"
@@ -783,6 +785,24 @@ export const Inspector: React.FC<InspectorProps> = ({
               value={calCam}
               options={[['front', 'Front'], ['rear', 'Rear'], ['left', 'Left'], ['right', 'Right']]}
               onChange={(v) => setCalCam(v as CameraId)}
+            />
+            <VisualCalibrationPad
+              cam={calCam}
+              cal={spec.calibration[calCam]}
+              vehicleWidthM={spec.vehicle.width}
+              onApplySolved={(solved) => {
+                onUpdateSpec((d) => {
+                  const entry = d.calibration[calCam];
+                  entry.pitch = solved.pitch;
+                  entry.fov = solved.fov;
+                  entry.roll = solved.roll;
+                  entry.yawOffset = solved.yawOffset;
+                  entry.distortion = solved.distortion;
+                });
+                onToast?.(
+                  `Solved ${calCam.toUpperCase()} 6-DoF calibration (pitch ${solved.pitch}°, FOV ${solved.fov}°, RMSE ${solved.rmsePx}px)`
+                );
+              }}
             />
             <NumRow
               label="Mount height"
@@ -803,6 +823,28 @@ export const Inspector: React.FC<InspectorProps> = ({
               unit="°"
               slider
               onChange={(v) => onUpdateSpec((d) => { d.calibration[calCam].pitch = v; })}
+            />
+            <NumRow
+              label="Horizon roll"
+              hint="Compensates tilted trunk/grille/mirror camera bracket"
+              value={spec.calibration[calCam].roll ?? 0}
+              min={-15}
+              max={15}
+              step={0.25}
+              unit="°"
+              slider
+              onChange={(v) => onUpdateSpec((d) => { d.calibration[calCam].roll = v; })}
+            />
+            <NumRow
+              label="Yaw offset"
+              hint="Fine azimuth trim relative to nominal vehicle axis"
+              value={spec.calibration[calCam].yawOffset ?? 0}
+              min={-20}
+              max={20}
+              step={0.25}
+              unit="°"
+              slider
+              onChange={(v) => onUpdateSpec((d) => { d.calibration[calCam].yawOffset = v; })}
             />
             <NumRow
               label="Horizontal FOV"
@@ -834,6 +876,17 @@ export const Inspector: React.FC<InspectorProps> = ({
               unit="k1"
               slider
               onChange={(v) => onUpdateSpec((d) => { d.calibration[calCam].distortion = v; })}
+            />
+            <NumRow
+              label="4th-order radial (k2)"
+              hint="Kannala-Brandt higher-order wide-angle edge curvature"
+              value={spec.calibration[calCam].k2 ?? 0}
+              min={-0.2}
+              max={0.2}
+              step={0.005}
+              unit="k2"
+              slider
+              onChange={(v) => onUpdateSpec((d) => { d.calibration[calCam].k2 = v; })}
             />
           </div>
         </>

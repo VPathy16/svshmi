@@ -58,6 +58,15 @@ public partial class CaptureDriver : Node
             if (_main.FindChild("FeedCard", true, false) is Control card)
                 GD.Print($"RECT camera view {card.GetGlobalRect()} window {GetViewport().GetVisibleRect().Size}");
 
+            if (HasProp(settings, "OpticsMode"))
+            {
+                TrySet(settings, "OpticsMode", 1);
+                await Shot("1b_2d_pano_180");
+                TrySet(settings, "OpticsMode", 2);
+                await Shot("1d_2d_curb_split");
+                TrySet(settings, "OpticsMode", 0);
+            }
+
             TrySet(panel, "Camera", 2);
             await Shot("1c_2d_left");
             TrySet(panel, "Camera", 0);
@@ -74,6 +83,15 @@ public partial class CaptureDriver : Node
             TryCall(panel, "PickAngle", 1);
             await ToSignal(GetTree().CreateTimer(0.7), SceneTreeTimer.SignalName.Timeout);
             await Shot("3b_3d_front_right");
+
+            if (HasProp(settings, "TransparentChassis"))
+            {
+                TrySet(settings, "TransparentChassis", true);
+                await Frames(12);
+                await Shot("3d_transparent_chassis");
+                TrySet(settings, "TransparentChassis", false);
+                await Frames(8);
+            }
 
             if (camera != null)
             {

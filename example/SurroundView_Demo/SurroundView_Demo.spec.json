@@ -56,7 +56,12 @@
       "fov": 138,
       "outset": 0.06,
       "ahead": 0,
-      "distortion": 0
+      "distortion": 0,
+      "k2": 0,
+      "roll": 0,
+      "yawOffset": 0,
+      "principalX": 0,
+      "principalY": 0
     },
     "rear": {
       "height": 0.88,
@@ -64,7 +69,12 @@
       "fov": 138,
       "outset": 0.06,
       "ahead": 0,
-      "distortion": 0
+      "distortion": 0,
+      "k2": 0,
+      "roll": 0,
+      "yawOffset": 0,
+      "principalX": 0,
+      "principalY": 0
     },
     "left": {
       "height": 1.05,
@@ -72,7 +82,12 @@
       "fov": 142,
       "outset": 0.1,
       "ahead": 0,
-      "distortion": 0
+      "distortion": 0,
+      "k2": 0,
+      "roll": 0,
+      "yawOffset": 0,
+      "principalX": 0,
+      "principalY": 0
     },
     "right": {
       "height": 1.05,
@@ -80,7 +95,12 @@
       "fov": 142,
       "outset": 0.1,
       "ahead": 0,
-      "distortion": 0
+      "distortion": 0,
+      "k2": 0,
+      "roll": 0,
+      "yawOffset": 0,
+      "principalX": 0,
+      "principalY": 0
     }
   },
   "hwbuffer": {

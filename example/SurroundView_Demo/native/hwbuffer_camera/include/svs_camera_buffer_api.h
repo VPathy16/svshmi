@@ -71,12 +71,37 @@ struct CameraStats {
     uint64_t frames_consumed = 0;
     uint64_t frames_dropped = 0;
     uint64_t last_timestamp_ns = 0;
+    uint64_t last_frame_crc64 = 0;
+    uint32_t frozen_repeats = 0;
     uint32_t width = 0;
     uint32_t height = 0;
     BufferKind active_kind = BufferKind::None;
     bool faulted = false;
     std::string fault_reason;
 };
+
+/** ITU-R BT.709 limited-range NV12 (Y plane + interleaved UV plane) to RGBA8888 converter. */
+SVS_API bool convert_nv12_to_rgba8(
+    const uint8_t* nv12,
+    size_t size_bytes,
+    uint32_t width,
+    uint32_t height,
+    uint32_t stride,
+    std::vector<uint8_t>& out_rgba
+);
+
+/** ITU-R BT.709 limited-range YUYV 4:2:2 (Y0 U0 Y1 V0) to RGBA8888 converter. */
+SVS_API bool convert_yuyv_to_rgba8(
+    const uint8_t* yuyv,
+    size_t size_bytes,
+    uint32_t width,
+    uint32_t height,
+    uint32_t stride,
+    std::vector<uint8_t>& out_rgba
+);
+
+/** Fast strided 64-sample FNV-1a / CRC64 luma fingerprint for frozen-sensor detection (ISO 26262). */
+SVS_API uint64_t compute_frame_fingerprint64(const uint8_t* data, size_t size_bytes);
 
 /**
  * Thread-safe singleton hub callable by ANY C++ class on ANY thread.
@@ -130,6 +155,10 @@ public:
         PixelFormat format = PixelFormat::RGBA8888,
         uint64_t timestamp_ns = 0
     );
+
+    /** Configures ISO 26262 / FMVSS 111 frozen-stream detection threshold (0 = disabled). */
+    void set_freeze_threshold(uint32_t identical_frame_limit);
+    uint32_t get_freeze_threshold() const;
 
     /** Reports or clears a hardware camera fault from any C++ thread. */
     void set_camera_fault(CameraId cam, bool faulted, const char* reason = "");
@@ -198,6 +227,7 @@ SVS_API int svs_push_cpu_frame(
     uint64_t timestamp_ns
 );
 
+SVS_API void svs_set_freeze_threshold(uint32_t identical_frame_limit);
 SVS_API void svs_set_camera_fault(int32_t cam_id, int faulted, const char* reason);
 SVS_API uint32_t svs_get_gl_texture_id(int32_t cam_id);
 

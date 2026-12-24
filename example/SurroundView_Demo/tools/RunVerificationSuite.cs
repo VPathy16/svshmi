@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -318,13 +320,25 @@ public partial class RunVerificationSuite : Node
         }
         await NextFrames(4);
         Check(Volatile.Read(ref executed) == totalOps, "All 320 concurrent background operations drained cleanly");
-        var bridge = new PlatformBridge();
+        var bridge = new PlatformBridge { UdpListenPort = 0 };
         AddChild(bridge);
         await Task.Run(() => bridge.PushVehicleTelemetry(11.5f, Gear.Drive, 42.5f));
         await NextFrames(2);
         Check(Mathf.IsEqualApprox(SignalHub.Instance.Vehicle.Speed, 11.5f), "PlatformBridge marshaled speed onto SignalHub");
         Check(SignalHub.Instance.Vehicle.Gear == Gear.Drive, "PlatformBridge marshaled gear onto SignalHub");
         Check(Mathf.IsEqualApprox(SignalHub.Instance.Vehicle.SteeringAngle, 42.5f), "PlatformBridge marshaled steering onto SignalHub");
+        Check(bridge.ConnectBridge() && bridge.BoundUdpPort > 0, "PlatformBridge loopback UDP socket bound");
+        using (var sender = new UdpClient())
+        {
+            byte[] pkt = Encoding.UTF8.GetBytes("{\"speed\":9.5,\"gear\":\"R\",\"steer\":-18.0}");
+            sender.Send(pkt, pkt.Length, new IPEndPoint(IPAddress.Loopback, bridge.BoundUdpPort));
+        }
+        await NextFrames(3);
+        bridge.PollTransport();
+        await NextFrames(2);
+        Check(Mathf.IsEqualApprox(SignalHub.Instance.Vehicle.Speed, 9.5f), "PlatformBridge UDP JSON ingested live vehicle speed");
+        Check(SignalHub.Instance.Vehicle.Gear == Gear.Reverse, "PlatformBridge UDP JSON ingested Reverse gear");
+        bridge.DisconnectBridge();
         RemoveChild(bridge);
         bridge.QueueFree();
         ResetBaseline();
@@ -406,6 +420,9 @@ public partial class RunVerificationSuite : Node
         {
             CameraCalProfile profile = CameraCalibration.GetCamera(cam);
             Check(profile != null && profile.FovDeg >= 40.0f && profile.FovDeg <= 195.0f && profile.HeightM > 0.1f, $"Camera {cam} calibration profile within valid automotive range");
+            Check(float.IsFinite(profile.RollDeg) && float.IsFinite(profile.YawOffsetDeg) && float.IsFinite(profile.K2), $"Camera {cam} 6-DoF & K2 intrinsics finite");
+            Transform3D mount = CameraRig.Mount((Cam)cam, 4.6f, 1.9f);
+            Check(mount.Basis.Determinant() > 0.95f, $"Camera {cam} 6-DoF CameraRig mount orthonormal");
         }
     }
 
@@ -441,6 +458,28 @@ public partial class RunVerificationSuite : Node
         await NextFrames(2);
         shell.ShowView(new StringName("settings"));
         await NextFrames(2);
+        shell.ShowView(new StringName("view_2d"));
+        ViewState.Instance.Settings.OpticsMode = 1;
+        await NextFrames(1);
+        ViewState.Instance.Settings.OpticsMode = 2;
+        await NextFrames(1);
+        Check(ViewState.Instance.Settings.CurbView, "OpticsMode=2 activates Curb Dual-Wheel Split View");
+        ViewState.Instance.Settings.OpticsMode = 0;
+        await NextFrames(1);
+        shell.ShowView(new StringName("view_3d"));
+        ViewState.Instance.Settings.TransparentChassis = true;
+        await NextFrames(2);
+        Check(ViewState.Instance.Settings.TransparentChassis, "ClearSight Transparent Chassis mode active");
+        ViewState.Instance.Settings.TransparentChassis = false;
+        await NextFrames(1);
+        SignalHub.Instance.Camera.EarlyRvc = true;
+        SignalHub.Instance.Camera.SetFault(Cam.Rear, true);
+        await NextFrames(2);
+        Control banner = shell.GetNodeOrNull<Control>("%SafetyBanner");
+        Check(banner != null && banner.Visible, "SafetyBanner remains visible over EarlyRvc during rear camera fault (FMVSS 111)");
+        SignalHub.Instance.Camera.SetFault(Cam.Rear, false);
+        SignalHub.Instance.Camera.EarlyRvc = false;
+        await NextFrames(1);
         bool prevDiag = ViewState.Instance.DiagnosticsVisible;
         ViewState.Instance.ToggleDiagnostics();
         await NextFrames(1);

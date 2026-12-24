@@ -38,6 +38,11 @@ export interface CameraCalEntry {
   outset: number;
   ahead: number;
   distortion: number;
+  k2?: number;
+  roll?: number;
+  yawOffset?: number;
+  principalX?: number;
+  principalY?: number;
 }
 
 export interface AttachmentMeta {
@@ -228,7 +233,7 @@ export interface ResolvedSpec {
   anyCamera: boolean;
   reasons: Record<string, string[]>;
   groups: SignalGroupDef[];
-  flags: Array<{ id: string; label: string }>;
+  flags: Array<{ id: string; label: string; def?: boolean }>;
   issues: GeneratorIssue[];
   behavior: {
     openOnReverse: boolean;

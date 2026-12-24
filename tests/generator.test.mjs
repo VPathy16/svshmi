@@ -60,8 +60,10 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
     'common/camera/CameraPipeline.cs',
     'common/camera/CameraView.cs',
     'common/camera/CameraRig.cs',
+    'common/camera/camera_dewarp.gdshader',
     'common/camera/AndroidCameraSource.cs',
     'common/car/CarTopView.cs',
+    'common/car/bev_stitch.gdshader',
     'common/car/VehiclePanel.cs',
     'common/car/CarMeshBuilder.cs',
     'common/bowl/BowlMeshBuilder.cs',
@@ -76,6 +78,7 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
     'features/settings/SettingsView.cs',
     'shell/Main.cs',
     'native/hwbuffer_camera/include/svs_camera_buffer_api.h',
+    'native/hwbuffer_camera/include/svs_vehicle_bus_api.h',
     'native/hwbuffer_camera/src/camera_buffer_hub.cpp',
     'native/hwbuffer_camera/src/hwbuffer_camera_server.h',
     'native/hwbuffer_camera/src/hwbuffer_camera_server.cpp',
@@ -97,6 +100,8 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
   assert.ok(apiHeader.includes('push_dmabuf'));
   assert.ok(apiHeader.includes('push_cpu_frame'));
   assert.ok(apiHeader.includes('svs_push_ahardware_buffer'));
+  assert.ok(apiHeader.includes('convert_nv12_to_rgba8'));
+  assert.ok(apiHeader.includes('set_freeze_threshold'));
 
   assert.equal(resolved.behavior.reopenSpeed, 12);
   assert.equal(resolved.behavior.reverseHoldSec, 4);
@@ -105,6 +110,9 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
   const cal = JSON.parse(files.find((f) => f.path === 'common/camera/calibration.json').content);
   assert.equal(cal.schema, 'svs.calibration.v1');
   assert.equal(cal.cameras.front.fov_deg, 138);
+  assert.equal(typeof cal.cameras.front.roll_deg, 'number');
+  assert.equal(typeof cal.cameras.front.yaw_offset_deg, 'number');
+  assert.equal(typeof cal.cameras.front.k2, 'number');
 
   const manifest = JSON.parse(files.find((f) => f.path === 'deploy/deployment_manifest.json').content);
   assert.equal(manifest.schema, 'svs.deployment.v1');
@@ -117,7 +125,7 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
   const trace = JSON.parse(files.find((f) => f.path === 'deploy/traceability_matrix.json').content);
   assert.equal(trace.schema, 'svs.traceability.v1');
   assert.equal(trace.summary.coveragePercent, 100);
-  assert.ok(trace.summary.requirementCount >= 12);
+  assert.ok(trace.summary.requirementCount >= 14);
 });
 
 test('generated C++17 HardwareBuffer library compiles cleanly (-Wall -Wextra -Werror) and passes CTest + demo', () => {
@@ -141,7 +149,7 @@ test('generated C++17 HardwareBuffer library compiles cleanly (-Wall -Wextra -We
     assert.match(stdout, /Front consumed=1 bytes=1024/);
 
     const testOut = execFileSync('ctest', ['--test-dir', buildDir, '--output-on-failure', '-V'], { encoding: 'utf8' });
-    assert.match(testOut, /SVS_HWBUFFER_TESTS: PASS suites=4/);
+    assert.match(testOut, /SVS_HWBUFFER_TESTS: PASS suites=5/);
     assert.match(testOut, /100% tests passed, 0 tests failed/);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });

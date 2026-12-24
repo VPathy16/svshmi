@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import type { GeneratedProject, SvsSpec } from '../types/spec';
-import { getBundledAssets } from './generator';
+import { ensureBundledAssetsLoaded } from './generator';
 
 export type AttachmentBlobs = Record<string, Record<string, File>>;
 
@@ -17,7 +17,7 @@ async function fileToBase64(file: File): Promise<string> {
 
 export async function downloadProjectZip(gen: GeneratedProject, blobs: AttachmentBlobs): Promise<string> {
   const zip = new JSZip();
-  const assets = getBundledAssets();
+  const assets = await ensureBundledAssetsLoaded();
   const root = gen.resolved.name + '/';
 
   for (const f of gen.files) {
@@ -51,7 +51,7 @@ export async function exportProjectToFolder(
   blobs: AttachmentBlobs,
   existingDir?: string
 ): Promise<{ targetRoot: string; written: number } | null> {
-  const assets = getBundledAssets();
+  const assets = await ensureBundledAssetsLoaded();
 
   // Desktop Electron native export
   if (window.svsDesktop?.isElectron) {

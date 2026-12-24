@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 #include <godot_cpp/classes/external_texture.hpp>
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
@@ -13,8 +14,8 @@ namespace godot {
  * HardwareBufferCameraServer — Godot 4 GDExtension Node.
  *
  * Drains svs::CameraBufferHub on Godot's render thread each frame and binds
- * zero-copy ExternalTextures (Android AHardwareBuffer / Linux DMA-BUF EGLImage)
- * or reusable ImageTextures (CPU fallback) directly to SignalHub.Camera.
+ * zero-copy ExternalTextures (Android AHardwareBuffer / Linux DMA-BUF EGLImageKHR)
+ * or reusable ImageTextures (CPU RGBA8/RGB8/NV12/YUYV fallback) directly to SignalHub.Camera.
  */
 class HardwareBufferCameraServer : public Node {
     GDCLASS(HardwareBufferCameraServer, Node)
@@ -42,8 +43,12 @@ private:
     std::array<Ref<ExternalTexture>, kCamCount> _ext_textures;
     std::array<Ref<ImageTexture>, kCamCount> _cpu_textures;
     std::array<svs::FrameDescriptor, kCamCount> _active_frames;
+    std::array<void*, kCamCount> _egl_images{nullptr, nullptr, nullptr, nullptr};
+    std::array<std::vector<uint8_t>, kCamCount> _rgba_scratch;
 
     void _present_frame(int cam_idx, svs::FrameDescriptor& next_frame);
+    bool _bind_dmabuf_egl_image(int cam_idx, const svs::FrameDescriptor& frame, uint32_t gl_tex_id);
+    void _destroy_egl_image(int cam_idx);
 };
 
 } // namespace godot

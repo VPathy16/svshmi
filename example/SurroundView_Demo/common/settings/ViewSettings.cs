@@ -63,6 +63,77 @@ public partial class ViewSettings : Resource
         }
     }
 
+    private bool _curbView = false;
+    [Export]
+    public bool CurbView
+    {
+        get => _curbView;
+        set
+        {
+            if (_curbView == value) return;
+            _curbView = value;
+            if (value && _opticsMode != 2) _opticsMode = 2;
+            else if (!value && _opticsMode == 2) _opticsMode = 0;
+            EmitChanged();
+        }
+    }
+
+    private bool _transparentChassis = false;
+    [Export]
+    public bool TransparentChassis
+    {
+        get => _transparentChassis;
+        set
+        {
+            if (_transparentChassis == value) return;
+            _transparentChassis = value;
+            EmitChanged();
+        }
+    }
+
+    private bool _liveBevStitch = false;
+    [Export]
+    public bool LiveBevStitch
+    {
+        get => _liveBevStitch;
+        set
+        {
+            if (_liveBevStitch == value) return;
+            _liveBevStitch = value;
+            EmitChanged();
+        }
+    }
+
+    private int _opticsMode;
+    /// <summary>2D optical lens mode: 0 = Dewarped Normal, 1 = 180-deg Panorama, 2 = Curb Dual-Wheel Split.</summary>
+    [Export(PropertyHint.Range, "0,2,1")]
+    public int OpticsMode
+    {
+        get => _opticsMode;
+        set
+        {
+            int clamped = Mathf.Clamp(value, 0, 2);
+            if (_opticsMode == clamped) return;
+            _opticsMode = clamped;
+            _curbView = clamped == 2;
+            EmitChanged();
+        }
+    }
+
+    private bool _nightMode = true;
+    /// <summary>Runtime Day / Night cockpit theme state (syncable from vehicle ambient light sensor).</summary>
+    [Export]
+    public bool NightMode
+    {
+        get => _nightMode;
+        set
+        {
+            if (_nightMode == value) return;
+            _nightMode = value;
+            EmitChanged();
+        }
+    }
+
     private float _cameraBrightness = 1.0f;
     /// <summary>Brightness of every camera image. 1 shows it as delivered.</summary>
     [Export(PropertyHint.Range, "0.6,1.4,0.05")]
@@ -84,6 +155,9 @@ public partial class ViewSettings : Resource
         "dynamic_guidelines" => DynamicGuidelines,
         "top_view_guidelines" => TopViewGuidelines,
         "guidelines_3d" => Guidelines3d,
+        "curb_view" => CurbView,
+        "transparent_chassis" => TransparentChassis,
+        "live_bev_stitch" => LiveBevStitch,
         _ => false,
     };
 
@@ -95,6 +169,9 @@ public partial class ViewSettings : Resource
             case "dynamic_guidelines": DynamicGuidelines = value; break;
             case "top_view_guidelines": TopViewGuidelines = value; break;
             case "guidelines_3d": Guidelines3d = value; break;
+            case "curb_view": CurbView = value; break;
+            case "transparent_chassis": TransparentChassis = value; break;
+            case "live_bev_stitch": LiveBevStitch = value; break;
         }
     }
 

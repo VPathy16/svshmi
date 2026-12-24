@@ -39,6 +39,7 @@ public partial class Main : Control
     private Label _speed;
     private Label _gear;
     private PanelContainer _gearChip;
+    private Label[] _prnd;
     private Label _camHealth;
     private PanelContainer _camHealthChip;
     private Control _safetyBanner;
@@ -65,6 +66,7 @@ public partial class Main : Control
         _speed = GetNode<Label>("%Speed");
         _gear = GetNode<Label>("%Gear");
         _gearChip = GetNode<PanelContainer>("%GearChip");
+        _prnd = new[] { GetNodeOrNull<Label>("%GearP"), GetNodeOrNull<Label>("%GearR"), GetNodeOrNull<Label>("%GearN"), GetNodeOrNull<Label>("%GearD") };
         _camHealth = GetNode<Label>("%CamHealth");
         _camHealthChip = GetNode<PanelContainer>("%CamHealthChip");
         _safetyBanner = GetNode<Control>("%SafetyBanner");
@@ -120,6 +122,7 @@ public partial class Main : Control
                 _early.VisibilityChanged += RefreshLayers;
             }
         }
+        if (_safetyBanner != null) MoveChild(_safetyBanner, GetChildCount() - 1);
         if (ResourceLoader.Exists(DiagHudPath) && GD.Load<PackedScene>(DiagHudPath) is PackedScene hudScene)
         {
             if (hudScene.Instantiate() is Control hud) AddChild(hud);
@@ -158,7 +161,7 @@ public partial class Main : Control
 
     private void OnOpenButtonPressed() => ViewState.Instance.OpenView();
 
-    private void OnCameraFaultChanged(Cam _index, bool _faulted) => RefreshCamHealth();
+    private void OnCameraFaultChanged(Cam _index, bool _faulted) { RefreshCamHealth(); RefreshSafetyBanner(); }
 
     private void RefreshCamHealth()
     {
@@ -168,12 +171,12 @@ public partial class Main : Control
         var box = _camHealthChip.GetThemeStylebox("panel").Duplicate() as StyleBoxFlat;
         if (ok == CameraSignals.CamCount)
         {
-            _camHealth.Text = $"●  {CameraSignals.CamCount}/{CameraSignals.CamCount} CAM";
-            _camHealth.AddThemeColorOverride("font_color", new Color(0.32f, 0.90f, 0.58f));
+            _camHealth.Text = $"●  {CameraSignals.CamCount}/{CameraSignals.CamCount} OPTICS";
+            _camHealth.AddThemeColorOverride("font_color", new Color(0.32f, 0.92f, 0.62f));
             if (box != null)
             {
-                box.BgColor = new Color(0.06f, 0.19f, 0.12f, 0.94f);
-                box.BorderColor = new Color(0.20f, 0.78f, 0.46f, 0.50f);
+                box.BgColor = new Color(0.04f, 0.16f, 0.11f, 0.94f);
+                box.BorderColor = new Color(0.22f, 0.82f, 0.50f, 0.42f);
                 _camHealthChip.AddThemeStyleboxOverride("panel", box);
             }
         }
@@ -183,7 +186,7 @@ public partial class Main : Control
             _camHealth.AddThemeColorOverride("font_color", new Color(1.0f, 0.44f, 0.42f));
             if (box != null)
             {
-                box.BgColor = new Color(0.28f, 0.06f, 0.08f, 0.94f);
+                box.BgColor = new Color(0.26f, 0.05f, 0.07f, 0.94f);
                 box.BorderColor = new Color(0.96f, 0.30f, 0.28f, 0.72f);
                 _camHealthChip.AddThemeStyleboxOverride("panel", box);
             }
@@ -215,7 +218,8 @@ public partial class Main : Control
     private void RefreshSafetyBanner()
     {
         var vs = ViewState.Instance;
-        bool showBanner = vs.Degraded && _stage.Visible;
+        bool early = _early != null && _early.Visible;
+        bool showBanner = vs.Degraded && (_stage.Visible || early);
         _safetyBanner.Visible = showBanner;
         if (showBanner)
             _safetyLabel.Text = $"DEGRADED: {vs.DegradedReason}  —  Check surroundings directly";
@@ -255,10 +259,22 @@ public partial class Main : Control
 
     private void OnGearChanged(Gear value)
     {
-        _gear.Text = Gears[(int)value];
+        int activeIdx = (int)value;
+        _gear.Text = Gears[activeIdx];
+        if (_prnd != null)
+        {
+            for (int i = 0; i < _prnd.Length; i++)
+            {
+                if (_prnd[i] == null) continue;
+                bool isAct = i == activeIdx;
+                Color c = isAct ? (i == 1 ? new Color(1.0f, 0.42f, 0.44f, 1.0f) : new Color(0.56f, 0.80f, 1.0f, 1.0f)) : new Color(0.52f, 0.58f, 0.68f, 0.42f);
+                _prnd[i].AddThemeColorOverride("font_color", c);
+            }
+        }
         if (value == Gear.Reverse)
         {
-            var rbox = new StyleBoxFlat { BgColor = new Color(0.76f, 0.14f, 0.16f, 1.0f) };
+            var rbox = new StyleBoxFlat { BgColor = new Color(0.76f, 0.14f, 0.18f, 1.0f), BorderColor = new Color(1.0f, 0.48f, 0.50f, 0.65f) };
+            rbox.SetBorderWidthAll(1);
             rbox.SetCornerRadiusAll(9);
             _gearChip.AddThemeStyleboxOverride("panel", rbox);
             _gear.AddThemeColorOverride("font_color", Colors.White);

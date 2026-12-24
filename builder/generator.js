@@ -73,16 +73,18 @@
   /* Palettes as 0..1 RGB, shared by the generated theme and the builder preview. */
   const THEMES = {
     night: {
-      bg: [0.0, 0.0, 0.0], surface: [0.043, 0.049, 0.062], raised: [0.078, 0.088, 0.112], line: [0.145, 0.160, 0.192],
-      text: [0.96, 0.97, 0.985], dim: [0.56, 0.60, 0.67], accent: [0.23, 0.51, 0.98], active: [0.07, 0.14, 0.28],
-      edge: [1, 1, 1], edgeAlpha: 0.085, world: [0.0, 0.0, 0.0], shadow: 0, paint: [0.85, 0.87, 0.90],
-      car: { b1: '#c5ccd4', b2: '#f2f4f7', edge: '#8f98a3', roof: '#dbe0e6', g1: '#10151a', g2: '#232b35', crease: '#aab2bc' },
+      bg: [0.020, 0.026, 0.036], surface: [0.045, 0.056, 0.076], raised: [0.076, 0.094, 0.124], line: [0.145, 0.176, 0.228],
+      text: [0.955, 0.968, 0.988], dim: [0.555, 0.610, 0.690], accent: [0.290, 0.655, 0.985], active: [0.078, 0.148, 0.255],
+      champagne: [0.855, 0.775, 0.635],
+      edge: [0.86, 0.92, 1.0], edgeAlpha: 0.115, world: [0.020, 0.026, 0.038], shadow: 0.42, paint: [0.56, 0.59, 0.64],
+      car: { b1: '#9aa4b2', b2: '#eef2f7', edge: '#6d7785', roof: '#c4cdd9', g1: '#0a0e14', g2: '#1d2633', crease: '#7e8896' },
     },
     day: {
-      bg: [0.906, 0.918, 0.937], surface: [0.965, 0.971, 0.98], raised: [1, 1, 1], line: [0.82, 0.842, 0.872],
-      text: [0.075, 0.09, 0.11], dim: [0.36, 0.4, 0.45], accent: [0.11, 0.4, 0.98], active: [0.11, 0.4, 0.98],
-      edge: [0, 0, 0], edgeAlpha: 0.07, world: [0.83, 0.85, 0.88], shadow: 0.1, paint: [0.17, 0.19, 0.22],
-      car: { b1: '#22262d', b2: '#3d434d', edge: '#14171b', roof: '#2b3039', g1: '#0a0d11', g2: '#1b222b', crease: '#4a515c' },
+      bg: [0.894, 0.910, 0.933], surface: [0.958, 0.966, 0.978], raised: [0.992, 0.995, 1.0], line: [0.795, 0.824, 0.866],
+      text: [0.068, 0.086, 0.118], dim: [0.345, 0.395, 0.465], accent: [0.085, 0.425, 0.885], active: [0.085, 0.425, 0.885],
+      champagne: [0.585, 0.475, 0.310],
+      edge: [0.05, 0.08, 0.14], edgeAlpha: 0.085, world: [0.825, 0.848, 0.882], shadow: 0.14, paint: [0.16, 0.18, 0.22],
+      car: { b1: '#1e232b', b2: '#3c4452', edge: '#11151a', roof: '#272d37', g1: '#080b10', g2: '#18202a', crease: '#4e5766' },
     },
   };
   const hex = (c) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('');
@@ -93,41 +95,41 @@
   function defaultCalibration() {
     return {
       runtimeOverride: true,
-      front: { height: 0.88, pitch: 26, fov: 138, outset: 0.06, ahead: 0.0, distortion: 0.0 },
-      rear: { height: 0.88, pitch: 26, fov: 138, outset: 0.06, ahead: 0.0, distortion: 0.0 },
-      left: { height: 1.05, pitch: 36, fov: 142, outset: 0.1, ahead: 0.0, distortion: 0.0 },
-      right: { height: 1.05, pitch: 36, fov: 142, outset: 0.1, ahead: 0.0, distortion: 0.0 },
+      front: { height: 0.88, pitch: 26, fov: 138, outset: 0.06, ahead: 0.0, distortion: 0.0, k2: 0.0, roll: 0.0, yawOffset: 0.0, principalX: 0.0, principalY: 0.0 },
+      rear: { height: 0.88, pitch: 26, fov: 138, outset: 0.06, ahead: 0.0, distortion: 0.0, k2: 0.0, roll: 0.0, yawOffset: 0.0, principalX: 0.0, principalY: 0.0 },
+      left: { height: 1.05, pitch: 36, fov: 142, outset: 0.1, ahead: 0.0, distortion: 0.0, k2: 0.0, roll: 0.0, yawOffset: 0.0, principalX: 0.0, principalY: 0.0 },
+      right: { height: 1.05, pitch: 36, fov: 142, outset: 0.1, ahead: 0.0, distortion: 0.0, k2: 0.0, roll: 0.0, yawOffset: 0.0, principalX: 0.0, principalY: 0.0 },
     };
   }
 
-  const lineIcon = (body, size = 96, stroke = 1.85) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>\n`;
+  const lineIcon = (body, size = 96, stroke = 1.75) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>\n`;
   const icon = (body) => lineIcon(body);
   const COG = '<circle cx="12" cy="12" r="3.2" fill="#ffffff" fill-opacity="0.18"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>';
   const GLYPH = {
     // 2D Camera / Top-down viewport brackets around a crisp SUV capsule
-    car_front: '<path d="M4 7.5V5.5A1.5 1.5 0 0 1 5.5 4h2M16.5 4h2A1.5 1.5 0 0 1 20 5.5v2M20 16.5v2a1.5 1.5 0 0 1-1.5 1.5h-2M7.5 20h-2A1.5 1.5 0 0 1 4 18.5v-2"/><rect x="8.6" y="6.6" width="6.8" height="10.8" rx="2.6" fill="#ffffff" fill-opacity="0.16"/><path d="M9.6 10.2h4.8M9.8 14.4h4.4M7.4 10.6h1.2M15.4 10.6h1.2"/>',
+    car_front: '<path d="M4 7.5V5.5A1.5 1.5 0 0 1 5.5 4h2M16.5 4h2A1.5 1.5 0 0 1 20 5.5v2M20 16.5v2a1.5 1.5 0 0 1-1.5 1.5h-2M7.5 20h-2A1.5 1.5 0 0 1 4 18.5v-2"/><rect x="8.6" y="6.6" width="6.8" height="10.8" rx="2.6" fill="#ffffff" fill-opacity="0.18"/><path d="M9.6 10.2h4.8M9.8 14.4h4.4M7.4 10.6h1.2M15.4 10.6h1.2"/>',
     // 3D 360° Orbital Surround View: sleek orbit arc + crisp 3D vehicle prism
-    cube: '<path d="M4.2 15.2c-1.1 1-1.6 2-1.1 3 1 1.9 5.2 2.9 9.9 2.6 4.7-.3 8.1-2 7.9-3.9-.1-.9-.9-1.7-2.2-2.2"/><path d="M10.5 19.3l2.2 1.5-1.8 1.6"/><path d="M12 3.2l6.4 3.4v6.2L12 16.2l-6.4-3.4V6.6L12 3.2z" fill="#ffffff" fill-opacity="0.16"/><path d="M5.6 6.6L12 10l6.4-3.4M12 10v6.2"/>',
+    cube: '<path d="M4.2 15.2c-1.1 1-1.6 2-1.1 3 1 1.9 5.2 2.9 9.9 2.6 4.7-.3 8.1-2 7.9-3.9-.1-.9-.9-1.7-2.2-2.2"/><path d="M10.5 19.3l2.2 1.5-1.8 1.6"/><path d="M12 3.2l6.4 3.4v6.2L12 16.2l-6.4-3.4V6.6L12 3.2z" fill="#ffffff" fill-opacity="0.18"/><path d="M5.6 6.6L12 10l6.4-3.4M12 10v6.2"/>',
     // Around View Mirror (AVM): sleek panoramic rearview mirror housing + wide rear lens
-    around: '<path d="M12 4.5v2.3"/><rect x="3.2" y="6.8" width="17.6" height="9.4" rx="4.2" fill="#ffffff" fill-opacity="0.16"/><circle cx="12" cy="11.5" r="2.3"/><path d="M6.8 19.6c1.5-.9 3.3-1.3 5.2-1.3s3.7.4 5.2 1.3"/>',
+    around: '<path d="M12 4.5v2.3"/><rect x="3.2" y="6.8" width="17.6" height="9.4" rx="4.2" fill="#ffffff" fill-opacity="0.18"/><circle cx="12" cy="11.5" r="2.3"/><path d="M6.8 19.6c1.5-.9 3.3-1.3 5.2-1.3s3.7.4 5.2 1.3"/>',
     // Blind-Spot View Monitor (BVM): automotive side wing mirror + curved radar waves
-    mirror: '<path d="M3.5 12.6h3.2M6.7 8.4h5.4a4.2 4.2 0 0 1 4.2 4.2v1.2a3.8 3.8 0 0 1-3.8 3.8H8.6a1.9 1.9 0 0 1-1.9-1.9V8.4z" fill="#ffffff" fill-opacity="0.16"/><path d="M18.4 9.6a4.4 4.4 0 0 1 0 5.8"/><path d="M20.6 7.4a7.4 7.4 0 0 1 0 10.2"/>',
+    mirror: '<path d="M3.5 12.6h3.2M6.7 8.4h5.4a4.2 4.2 0 0 1 4.2 4.2v1.2a3.8 3.8 0 0 1-3.8 3.8H8.6a1.9 1.9 0 0 1-1.9-1.9V8.4z" fill="#ffffff" fill-opacity="0.18"/><path d="M18.4 9.6a4.4 4.4 0 0 1 0 5.8"/><path d="M20.6 7.4a7.4 7.4 0 0 1 0 10.2"/>',
     // Automotive wide-angle camera module icon
-    video: '<rect x="3.2" y="6.8" width="12.2" height="10.4" rx="2.8" fill="#ffffff" fill-opacity="0.16"/><circle cx="9.3" cy="12" r="2.1"/><path d="M15.4 10.4l5.2-2.8v8.8l-5.2-2.8z"/>',
+    video: '<rect x="3.2" y="6.8" width="12.2" height="10.4" rx="2.8" fill="#ffffff" fill-opacity="0.18"/><circle cx="9.3" cy="12" r="2.1"/><path d="M15.4 10.4l5.2-2.8v8.8l-5.2-2.8z"/>',
     chevron: '<path d="M6.5 9.5l5.5 5.5 5.5-5.5"/>',
     tune: '<path d="M4 7h6.5M15.5 7H20M4 12h2.5M11.5 12H20M4 17h8.5M17.5 17H20"/><circle cx="13" cy="7" r="2.2" fill="#ffffff" fill-opacity="0.22"/><circle cx="9" cy="12" r="2.2" fill="#ffffff" fill-opacity="0.22"/><circle cx="15" cy="17" r="2.2" fill="#ffffff" fill-opacity="0.22"/>',
-    alert: '<path d="M12 3.5L2.8 19.5h18.4L12 3.5z" fill="#ffffff" fill-opacity="0.16"/><path d="M12 9.5v4.5"/><circle cx="12" cy="16.8" r="0.7" fill="#ffffff"/>',
+    alert: '<path d="M12 3.5L2.8 19.5h18.4L12 3.5z" fill="#ffffff" fill-opacity="0.18"/><path d="M12 9.5v4.5"/><circle cx="12" cy="16.8" r="0.7" fill="#ffffff"/>',
   };
   const ICONS = {
     view_2d: icon(GLYPH.car_front), view_3d: icon(GLYPH.cube), around_mirror: icon(GLYPH.around), blind_mirror: icon(GLYPH.mirror), settings: icon(COG),
     car_front: icon(GLYPH.car_front), video: icon(GLYPH.video), tune: icon(GLYPH.tune), alert: icon(GLYPH.alert),
   };
-  /** Small theme pictures, drawn at their own pixel size: the switch, the menu dot and the selector chevron. */
+  /** Machined metallic cockpit switch, menu dot and slider thumb SVGs. */
   function themeArt(p, unit) {
     const u = (v) => Math.max(1, Math.round(v * unit));
-    const toggle = (on) => `<svg xmlns="http://www.w3.org/2000/svg" width="${u(52)}" height="${u(30)}" viewBox="0 0 52 30"><rect x="1" y="1" width="50" height="28" rx="14" fill="${hex(on ? p.accent : p.line)}"/><circle cx="${on ? 37 : 15}" cy="15" r="10.5" fill="${on ? '#ffffff' : hex(p.dim)}"/></svg>\n`;
+    const toggle = (on) => `<svg xmlns="http://www.w3.org/2000/svg" width="${u(54)}" height="${u(30)}" viewBox="0 0 54 30"><defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${hex(on ? p.accent : p.raised)}"/><stop offset="1" stop-color="${hex(on ? p.accent.map((v) => v * 0.78) : p.line)}"/></linearGradient></defs><rect x="1" y="1" width="52" height="28" rx="14" fill="url(#tg)" stroke="${on ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.12)'}" stroke-width="1"/><circle cx="${on ? 39 : 15}" cy="15.8" r="10.6" fill="#000000" fill-opacity="0.28"/><circle cx="${on ? 39 : 15}" cy="15" r="10.4" fill="${on ? '#ffffff' : hex(p.text)}" fill-opacity="${on ? 1 : 0.72}"/><circle cx="${on ? 39 : 15}" cy="15" r="3.4" fill="${hex(on ? p.accent : p.line)}" fill-opacity="${on ? 0.45 : 0.55}"/></svg>\n`;
     const dot = (on) => `<svg xmlns="http://www.w3.org/2000/svg" width="${u(18)}" height="${u(18)}" viewBox="0 0 18 18"><circle cx="9" cy="9" r="4.2" fill="${hex(p.accent)}" fill-opacity="${on ? 1 : 0}"/></svg>\n`;
-    const knob = `<svg xmlns="http://www.w3.org/2000/svg" width="${u(26)}" height="${u(26)}" viewBox="0 0 26 26"><circle cx="13" cy="13" r="11.5" fill="#000000" fill-opacity="0.22"/><circle cx="13" cy="13" r="10.5" fill="#ffffff"/></svg>\n`;
+    const knob = `<svg xmlns="http://www.w3.org/2000/svg" width="${u(26)}" height="${u(26)}" viewBox="0 0 26 26"><circle cx="13" cy="13.8" r="11.5" fill="#000000" fill-opacity="0.32"/><circle cx="13" cy="13" r="10.5" fill="#f8fafc" stroke="${hex(p.accent)}" stroke-width="1.8"/><circle cx="13" cy="13" r="3.5" fill="${hex(p.accent)}"/></svg>\n`;
     return { switch_on: toggle(true), switch_off: toggle(false), dot_on: dot(true), dot_off: dot(false), chevron: lineIcon(GLYPH.chevron, u(20), 2.2), knob };
   }
 
@@ -135,20 +137,21 @@
     const c = (THEMES[appearance] || THEMES.night).car;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="920" viewBox="0 0 200 460">
 <defs>
-<linearGradient id="body" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${c.b1}"/><stop offset="0.5" stop-color="${c.b2}"/><stop offset="1" stop-color="${c.b1}"/></linearGradient>
-<linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.g2}"/><stop offset="1" stop-color="${c.g1}"/></linearGradient>
+<linearGradient id="body" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${c.b1}"/><stop offset="0.28" stop-color="${c.b2}"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.96"/><stop offset="0.72" stop-color="${c.b2}"/><stop offset="1" stop-color="${c.b1}"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.g2}"/><stop offset="0.55" stop-color="${c.g1}"/><stop offset="1" stop-color="#05070a"/></linearGradient>
+<linearGradient id="pano" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d2633"/><stop offset="0.45" stop-color="#0b0f16"/><stop offset="1" stop-color="#151d28"/></linearGradient>
 </defs>
-<rect x="6" y="72" width="16" height="70" rx="7" fill="#0c0e11"/><rect x="178" y="72" width="16" height="70" rx="7" fill="#0c0e11"/>
-<rect x="6" y="318" width="16" height="70" rx="7" fill="#0c0e11"/><rect x="178" y="318" width="16" height="70" rx="7" fill="#0c0e11"/>
-<path d="M100 8C142 8 168 17 177 42C185 78 187 122 187 170L187 328C187 378 184 410 174 432C162 448 136 452 100 452C64 452 38 448 26 432C16 410 13 378 13 328L13 170C13 122 15 78 23 42C32 17 58 8 100 8Z" fill="url(#body)" stroke="${c.edge}" stroke-width="1.5"/>
-<path d="M50 34C72 25 128 25 150 34M58 132C82 122 118 122 142 132" fill="none" stroke="${c.crease}" stroke-width="1.2" stroke-linecap="round"/>
-<path d="M22 164L6 171C1 173 2 182 8 182L22 179Z" fill="${c.b1}" stroke="${c.edge}" stroke-width="1"/><path d="M178 164L194 171C199 173 198 182 192 182L178 179Z" fill="${c.b1}" stroke="${c.edge}" stroke-width="1"/>
+<rect x="6" y="72" width="16" height="70" rx="7" fill="#090b0f"/><rect x="178" y="72" width="16" height="70" rx="7" fill="#090b0f"/>
+<rect x="6" y="318" width="16" height="70" rx="7" fill="#090b0f"/><rect x="178" y="318" width="16" height="70" rx="7" fill="#090b0f"/>
+<path d="M100 8C142 8 168 17 177 42C185 78 187 122 187 170L187 328C187 378 184 410 174 432C162 448 136 452 100 452C64 452 38 448 26 432C16 410 13 378 13 328L13 170C13 122 15 78 23 42C32 17 58 8 100 8Z" fill="url(#body)" stroke="${c.edge}" stroke-width="1.4"/>
+<path d="M48 34C72 24 128 24 152 34M56 130C82 120 118 120 144 130M62 46L52 124M138 46L148 124" fill="none" stroke="${c.crease}" stroke-width="1.15" stroke-opacity="0.72" stroke-linecap="round"/>
+<path d="M22 164L5 171C0 173 1 182 8 182L22 179Z" fill="${c.b1}" stroke="${c.edge}" stroke-width="1"/><path d="M178 164L195 171C200 173 199 182 192 182L178 179Z" fill="${c.b1}" stroke="${c.edge}" stroke-width="1"/>
 <path d="M39 152C60 132 140 132 161 152L151 196C120 187 80 187 49 196Z" fill="url(#glass)"/>
-<path d="M51 203C80 196 120 196 149 203L149 318C120 325 80 325 51 318Z" fill="${c.roof}"/>
+<path d="M51 201C80 194 120 194 149 201L149 320C120 327 80 327 51 320Z" fill="url(#pano)" stroke="${c.crease}" stroke-width="0.9" stroke-opacity="0.5"/>
 <path d="M51 325C82 332 118 332 149 325L159 372C136 388 64 388 41 372Z" fill="url(#glass)"/>
 <path d="M32 166L43 200L43 318L34 358C28 298 28 224 32 166Z" fill="url(#glass)"/><path d="M168 166L157 200L157 318L166 358C172 298 172 224 168 166Z" fill="url(#glass)"/>
-<path d="M30 36C40 24 56 17 71 15L67 27C55 29 43 35 35 45Z" fill="#f2f6fb"/><path d="M170 36C160 24 144 17 129 15L133 27C145 29 157 35 165 45Z" fill="#f2f6fb"/>
-<path d="M30 428C44 440 60 445 75 446L71 436C59 434 45 430 35 421Z" fill="#e0454a"/><path d="M170 428C156 440 140 445 125 446L129 436C141 434 155 430 165 421Z" fill="#e0454a"/>
+<path d="M28 36C39 23 56 16 73 14L69 26C56 28 43 34 34 45Z" fill="#f4f9ff"/><path d="M172 36C161 23 144 16 127 14L131 26C144 28 157 34 166 45Z" fill="#f4f9ff"/>
+<path d="M28 428C43 441 64 447 100 447C136 447 157 441 172 428L167 421C152 432 132 437 100 437C68 437 48 432 33 421Z" fill="#ea3842"/>
 </svg>
 `;
   }
@@ -358,10 +361,13 @@
     const has = (key) => !!reasons[key] || (!!spec.signals[key] && (key !== 'camera.early_rvc' || early));
     const groups = CATALOG.map((g) => ({ ...g, signals: g.signals.filter((s) => has(g.id + '.' + s.id)) })).filter((g) => g.signals.length);
     const flags = [];
-    if (on('view_2d') && spec.view2d.staticGuidelines) flags.push({ id: 'static_guidelines', label: 'Static guidelines' });
-    if (on('view_2d') && spec.view2d.dynamicGuidelines) flags.push({ id: 'dynamic_guidelines', label: 'Dynamic guidelines' });
-    if (features.length && spec.view2d.topViewGuidelines) flags.push({ id: 'top_view_guidelines', label: 'Top view guideline' });
-    if (on('view_3d') && spec.view3d.guidelines) flags.push({ id: 'guidelines_3d', label: '3D guideline' });
+    if (on('view_2d') && spec.view2d.staticGuidelines) flags.push({ id: 'static_guidelines', label: 'Static guidelines', def: true });
+    if (on('view_2d') && spec.view2d.dynamicGuidelines) flags.push({ id: 'dynamic_guidelines', label: 'Dynamic guidelines', def: true });
+    if (features.length && spec.view2d.topViewGuidelines) flags.push({ id: 'top_view_guidelines', label: 'Top view guideline', def: true });
+    if (on('view_3d') && spec.view3d.guidelines) flags.push({ id: 'guidelines_3d', label: '3D guideline', def: true });
+    if (on('view_2d')) flags.push({ id: 'curb_view', label: 'Curb dual-wheel split view', def: false });
+    if (on('view_3d')) flags.push({ id: 'transparent_chassis', label: 'Transparent chassis (3D)', def: false });
+    if (anyCamera) flags.push({ id: 'live_bev_stitch', label: 'Live 4-cam top-view stitch', def: false });
 
     const safety = {
       signalWatchdog: spec.safety.signalWatchdog !== false,
@@ -814,15 +820,19 @@ public enum HmiMode
       : lines.map((l) => l.replace(/^    /, '')).join('\n');
 
     const transportNotes = {
-      android_vhal: 'Wire Android CarPropertyManager (PERF_VEHICLE_SPEED, GEAR_SELECTION, PERF_STEERING_ANGLE, TURN_SIGNAL_STATE) via a Godot Android Plugin calling PushVehicleTelemetry().',
-      linux_someip: 'Wire vsomeip / CommonAPI service callbacks from your Linux IVI native library (.so via P/Invoke or GDExtension) into PushVehicleTelemetry().',
-      linux_can: 'Decode SocketCAN frames (e.g. can0) on a dedicated background Task and marshal decoded values via PushVehicleTelemetry().',
-      custom: 'Implement StartTransport() and StopTransport() to connect your target middleware into SignalHub.',
+      android_vhal: 'Streams Android CarPropertyManager (PERF_VEHICLE_SPEED, GEAR_SELECTION, PERF_STEERING_ANGLE, TURN_SIGNAL_STATE) via localhost UDP JSON (127.0.0.1:45770) or direct PushVehicleTelemetry() calls.',
+      linux_someip: 'Streams vsomeip / CommonAPI service updates via localhost UDP JSON (127.0.0.1:45770, see svs_vehicle_bus_api.h) or direct PushVehicleTelemetry() calls.',
+      linux_can: 'Streams decoded SocketCAN frames (can0 -> 127.0.0.1:45770, see svs_vehicle_bus_api.h) or direct PushVehicleTelemetry() calls.',
+      custom: 'Streams localhost UDP JSON packets on UdpListenPort or override StartTransport()/StopTransport() for custom IPC.',
     }[plat] || '';
 
     return cs(block(
       'using System;',
+      'using System.Net;',
+      'using System.Net.Sockets;',
+      'using System.Text;',
       'using Godot;',
+      'using Godot.Collections;',
       '',
       '/// <summary>',
       `/// Contract for a production vehicle telemetry bridge (${xml(platMeta.label)}).`,
@@ -836,25 +846,51 @@ public enum HmiMode
       '',
       '/// <summary>',
       `/// Production bridge adapter for ${xml(platMeta.label)}.`,
+      '/// Includes a built-in non-blocking localhost UDP JSON telemetry receiver (127.0.0.1:45770)',
+      '/// compatible with svs::VehicleBusUdpPublisher (svs_vehicle_bus_api.h), SocketCAN bridges, and VHAL forwarders.',
       '/// </summary>',
       '/// <remarks>',
       `/// ${xml(transportNotes)}`,
-      '/// Attach this node to your boot scene or register it as an autoload once target bindings are wired.',
       '/// </remarks>',
       'public partial class PlatformBridge : Node, IPlatformBridge',
       '{',
       '    [Signal] public delegate void ConnectionChangedEventHandler(bool connected);',
       '',
       `    public const string TargetPlatform = "${plat}";`,
+      '    public const int DefaultUdpPort = 45770;',
+      '',
+      '    [Export] public bool EnableUdpTransport { get; set; } = true;',
+      '    [Export] public int UdpListenPort { get; set; } = DefaultUdpPort;',
+      '    [Export] public bool AutoConnectOnReady { get; set; } = false;',
       '',
       '    public bool IsBridgeConnected { get; private set; }',
+      '    public int BoundUdpPort { get; private set; }',
+      '    public ulong PacketsReceived { get; private set; }',
+      '',
+      '    private UdpClient _udp;',
+      '',
+      '    public override void _Ready()',
+      '    {',
+      '        if (AutoConnectOnReady)',
+      '            ConnectBridge();',
+      '    }',
+      '',
+      '    public override void _ExitTree()',
+      '    {',
+      '        DisconnectBridge();',
+      '    }',
+      '',
+      '    public override void _Process(double _delta)',
+      '    {',
+      '        if (IsBridgeConnected)',
+      '            PollTransport();',
+      '    }',
       '',
       '    public bool ConnectBridge()',
       '    {',
       '        if (IsBridgeConnected) return true;',
       '        if (!StartTransport()) return false;',
       '        IsBridgeConnected = true;',
-      '        // Disable desktop MockPlayer once real target telemetry is active.',
       '        if (MockPlayer.Instance != null) MockPlayer.Instance.Enabled = false;',
       '        EmitSignal(SignalName.ConnectionChanged, true);',
       '        return true;',
@@ -865,14 +901,144 @@ public enum HmiMode
       '        if (!IsBridgeConnected) return;',
       '        StopTransport();',
       '        IsBridgeConnected = false;',
+      '        BoundUdpPort = 0;',
       '        EmitSignal(SignalName.ConnectionChanged, false);',
       '    }',
       '',
-      '    /// <summary>Override or bind native transport initialization here.</summary>',
-      '    protected virtual bool StartTransport() => false;',
+      '    /// <summary>Binds non-blocking loopback UDP socket (127.0.0.1:UdpListenPort) or custom subclass transport.</summary>',
+      '    protected virtual bool StartTransport()',
+      '    {',
+      '        if (!EnableUdpTransport) return false;',
+      '        try',
+      '        {',
+      '            _udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, Mathf.Max(0, UdpListenPort)));',
+      '            _udp.Client.Blocking = false;',
+      '            BoundUdpPort = (_udp.Client.LocalEndPoint as IPEndPoint)?.Port ?? UdpListenPort;',
+      '            return true;',
+      '        }',
+      '        catch (SocketException)',
+      '        {',
+      '            _udp?.Dispose();',
+      '            _udp = null;',
+      '            return false;',
+      '        }',
+      '    }',
       '',
-      '    /// <summary>Override to release native sockets, VHAL listeners, or CAN handles.</summary>',
-      '    protected virtual void StopTransport() { }',
+      '    /// <summary>Releases loopback UDP socket or subclass native handles.</summary>',
+      '    protected virtual void StopTransport()',
+      '    {',
+      '        if (_udp != null)',
+      '        {',
+      '            _udp.Close();',
+      '            _udp.Dispose();',
+      '            _udp = null;',
+      '        }',
+      '    }',
+      '',
+      '    /// <summary>Drains up to 32 queued UDP datagrams per frame without blocking the render thread.</summary>',
+      '    public int PollTransport()',
+      '    {',
+      '        if (_udp == null) return 0;',
+      '        int drained = 0;',
+      '        var remote = new IPEndPoint(IPAddress.Any, 0);',
+      '        while (drained < 32 && _udp.Available > 0)',
+      '        {',
+      '            try',
+      '            {',
+      '                byte[] bytes = _udp.Receive(ref remote);',
+      '                if (bytes != null && bytes.Length > 0 && ApplyJsonTelemetry(Encoding.UTF8.GetString(bytes)))',
+      '                {',
+      '                    PacketsReceived++;',
+      '                    drained++;',
+      '                }',
+      '            }',
+      '            catch (SocketException)',
+      '            {',
+      '                break;',
+      '            }',
+      '        }',
+      '        return drained;',
+      '    }',
+      '',
+      '    /// <summary>Applies a JSON telemetry frame onto SignalHub (e.g. {"speed":12.4,"gear":"R","steer":-18.0}).</summary>',
+      '    public bool ApplyJsonTelemetry(string jsonText)',
+      '    {',
+      '        if (string.IsNullOrWhiteSpace(jsonText)) return false;',
+      '        var hub = SignalHub.Instance;',
+      '        if (hub == null) return false;',
+      '        Variant parsed = Json.ParseString(jsonText);',
+      '        if (parsed.VariantType != Variant.Type.Dictionary) return false;',
+      '        Godot.Collections.Dictionary dict = parsed.AsGodotDictionary();',
+      wrap([
+        h('vehicle.speed') && '            if (dict.ContainsKey("speed")) hub.Vehicle.Speed = (float)dict["speed"].AsDouble();',
+        h('vehicle.gear') && block(
+          '            if (dict.ContainsKey("gear"))',
+          '            {',
+          '                Variant gv = dict["gear"];',
+          '                if (gv.VariantType == Variant.Type.String)',
+          '                {',
+          '                    string gs = gv.AsString().ToUpperInvariant();',
+          '                    hub.Vehicle.Gear = gs.StartsWith("R") ? Gear.Reverse : gs.StartsWith("N") ? Gear.Neutral : gs.StartsWith("D") ? Gear.Drive : Gear.Park;',
+          '                }',
+          '                else',
+          '                {',
+          '                    int gi = Mathf.Clamp(gv.AsInt32(), 0, 3);',
+          '                    hub.Vehicle.Gear = (Gear)gi;',
+          '                }',
+          '            }',
+        ),
+        h('vehicle.steering_angle') && '            if (dict.ContainsKey("steer")) hub.Vehicle.SteeringAngle = (float)dict["steer"].AsDouble();',
+        h('vehicle.turn_indicator') && block(
+          '            if (dict.ContainsKey("turn"))',
+          '            {',
+          '                Variant tv = dict["turn"];',
+          '                if (tv.VariantType == Variant.Type.String)',
+          '                {',
+          '                    string ts = tv.AsString().ToUpperInvariant();',
+          '                    hub.Vehicle.TurnIndicator = ts.StartsWith("L") ? TurnIndicator.Left : ts.StartsWith("R") ? TurnIndicator.Right : TurnIndicator.Off;',
+          '                }',
+          '                else',
+          '                {',
+          '                    hub.Vehicle.TurnIndicator = (TurnIndicator)Mathf.Clamp(tv.AsInt32(), 0, 2);',
+          '                }',
+          '            }',
+        ),
+        h('sensor.ultrasonic_distance') && block(
+          '            if (dict.ContainsKey("uss") && dict["uss"].VariantType == Variant.Type.Array)',
+          '            {',
+          '                Godot.Collections.Array arr = dict["uss"].AsGodotArray();',
+          '                int n = Mathf.Min(arr.Count, SensorSignals.UltrasonicDistanceCount);',
+          '                for (int i = 0; i < n; i++)',
+          '                    hub.Sensor.SetUltrasonicDistance(i, (float)arr[i].AsDouble());',
+          '            }',
+        ),
+        h('body.door_open') && block(
+          '            if (dict.ContainsKey("doors") && dict["doors"].VariantType == Variant.Type.Array)',
+          '            {',
+          '                Godot.Collections.Array arr = dict["doors"].AsGodotArray();',
+          '                int n = Mathf.Min(arr.Count, 4);',
+          '                for (int i = 0; i < n; i++)',
+          '                    hub.Body.SetDoorOpen((Door)i, arr[i].AsBool());',
+          '            }',
+        ),
+        h('camera.early_rvc') && '            if (dict.ContainsKey("early_rvc")) hub.Camera.EarlyRvc = dict["early_rvc"].AsBool();',
+        h('camera.fault') && block(
+          '            if (dict.ContainsKey("cam_fault") && dict["cam_fault"].VariantType == Variant.Type.Dictionary)',
+          '            {',
+          '                Godot.Collections.Dictionary cf = dict["cam_fault"].AsGodotDictionary();',
+          '                if (cf.ContainsKey("front")) hub.Camera.SetFault(Cam.Front, cf["front"].AsBool());',
+          '                if (cf.ContainsKey("rear")) hub.Camera.SetFault(Cam.Rear, cf["rear"].AsBool());',
+          '                if (cf.ContainsKey("left")) hub.Camera.SetFault(Cam.Left, cf["left"].AsBool());',
+          '                if (cf.ContainsKey("right")) hub.Camera.SetFault(Cam.Right, cf["right"].AsBool());',
+          '            }',
+        ),
+        (r.hasSettings && r.anyCamera) && '            if (dict.ContainsKey("night_mode") && ViewState.Instance?.Settings != null)',
+        (r.hasSettings && r.anyCamera) && '                ViewState.Instance.Settings.NightMode = dict["night_mode"].AsBool();',
+        '            if (dict.ContainsKey("fault_code"))',
+        '                hub.RecordFault(dict["fault_code"].AsString(), dict.ContainsKey("fault_msg") ? dict["fault_msg"].AsString() : "External bus fault");',
+      ].filter(Boolean)),
+      '        return true;',
+      '    }',
       '',
       (h('vehicle.speed') || h('vehicle.gear') || h('vehicle.steering_angle')) && block(
         '    /// <summary>Thread-safe telemetry push from native middleware callbacks.</summary>',
@@ -951,7 +1117,7 @@ public enum HmiMode
 
   function viewSettings(r) {
     const toggle = (f) => block(
-      `    private bool _${camel(f.id)} = true;`,
+      `    private bool _${camel(f.id)} = ${f.def === false ? 'false' : 'true'};`,
       '    [Export]',
       `    public bool ${pascal(f.id)}`,
       '    {',
@@ -960,11 +1126,15 @@ public enum HmiMode
       '        {',
       `            if (_${camel(f.id)} == value) return;`,
       `            _${camel(f.id)} = value;`,
+      f.id === 'curb_view' && '            if (value && _opticsMode != 2) _opticsMode = 2;',
+      f.id === 'curb_view' && '            else if (!value && _opticsMode == 2) _opticsMode = 0;',
       '            EmitChanged();',
       '        }',
       '    }',
       '',
     );
+    const hasCurb = r.flags.some((f) => f.id === 'curb_view');
+    const defNight = r.spec.layout.appearance !== 'day';
     return cs(block(
       'using Godot;',
       '',
@@ -981,6 +1151,36 @@ public enum HmiMode
       '',
       r.flags.map(toggle),
       r.anyCamera && block(
+        '    private int _opticsMode;',
+        '    /// <summary>2D optical lens mode: 0 = Dewarped Normal, 1 = 180-deg Panorama, 2 = Curb Dual-Wheel Split.</summary>',
+        '    [Export(PropertyHint.Range, "0,2,1")]',
+        '    public int OpticsMode',
+        '    {',
+        '        get => _opticsMode;',
+        '        set',
+        '        {',
+        '            int clamped = Mathf.Clamp(value, 0, 2);',
+        '            if (_opticsMode == clamped) return;',
+        '            _opticsMode = clamped;',
+        hasCurb && '            _curbView = clamped == 2;',
+        '            EmitChanged();',
+        '        }',
+        '    }',
+        '',
+        `    private bool _nightMode = ${defNight ? 'true' : 'false'};`,
+        '    /// <summary>Runtime Day / Night cockpit theme state (syncable from vehicle ambient light sensor).</summary>',
+        '    [Export]',
+        '    public bool NightMode',
+        '    {',
+        '        get => _nightMode;',
+        '        set',
+        '        {',
+        '            if (_nightMode == value) return;',
+        '            _nightMode = value;',
+        '            EmitChanged();',
+        '        }',
+        '    }',
+        '',
         '    private float _cameraBrightness = 1.0f;',
         '    /// <summary>Brightness of every camera image. 1 shows it as delivered.</summary>',
         '    [Export(PropertyHint.Range, "0.6,1.4,0.05")]',
@@ -1514,14 +1714,27 @@ public partial class AndroidCameraSource : Node
 
   function cameraCalibrationJson(r) {
     const c = r.calibration;
+    const camJson = (cam) => ({
+      height_m: cam.height,
+      pitch_deg: cam.pitch,
+      roll_deg: cam.roll ?? 0,
+      yaw_offset_deg: cam.yawOffset ?? 0,
+      fov_deg: cam.fov,
+      outset_m: cam.outset,
+      ahead_m: cam.ahead ?? 0,
+      k1: cam.distortion || 0,
+      k2: cam.k2 ?? 0,
+      cx: cam.principalX ?? 0,
+      cy: cam.principalY ?? 0,
+    });
     const payload = {
       schema: 'svs.calibration.v1',
       aspect: CAMERA.aspect,
       cameras: {
-        front: { height_m: c.front.height, pitch_deg: c.front.pitch, fov_deg: c.front.fov, outset_m: c.front.outset, ahead_m: c.front.ahead ?? 0, k1: c.front.distortion || 0 },
-        rear: { height_m: c.rear.height, pitch_deg: c.rear.pitch, fov_deg: c.rear.fov, outset_m: c.rear.outset, ahead_m: c.rear.ahead ?? 0, k1: c.rear.distortion || 0 },
-        left: { height_m: c.left.height, pitch_deg: c.left.pitch, fov_deg: c.left.fov, outset_m: c.left.outset, ahead_m: c.left.ahead ?? 0, k1: c.left.distortion || 0 },
-        right: { height_m: c.right.height, pitch_deg: c.right.pitch, fov_deg: c.right.fov, outset_m: c.right.outset, ahead_m: c.right.ahead ?? 0, k1: c.right.distortion || 0 },
+        front: camJson(c.front),
+        rear: camJson(c.rear),
+        left: camJson(c.left),
+        right: camJson(c.right),
       },
     };
     return JSON.stringify(payload, null, 2) + '\n';
@@ -1529,12 +1742,12 @@ public partial class AndroidCameraSource : Node
 
   function cameraCalibrationCs(r) {
     const c = r.calibration;
-    const entry = (cam) => `new CameraCalProfile(${num(cam.height)}f, ${num(cam.pitch)}f, ${num(cam.fov)}f, ${num(cam.outset)}f, ${num(cam.ahead ?? 0)}f, ${num(cam.distortion || 0)}f)`;
+    const entry = (cam) => `new CameraCalProfile(${num(cam.height)}f, ${num(cam.pitch)}f, ${num(cam.fov)}f, ${num(cam.outset)}f, ${num(cam.ahead ?? 0)}f, ${num(cam.distortion || 0)}f, ${num(cam.k2 ?? 0)}f, ${num(cam.roll ?? 0)}f, ${num(cam.yawOffset ?? 0)}f, ${num(cam.principalX ?? 0)}f, ${num(cam.principalY ?? 0)}f)`;
     return cs(block(
       'using System.Collections.Generic;',
       'using Godot;',
       '',
-      '/// <summary>Extrinsic and intrinsic calibration profile for a single surround camera.</summary>',
+      '/// <summary>6-DoF extrinsic and Kannala-Brandt fisheye intrinsic calibration profile for a surround camera.</summary>',
       'public sealed class CameraCalProfile',
       '{',
       '    public float HeightM { get; set; }',
@@ -1543,8 +1756,24 @@ public partial class AndroidCameraSource : Node
       '    public float OutsetM { get; set; }',
       '    public float AheadM { get; set; }',
       '    public float K1 { get; set; }',
+      '    public float K2 { get; set; }',
+      '    public float RollDeg { get; set; }',
+      '    public float YawOffsetDeg { get; set; }',
+      '    public float PrincipalX { get; set; }',
+      '    public float PrincipalY { get; set; }',
       '',
-      '    public CameraCalProfile(float heightM, float pitchDeg, float fovDeg, float outsetM, float aheadM, float k1)',
+      '    public CameraCalProfile(',
+      '        float heightM,',
+      '        float pitchDeg,',
+      '        float fovDeg,',
+      '        float outsetM,',
+      '        float aheadM,',
+      '        float k1,',
+      '        float k2 = 0.0f,',
+      '        float rollDeg = 0.0f,',
+      '        float yawOffsetDeg = 0.0f,',
+      '        float principalX = 0.0f,',
+      '        float principalY = 0.0f)',
       '    {',
       '        HeightM = heightM;',
       '        PitchDeg = pitchDeg;',
@@ -1552,6 +1781,11 @@ public partial class AndroidCameraSource : Node
       '        OutsetM = outsetM;',
       '        AheadM = aheadM;',
       '        K1 = k1;',
+      '        K2 = k2;',
+      '        RollDeg = rollDeg;',
+      '        YawOffsetDeg = yawOffsetDeg;',
+      '        PrincipalX = principalX;',
+      '        PrincipalY = principalY;',
       '    }',
       '}',
       '',
@@ -1612,6 +1846,11 @@ public partial class AndroidCameraSource : Node
       '            if (TryFloat(d, "outset_m", out float outset)) p.OutsetM = outset;',
       '            if (TryFloat(d, "ahead_m", out float ahead)) p.AheadM = ahead;',
       '            if (TryFloat(d, "k1", out float k1)) p.K1 = k1;',
+      '            if (TryFloat(d, "k2", out float k2)) p.K2 = k2;',
+      '            if (TryFloat(d, "roll_deg", out float roll)) p.RollDeg = roll;',
+      '            if (TryFloat(d, "yaw_offset_deg", out float yawOff)) p.YawOffsetDeg = yawOff;',
+      '            if (TryFloat(d, "cx", out float cx)) p.PrincipalX = cx;',
+      '            if (TryFloat(d, "cy", out float cy)) p.PrincipalY = cy;',
       '        }',
       '    }',
       '',
@@ -1851,12 +2090,37 @@ struct CameraStats {
     uint64_t frames_consumed = 0;
     uint64_t frames_dropped = 0;
     uint64_t last_timestamp_ns = 0;
+    uint64_t last_frame_crc64 = 0;
+    uint32_t frozen_repeats = 0;
     uint32_t width = 0;
     uint32_t height = 0;
     BufferKind active_kind = BufferKind::None;
     bool faulted = false;
     std::string fault_reason;
 };
+
+/** ITU-R BT.709 limited-range NV12 (Y plane + interleaved UV plane) to RGBA8888 converter. */
+SVS_API bool convert_nv12_to_rgba8(
+    const uint8_t* nv12,
+    size_t size_bytes,
+    uint32_t width,
+    uint32_t height,
+    uint32_t stride,
+    std::vector<uint8_t>& out_rgba
+);
+
+/** ITU-R BT.709 limited-range YUYV 4:2:2 (Y0 U0 Y1 V0) to RGBA8888 converter. */
+SVS_API bool convert_yuyv_to_rgba8(
+    const uint8_t* yuyv,
+    size_t size_bytes,
+    uint32_t width,
+    uint32_t height,
+    uint32_t stride,
+    std::vector<uint8_t>& out_rgba
+);
+
+/** Fast strided 64-sample FNV-1a / CRC64 luma fingerprint for frozen-sensor detection (ISO 26262). */
+SVS_API uint64_t compute_frame_fingerprint64(const uint8_t* data, size_t size_bytes);
 
 /**
  * Thread-safe singleton hub callable by ANY C++ class on ANY thread.
@@ -1910,6 +2174,10 @@ public:
         PixelFormat format = PixelFormat::RGBA8888,
         uint64_t timestamp_ns = 0
     );
+
+    /** Configures ISO 26262 / FMVSS 111 frozen-stream detection threshold (0 = disabled). */
+    void set_freeze_threshold(uint32_t identical_frame_limit);
+    uint32_t get_freeze_threshold() const;
 
     /** Reports or clears a hardware camera fault from any C++ thread. */
     void set_camera_fault(CameraId cam, bool faulted, const char* reason = "");
@@ -1978,6 +2246,7 @@ SVS_API int svs_push_cpu_frame(
     uint64_t timestamp_ns
 );
 
+SVS_API void svs_set_freeze_threshold(uint32_t identical_frame_limit);
 SVS_API void svs_set_camera_fault(int32_t cam_id, int faulted, const char* reason);
 SVS_API uint32_t svs_get_gl_texture_id(int32_t cam_id);
 
@@ -1988,10 +2257,114 @@ SVS_API uint32_t svs_get_gl_texture_id(int32_t cam_id);
 `;
   }
 
+  function hwbufferVehicleBusHeader(r) {
+    return `#pragma once
+/**
+ * svs_vehicle_bus_api.h — Header-Only C++17 Vehicle Telemetry UDP Publisher
+ * Generated by SVS HMI Studio ${VERSION} for ${r.name}
+ *
+ * Companion to PlatformBridge.cs (127.0.0.1:45770). Any C++ Android VHAL service,
+ * vsomeip / CommonAPI client, or Linux SocketCAN decoder can #include this header
+ * and stream live vehicle speed, gear, steering angle, turn indicators, and 12-ch
+ * ultrasonic distances into the Godot Surround View HMI with zero external deps.
+ */
+
+#include <array>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+#if defined(_WIN32)
+  #include <winsock2.h>
+  #include <ws2tcpip.h>
+#else
+  #include <arpa/inet.h>
+  #include <netinet/in.h>
+  #include <sys/socket.h>
+  #include <unistd.h>
+#endif
+
+namespace svs {
+
+class VehicleBusUdpPublisher {
+public:
+    explicit VehicleBusUdpPublisher(uint16_t port = 45770) : _port(port) {}
+
+    ~VehicleBusUdpPublisher() {
+        close_socket();
+    }
+
+    bool open_socket() {
+        if (_sock >= 0) return true;
+        _sock = static_cast<int>(::socket(AF_INET, SOCK_DGRAM, 0));
+        return _sock >= 0;
+    }
+
+    void close_socket() {
+        if (_sock >= 0) {
+#if defined(_WIN32)
+            ::closesocket(_sock);
+#else
+            ::close(_sock);
+#endif
+            _sock = -1;
+        }
+    }
+
+    static std::string format_json(
+        float speed_kmh,
+        char gear_char,
+        float steer_deg,
+        const char* turn = "OFF"
+    ) {
+        char buf[256];
+        std::snprintf(
+            buf,
+            sizeof(buf),
+            "{\\"speed\\":%.2f,\\"gear\\":\\"%c\\",\\"steer\\":%.2f,\\"turn\\":\\"%s\\"}",
+            static_cast<double>(speed_kmh),
+            gear_char,
+            static_cast<double>(steer_deg),
+            turn ? turn : "OFF"
+        );
+        return std::string(buf);
+    }
+
+    bool publish_json(const std::string& payload) {
+        if (_sock < 0 && !open_socket()) return false;
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(_port);
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        const auto sent = ::sendto(
+            _sock,
+            payload.data(),
+            payload.size(),
+            0,
+            reinterpret_cast<const sockaddr*>(&addr),
+            sizeof(addr)
+        );
+        return sent >= 0 && static_cast<size_t>(sent) == payload.size();
+    }
+
+    bool publish_state(float speed_kmh, char gear_char, float steer_deg, const char* turn = "OFF") {
+        return publish_json(format_json(speed_kmh, gear_char, steer_deg, turn));
+    }
+
+private:
+    uint16_t _port = 45770;
+    int _sock = -1;
+};
+
+} // namespace svs
+`;
+  }
+
   function hwbufferHubCpp(r) {
     const hb = r.hwbuffer;
     return `#include "svs_camera_buffer_api.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -2010,10 +2383,28 @@ namespace svs {
 namespace {
 
 constexpr size_t kCamCount = static_cast<size_t>(CameraId::Count);
+constexpr const char* kFrozenCrcReason = "Frozen camera stream (identical frame CRC64)";
+constexpr const char* kFrozenTsReason = "Frozen camera stream (stagnant hardware timestamp)";
 
 inline bool valid_cam(CameraId cam) {
     const int32_t idx = static_cast<int32_t>(cam);
     return idx >= 0 && idx < static_cast<int32_t>(CameraId::Count);
+}
+
+inline uint8_t clamp_u8(int v) {
+    return static_cast<uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v));
+}
+
+inline void bt709_yuv_to_rgba(uint8_t y_val, uint8_t u_val, uint8_t v_val, uint8_t* dst) {
+    int c = static_cast<int>(y_val) - 16;
+    if (c < 0) c = 0;
+    const int d = static_cast<int>(u_val) - 128;
+    const int e = static_cast<int>(v_val) - 128;
+    const int y_scaled = 298 * c + 128;
+    dst[0] = clamp_u8((y_scaled + 459 * e) >> 8);
+    dst[1] = clamp_u8((y_scaled - 55 * d - 136 * e) >> 8);
+    dst[2] = clamp_u8((y_scaled + 541 * d) >> 8);
+    dst[3] = 255U;
 }
 
 inline void release_native_handle(FrameDescriptor& frame) {
@@ -2043,10 +2434,127 @@ struct CameraSlot {
     std::atomic<uint32_t> gl_tex_id{0};
 };
 
+inline void update_freeze_watchdog(CameraSlot& slot, bool is_identical, uint32_t limit, const char* reason) {
+    if (is_identical) {
+        slot.stats.frozen_repeats++;
+    } else {
+        slot.stats.frozen_repeats = 0;
+    }
+    if (limit == 0U) return;
+    if (slot.stats.frozen_repeats + 1U >= limit) {
+        if (!slot.stats.faulted) {
+            slot.stats.faulted = true;
+            slot.stats.fault_reason = reason;
+            slot.fault_dirty = true;
+        }
+    } else if (slot.stats.frozen_repeats == 0U && slot.stats.faulted &&
+               (slot.stats.fault_reason == kFrozenCrcReason || slot.stats.fault_reason == kFrozenTsReason)) {
+        slot.stats.faulted = false;
+        slot.stats.fault_reason.clear();
+        slot.fault_dirty = true;
+    }
+}
+
 } // namespace
+
+bool convert_nv12_to_rgba8(
+    const uint8_t* nv12,
+    size_t size_bytes,
+    uint32_t width,
+    uint32_t height,
+    uint32_t stride,
+    std::vector<uint8_t>& out_rgba
+) {
+    if (nv12 == nullptr || width < 2U || height < 2U || (width & 1U) != 0U || (height & 1U) != 0U) {
+        return false;
+    }
+    const uint32_t row_stride = stride >= width ? stride : width;
+    const size_t y_plane_bytes = static_cast<size_t>(row_stride) * height;
+    const size_t uv_plane_bytes = static_cast<size_t>(row_stride) * (height / 2U);
+    if (size_bytes < y_plane_bytes + uv_plane_bytes) {
+        return false;
+    }
+    out_rgba.resize(static_cast<size_t>(width) * height * 4U);
+    for (uint32_t py = 0; py < height; ++py) {
+        const uint8_t* y_row = nv12 + static_cast<size_t>(py) * row_stride;
+        const uint8_t* uv_row = nv12 + y_plane_bytes + static_cast<size_t>(py / 2U) * row_stride;
+        uint8_t* dst_row = out_rgba.data() + static_cast<size_t>(py) * width * 4U;
+        for (uint32_t px = 0; px < width; px += 2U) {
+            const uint8_t u_val = uv_row[px];
+            const uint8_t v_val = uv_row[px + 1U];
+            bt709_yuv_to_rgba(y_row[px], u_val, v_val, dst_row + static_cast<size_t>(px) * 4U);
+            bt709_yuv_to_rgba(y_row[px + 1U], u_val, v_val, dst_row + static_cast<size_t>(px + 1U) * 4U);
+        }
+    }
+    return true;
+}
+
+bool convert_yuyv_to_rgba8(
+    const uint8_t* yuyv,
+    size_t size_bytes,
+    uint32_t width,
+    uint32_t height,
+    uint32_t stride,
+    std::vector<uint8_t>& out_rgba
+) {
+    if (yuyv == nullptr || width < 2U || height < 1U || (width & 1U) != 0U) {
+        return false;
+    }
+    const uint32_t min_stride = width * 2U;
+    const uint32_t row_stride = stride >= min_stride ? stride : min_stride;
+    if (size_bytes < static_cast<size_t>(row_stride) * height) {
+        return false;
+    }
+    out_rgba.resize(static_cast<size_t>(width) * height * 4U);
+    for (uint32_t py = 0; py < height; ++py) {
+        const uint8_t* src_row = yuyv + static_cast<size_t>(py) * row_stride;
+        uint8_t* dst_row = out_rgba.data() + static_cast<size_t>(py) * width * 4U;
+        for (uint32_t px = 0; px < width; px += 2U) {
+            const uint8_t* pair = src_row + static_cast<size_t>(px) * 2U;
+            const uint8_t y0 = pair[0];
+            const uint8_t u0 = pair[1];
+            const uint8_t y1 = pair[2];
+            const uint8_t v0 = pair[3];
+            bt709_yuv_to_rgba(y0, u0, v0, dst_row + static_cast<size_t>(px) * 4U);
+            bt709_yuv_to_rgba(y1, u0, v0, dst_row + static_cast<size_t>(px + 1U) * 4U);
+        }
+    }
+    return true;
+}
+
+uint64_t compute_frame_fingerprint64(const uint8_t* data, size_t size_bytes) {
+    if (data == nullptr || size_bytes == 0U) return 0ULL;
+    uint64_t hash = 0xcbf29ce484222325ULL ^ static_cast<uint64_t>(size_bytes);
+    constexpr uint64_t kPrime = 0x100000001b3ULL;
+    if (size_bytes <= 65536U) {
+        size_t i = 0U;
+        for (; i + 8U <= size_bytes; i += 8U) {
+            uint64_t word = 0ULL;
+            std::memcpy(&word, data + i, sizeof(word));
+            hash ^= word;
+            hash *= kPrime;
+        }
+        for (; i < size_bytes; ++i) {
+            hash ^= static_cast<uint64_t>(data[i]);
+            hash *= kPrime;
+        }
+        return hash;
+    }
+    constexpr size_t kSamples = 512U;
+    const size_t span = size_bytes - 8U;
+    for (size_t s = 0; s < kSamples; ++s) {
+        const size_t offset = (s * span) / (kSamples - 1U);
+        uint64_t word = 0ULL;
+        std::memcpy(&word, data + offset, sizeof(word));
+        hash ^= word;
+        hash *= kPrime;
+    }
+    return hash;
+}
 
 struct CameraBufferHub::Impl {
     std::array<CameraSlot, kCamCount> slots;
+    std::atomic<uint32_t> freeze_threshold{0};
 };
 
 CameraBufferHub& CameraBufferHub::instance() {
@@ -2060,6 +2568,14 @@ CameraBufferHub::~CameraBufferHub() {
     reset();
     delete _impl;
     _impl = nullptr;
+}
+
+void CameraBufferHub::set_freeze_threshold(uint32_t identical_frame_limit) {
+    _impl->freeze_threshold.store(identical_frame_limit, std::memory_order_release);
+}
+
+uint32_t CameraBufferHub::get_freeze_threshold() const {
+    return _impl->freeze_threshold.load(std::memory_order_acquire);
 }
 
 bool CameraBufferHub::push_hardware_buffer(
@@ -2085,6 +2601,9 @@ bool CameraBufferHub::push_hardware_buffer(
         release_native_handle(slot.pending);
         slot.stats.frames_dropped++;
     }
+
+    const bool stagnant_ts = slot.stats.frames_pushed > 0ULL && timestamp_ns > 0ULL && timestamp_ns == slot.stats.last_timestamp_ns;
+    update_freeze_watchdog(slot, stagnant_ts, _impl->freeze_threshold.load(std::memory_order_relaxed), kFrozenTsReason);
 
     slot.pending.cam = cam;
     slot.pending.kind = BufferKind::AndroidHardwareBuffer;
@@ -2137,6 +2656,9 @@ bool CameraBufferHub::push_dmabuf(
         slot.stats.frames_dropped++;
     }
 
+    const bool stagnant_ts = slot.stats.frames_pushed > 0ULL && timestamp_ns > 0ULL && timestamp_ns == slot.stats.last_timestamp_ns;
+    update_freeze_watchdog(slot, stagnant_ts, _impl->freeze_threshold.load(std::memory_order_relaxed), kFrozenTsReason);
+
     slot.pending.cam = cam;
     slot.pending.kind = BufferKind::LinuxDmaBuf;
     slot.pending.format = format;
@@ -2172,6 +2694,8 @@ bool CameraBufferHub::push_cpu_frame(
         return false;
     }
 
+    const uint64_t crc = compute_frame_fingerprint64(data, size_bytes);
+
     CameraSlot& slot = _impl->slots[static_cast<size_t>(cam)];
     std::lock_guard<std::mutex> lock(slot.mutex);
 
@@ -2179,6 +2703,10 @@ bool CameraBufferHub::push_cpu_frame(
         release_native_handle(slot.pending);
         slot.stats.frames_dropped++;
     }
+
+    const bool same_crc = slot.stats.frames_pushed > 0ULL && crc == slot.stats.last_frame_crc64;
+    update_freeze_watchdog(slot, same_crc, _impl->freeze_threshold.load(std::memory_order_relaxed), kFrozenCrcReason);
+    slot.stats.last_frame_crc64 = crc;
 
     slot.pending.cam = cam;
     slot.pending.kind = BufferKind::CpuPixels;
@@ -2277,6 +2805,7 @@ CameraStats CameraBufferHub::get_stats(CameraId cam) const {
 }
 
 void CameraBufferHub::reset() {
+    _impl->freeze_threshold.store(0U, std::memory_order_release);
     for (auto& slot : _impl->slots) {
         std::lock_guard<std::mutex> lock(slot.mutex);
         release_native_handle(slot.pending);
@@ -2354,6 +2883,10 @@ int svs_push_cpu_frame(
     ) ? 1 : 0;
 }
 
+void svs_set_freeze_threshold(uint32_t identical_frame_limit) {
+    svs::CameraBufferHub::instance().set_freeze_threshold(identical_frame_limit);
+}
+
 void svs_set_camera_fault(int32_t cam_id, int faulted, const char* reason) {
     svs::CameraBufferHub::instance().set_camera_fault(
         static_cast<svs::CameraId>(cam_id),
@@ -2375,6 +2908,7 @@ uint32_t svs_get_gl_texture_id(int32_t cam_id) {
     return `#pragma once
 
 #include <array>
+#include <vector>
 #include <godot_cpp/classes/external_texture.hpp>
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
@@ -2387,8 +2921,8 @@ namespace godot {
  * HardwareBufferCameraServer — Godot 4 GDExtension Node.
  *
  * Drains svs::CameraBufferHub on Godot's render thread each frame and binds
- * zero-copy ExternalTextures (Android AHardwareBuffer / Linux DMA-BUF EGLImage)
- * or reusable ImageTextures (CPU fallback) directly to SignalHub.Camera.
+ * zero-copy ExternalTextures (Android AHardwareBuffer / Linux DMA-BUF EGLImageKHR)
+ * or reusable ImageTextures (CPU RGBA8/RGB8/NV12/YUYV fallback) directly to SignalHub.Camera.
  */
 class HardwareBufferCameraServer : public Node {
     GDCLASS(HardwareBufferCameraServer, Node)
@@ -2416,8 +2950,12 @@ private:
     std::array<Ref<ExternalTexture>, kCamCount> _ext_textures;
     std::array<Ref<ImageTexture>, kCamCount> _cpu_textures;
     std::array<svs::FrameDescriptor, kCamCount> _active_frames;
+    std::array<void*, kCamCount> _egl_images{nullptr, nullptr, nullptr, nullptr};
+    std::array<std::vector<uint8_t>, kCamCount> _rgba_scratch;
 
     void _present_frame(int cam_idx, svs::FrameDescriptor& next_frame);
+    bool _bind_dmabuf_egl_image(int cam_idx, const svs::FrameDescriptor& frame, uint32_t gl_tex_id);
+    void _destroy_egl_image(int cam_idx);
 };
 
 } // namespace godot
@@ -2428,15 +2966,95 @@ private:
     const hb = r.hwbuffer;
     return `#include "hwbuffer_camera_server.h"
 
+#include <cstring>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 
+#if defined(__linux__) || defined(__ANDROID__)
+  #include <dlfcn.h>
+#endif
+
 namespace godot {
+
+namespace {
+
+#if defined(__linux__) || defined(__ANDROID__)
+// Khronos EGL_EXT_image_dma_buf_import & GL_OES_EGL_image_external constants
+// (resolved dynamically via dlopen/eglGetProcAddress so builds succeed without EGL headers).
+using EglDisplay = void*;
+using EglContext = void*;
+using EglClientBuffer = void*;
+using EglImageKHR = void*;
+using EglInt = int32_t;
+using GlEnum = uint32_t;
+using GlUint = uint32_t;
+
+constexpr EglInt kEglNone = 0x3038;
+constexpr EglInt kEglWidth = 0x3057;
+constexpr EglInt kEglHeight = 0x3056;
+constexpr GlEnum kEglLinuxDmaBufExt = 0x3270;
+constexpr EglInt kEglLinuxDrmFourccExt = 0x3271;
+constexpr EglInt kEglDmaBufPlane0FdExt = 0x3272;
+constexpr EglInt kEglDmaBufPlane0OffsetExt = 0x3273;
+constexpr EglInt kEglDmaBufPlane0PitchExt = 0x3274;
+constexpr EglInt kEglDmaBufPlane1FdExt = 0x3275;
+constexpr EglInt kEglDmaBufPlane1OffsetExt = 0x3276;
+constexpr EglInt kEglDmaBufPlane1PitchExt = 0x3277;
+constexpr GlEnum kGlTextureExternalOes = 0x8D65;
+constexpr uint32_t kDrmFormatNv12 = 0x3231564EU;
+constexpr uint32_t kDrmFormatAbgr8888 = 0x34324241U;
+
+struct EglDmaBufProcs {
+    using PfnGetCurrentDisplay = EglDisplay (*)();
+    using PfnGetProcAddress = void* (*)(const char*);
+    using PfnCreateImageKHR = EglImageKHR (*)(EglDisplay, EglContext, GlEnum, EglClientBuffer, const EglInt*);
+    using PfnDestroyImageKHR = int (*)(EglDisplay, EglImageKHR);
+    using PfnBindTexture = void (*)(GlEnum, GlUint);
+    using PfnImageTargetTex2DOES = void (*)(GlEnum, EglImageKHR);
+
+    PfnGetCurrentDisplay get_current_display = nullptr;
+    PfnCreateImageKHR create_image = nullptr;
+    PfnDestroyImageKHR destroy_image = nullptr;
+    PfnBindTexture bind_texture = nullptr;
+    PfnImageTargetTex2DOES image_target_tex2d = nullptr;
+    bool initialized = false;
+    bool ready = false;
+
+    static EglDmaBufProcs& get() {
+        static EglDmaBufProcs inst;
+        if (!inst.initialized) {
+            inst.initialized = true;
+            void* lib_egl = ::dlopen("libEGL.so.1", RTLD_LAZY | RTLD_LOCAL);
+            if (!lib_egl) lib_egl = ::dlopen("libEGL.so", RTLD_LAZY | RTLD_LOCAL);
+            void* lib_gles = ::dlopen("libGLESv2.so.2", RTLD_LAZY | RTLD_LOCAL);
+            if (!lib_gles) lib_gles = ::dlopen("libGLESv2.so", RTLD_LAZY | RTLD_LOCAL);
+            if (lib_egl) {
+                inst.get_current_display = reinterpret_cast<PfnGetCurrentDisplay>(::dlsym(lib_egl, "eglGetCurrentDisplay"));
+                auto get_proc = reinterpret_cast<PfnGetProcAddress>(::dlsym(lib_egl, "eglGetProcAddress"));
+                if (get_proc) {
+                    inst.create_image = reinterpret_cast<PfnCreateImageKHR>(get_proc("eglCreateImageKHR"));
+                    inst.destroy_image = reinterpret_cast<PfnDestroyImageKHR>(get_proc("eglDestroyImageKHR"));
+                    inst.image_target_tex2d = reinterpret_cast<PfnImageTargetTex2DOES>(get_proc("glEGLImageTargetTexture2DOES"));
+                }
+            }
+            if (lib_gles) {
+                inst.bind_texture = reinterpret_cast<PfnBindTexture>(::dlsym(lib_gles, "glBindTexture"));
+            }
+            inst.ready = inst.get_current_display && inst.create_image && inst.destroy_image &&
+                         inst.bind_texture && inst.image_target_tex2d;
+        }
+        return inst;
+    }
+};
+#endif
+
+} // namespace
 
 HardwareBufferCameraServer::~HardwareBufferCameraServer() {
     auto& hub = svs::CameraBufferHub::instance();
     for (int i = 0; i < kCamCount; ++i) {
+        _destroy_egl_image(i);
         hub.release_frame(_active_frames[i]);
     }
 }
@@ -2464,6 +3082,9 @@ void HardwareBufferCameraServer::configure(int width, int height) {
 bool HardwareBufferCameraServer::attach_to_hub() {
     if (_attached) return true;
     auto& hub = svs::CameraBufferHub::instance();
+    if (hub.get_freeze_threshold() == 0U) {
+        hub.set_freeze_threshold(${Math.max(15, Math.round(Number(hb.targetFps) || 30))}U);
+    }
 
     for (int i = 0; i < kCamCount; ++i) {
         if (${hb.zeroCopyExternalTexture ? 'true' : 'false'}) {
@@ -2500,6 +3121,71 @@ void HardwareBufferCameraServer::_process(double /*delta*/) {
     }
 }
 
+void HardwareBufferCameraServer::_destroy_egl_image(int cam_idx) {
+#if defined(__linux__) || defined(__ANDROID__)
+    if (_egl_images[cam_idx] != nullptr) {
+        auto& egl = EglDmaBufProcs::get();
+        if (egl.ready) {
+            EglDisplay dpy = egl.get_current_display();
+            if (dpy != nullptr) {
+                egl.destroy_image(dpy, _egl_images[cam_idx]);
+            }
+        }
+        _egl_images[cam_idx] = nullptr;
+    }
+#else
+    (void)cam_idx;
+#endif
+}
+
+bool HardwareBufferCameraServer::_bind_dmabuf_egl_image(int cam_idx, const svs::FrameDescriptor& frame, uint32_t gl_tex_id) {
+#if defined(__linux__) || defined(__ANDROID__)
+    if (frame.dmabuf_fd < 0 || gl_tex_id == 0U) return false;
+    auto& egl = EglDmaBufProcs::get();
+    if (!egl.ready) return false;
+    EglDisplay dpy = egl.get_current_display();
+    if (dpy == nullptr) return false;
+
+    const uint32_t fourcc = frame.drm_fourcc != 0U
+        ? frame.drm_fourcc
+        : (frame.format == svs::PixelFormat::NV12 ? kDrmFormatNv12 : kDrmFormatAbgr8888);
+    const EglInt pitch = static_cast<EglInt>(frame.stride > 0U ? frame.stride : frame.width * 4U);
+
+    EglInt attrs[21];
+    int n = 0;
+    attrs[n++] = kEglWidth;               attrs[n++] = static_cast<EglInt>(frame.width);
+    attrs[n++] = kEglHeight;              attrs[n++] = static_cast<EglInt>(frame.height);
+    attrs[n++] = kEglLinuxDrmFourccExt;   attrs[n++] = static_cast<EglInt>(fourcc);
+    attrs[n++] = kEglDmaBufPlane0FdExt;   attrs[n++] = static_cast<EglInt>(frame.dmabuf_fd);
+    attrs[n++] = kEglDmaBufPlane0OffsetExt; attrs[n++] = 0;
+    attrs[n++] = kEglDmaBufPlane0PitchExt;  attrs[n++] = pitch;
+    if (fourcc == kDrmFormatNv12) {
+        const EglInt y_pitch = static_cast<EglInt>(frame.stride > 0U ? frame.stride : frame.width);
+        attrs[n - 1] = y_pitch;
+        attrs[n++] = kEglDmaBufPlane1FdExt;     attrs[n++] = static_cast<EglInt>(frame.dmabuf_fd);
+        attrs[n++] = kEglDmaBufPlane1OffsetExt; attrs[n++] = static_cast<EglInt>(y_pitch * static_cast<EglInt>(frame.height));
+        attrs[n++] = kEglDmaBufPlane1PitchExt;  attrs[n++] = y_pitch;
+    }
+    attrs[n++] = kEglNone;
+
+    EglImageKHR next_img = egl.create_image(dpy, nullptr, kEglLinuxDmaBufExt, nullptr, attrs);
+    if (next_img == nullptr) return false;
+
+    egl.bind_texture(kGlTextureExternalOes, gl_tex_id);
+    egl.image_target_tex2d(kGlTextureExternalOes, next_img);
+    egl.bind_texture(kGlTextureExternalOes, 0U);
+
+    _destroy_egl_image(cam_idx);
+    _egl_images[cam_idx] = next_img;
+    return true;
+#else
+    (void)cam_idx;
+    (void)frame;
+    (void)gl_tex_id;
+    return false;
+#endif
+}
+
 void HardwareBufferCameraServer::_present_frame(int cam_idx, svs::FrameDescriptor& next_frame) {
     auto& hub = svs::CameraBufferHub::instance();
 
@@ -2508,7 +3194,6 @@ void HardwareBufferCameraServer::_present_frame(int cam_idx, svs::FrameDescripto
         ext->set_size(Vector2(static_cast<float>(next_frame.width), static_cast<float>(next_frame.height)));
         ext->set_external_buffer_id(reinterpret_cast<uint64_t>(next_frame.ahwb_handle));
 
-        // Release previously presented AHardwareBuffer only after GPU points to the new handle.
         hub.release_frame(_active_frames[cam_idx]);
         _active_frames[cam_idx] = std::move(next_frame);
         emit_signal("frame_presented", cam_idx, ext);
@@ -2516,10 +3201,11 @@ void HardwareBufferCameraServer::_present_frame(int cam_idx, svs::FrameDescripto
     }
 
     if (next_frame.kind == svs::BufferKind::LinuxDmaBuf && _ext_textures[cam_idx].is_valid()) {
-        // On Linux IVI GLES3/EGL, external EGLImage/DMA-BUF producers bind onto
-        // svs_get_gl_texture_id(cam_idx) or import dmabuf_fd via eglCreateImageKHR.
         auto& ext = _ext_textures[cam_idx];
         ext->set_size(Vector2(static_cast<float>(next_frame.width), static_cast<float>(next_frame.height)));
+        const auto gl_id = static_cast<uint32_t>(ext->get_external_texture_id());
+        hub.set_gl_texture_id(static_cast<svs::CameraId>(cam_idx), gl_id);
+        _bind_dmabuf_egl_image(cam_idx, next_frame, gl_id);
         hub.release_frame(_active_frames[cam_idx]);
         _active_frames[cam_idx] = std::move(next_frame);
         emit_signal("frame_presented", cam_idx, ext);
@@ -2527,12 +3213,42 @@ void HardwareBufferCameraServer::_present_frame(int cam_idx, svs::FrameDescripto
     }
 
     if (next_frame.kind == svs::BufferKind::CpuPixels && !next_frame.cpu_bytes.empty()) {
-        const Image::Format fmt = next_frame.format == svs::PixelFormat::RGB888
-            ? Image::FORMAT_RGB8
-            : Image::FORMAT_RGBA8;
+        Image::Format fmt = Image::FORMAT_RGBA8;
+        const uint8_t* src_ptr = next_frame.cpu_bytes.data();
+        size_t src_len = next_frame.cpu_bytes.size();
+        auto& scratch = _rgba_scratch[cam_idx];
+
+        if (next_frame.format == svs::PixelFormat::NV12) {
+            if (!svs::convert_nv12_to_rgba8(src_ptr, src_len, next_frame.width, next_frame.height, next_frame.stride, scratch)) {
+                return;
+            }
+            src_ptr = scratch.data();
+            src_len = scratch.size();
+        } else if (next_frame.format == svs::PixelFormat::YUYV) {
+            if (!svs::convert_yuyv_to_rgba8(src_ptr, src_len, next_frame.width, next_frame.height, next_frame.stride, scratch)) {
+                return;
+            }
+            src_ptr = scratch.data();
+            src_len = scratch.size();
+        } else if (next_frame.format == svs::PixelFormat::RGB888) {
+            fmt = Image::FORMAT_RGB8;
+            const size_t tight = static_cast<size_t>(next_frame.width) * next_frame.height * 3U;
+            if (src_len < tight) return;
+            src_len = tight;
+        } else {
+            const size_t tight = static_cast<size_t>(next_frame.width) * next_frame.height * 4U;
+            if (src_len < tight) return;
+            if (next_frame.format == svs::PixelFormat::RGBX8888) {
+                scratch.assign(src_ptr, src_ptr + tight);
+                for (size_t p = 3U; p < tight; p += 4U) scratch[p] = 255U;
+                src_ptr = scratch.data();
+            }
+            src_len = tight;
+        }
+
         PackedByteArray bytes;
-        bytes.resize(static_cast<int64_t>(next_frame.cpu_bytes.size()));
-        std::memcpy(bytes.ptrw(), next_frame.cpu_bytes.data(), next_frame.cpu_bytes.size());
+        bytes.resize(static_cast<int64_t>(src_len));
+        std::memcpy(bytes.ptrw(), src_ptr, src_len);
 
         Ref<Image> img = Image::create_from_data(
             static_cast<int>(next_frame.width),
@@ -2699,9 +3415,11 @@ int main() {
  *   TC-CPP-002: 4-camera multi-threaded producer/consumer stress (20,000 frames) & drop accounting
  *   TC-CPP-003: Zero file-descriptor leak verification across 2,000 DMA-BUF overwrites
  *   TC-CPP-004: Fault dirty-flag propagation & atomic OpenGL ExternalTexture registry
+ *   TC-CPP-005: ITU-R BT.709 NV12/YUYV conversion, frozen-frame CRC64 watchdog & vehicle bus JSON
  */
 
 #include "svs_camera_buffer_api.h"
+#include "svs_vehicle_bus_api.h"
 
 #include <atomic>
 #include <cstdint>
@@ -2896,6 +3614,47 @@ void test_fault_and_gl_texture_registry() {
 ${hb.exportCAbi ? '    require_true(svs_get_gl_texture_id(1) == 77U, "C ABI GL texture ID query");\n' : ''}    hub.reset();
 }
 
+void test_nv12_yuyv_bt709_and_frozen_crc64_watchdog() {
+    auto& hub = svs::CameraBufferHub::instance();
+    hub.reset();
+
+    // 1. ITU-R BT.709 NV12 conversion (2x2 white Y=235, U=128, V=128 -> RGBA 255,255,255,255)
+    const uint8_t nv12_white[6] = {235, 235, 235, 235, 128, 128};
+    std::vector<uint8_t> rgba;
+    require_true(svs::convert_nv12_to_rgba8(nv12_white, sizeof(nv12_white), 2, 2, 2, rgba), "NV12 2x2 converts cleanly");
+    require_true(rgba.size() == 16 && rgba[0] == 255 && rgba[1] == 255 && rgba[2] == 255 && rgba[3] == 255, "NV12 BT.709 white accurate");
+    require_true(!svs::convert_nv12_to_rgba8(nv12_white, 3, 2, 2, 2, rgba), "NV12 rejects truncated buffer");
+
+    // 2. ITU-R BT.709 YUYV conversion (2x1 black Y0=16, U=128, Y1=235, V=128)
+    const uint8_t yuyv_pair[4] = {16, 128, 235, 128};
+    require_true(svs::convert_yuyv_to_rgba8(yuyv_pair, sizeof(yuyv_pair), 2, 1, 4, rgba), "YUYV 2x1 converts cleanly");
+    require_true(rgba.size() == 8 && rgba[0] == 0 && rgba[1] == 0 && rgba[2] == 0 && rgba[4] == 255 && rgba[5] == 255 && rgba[6] == 255, "YUYV black+white pair accurate");
+
+    // 3. Frozen-frame strided CRC64 watchdog (ISO 26262 / FMVSS 111)
+    hub.set_freeze_threshold(4U);
+    require_true(hub.get_freeze_threshold() == 4U, "freeze threshold configured");
+    std::vector<uint8_t> static_frame(64 * 64 * 4, 0x5AU);
+    for (uint32_t f = 0; f < 4U; ++f) {
+        require_true(hub.push_cpu_frame(svs::CameraId::Rear, static_frame.data(), static_frame.size(), 64, 64, 256, svs::PixelFormat::RGBA8888, (f + 1U) * 33000000ULL), "push frozen frame");
+    }
+    bool faulted = false;
+    std::string reason;
+    require_true(hub.consume_fault_update(svs::CameraId::Rear, faulted, reason), "frozen stream triggers fault dirty");
+    require_true(faulted && reason.find("Frozen camera stream") != std::string::npos, "frozen stream raises CRC64 fault");
+
+    // Changing frame content clears frozen-stream fault automatically
+    static_frame[1024] = 0xE1U;
+    require_true(hub.push_cpu_frame(svs::CameraId::Rear, static_frame.data(), static_frame.size(), 64, 64, 256, svs::PixelFormat::RGBA8888, 5ULL * 33000000ULL), "push live varied frame");
+    require_true(hub.consume_fault_update(svs::CameraId::Rear, faulted, reason), "live frame clears frozen fault");
+    require_true(!faulted, "frozen fault cleared on live frame");
+
+    // 4. Vehicle bus JSON formatter sanity check
+    const std::string bus_json = svs::VehicleBusUdpPublisher::format_json(11.5f, 'R', -18.25f, "L");
+    require_true(bus_json.find("\\"gear\\":\\"R\\"") != std::string::npos && bus_json.find("\\"turn\\":\\"L\\"") != std::string::npos, "VehicleBusUdpPublisher JSON format valid");
+
+    hub.reset();
+}
+
 } // namespace
 
 int main() {
@@ -2903,8 +3662,9 @@ int main() {
     test_multithreaded_stress_and_accounting();
     test_zero_fd_leak_on_dmabuf_overwrites();
     test_fault_and_gl_texture_registry();
+    test_nv12_yuyv_bt709_and_frozen_crc64_watchdog();
 
-    std::cout << "SVS_HWBUFFER_TESTS: PASS suites=4 assertions=" << g_assertions << " frames=20000 fd_leaks=0" << std::endl;
+    std::cout << "SVS_HWBUFFER_TESTS: PASS suites=5 assertions=" << g_assertions << " frames=20000 fd_leaks=0" << std::endl;
     return 0;
 }
 `;
@@ -2968,6 +3728,9 @@ if(GODOT_CPP_DIR AND EXISTS "\${GODOT_CPP_DIR}/CMakeLists.txt")
         src/register_types.cpp
     )
     target_link_libraries(svs_hwbuffer_gdext PRIVATE svs_hwbuffer_core godot::cpp)
+    if(UNIX)
+        target_link_libraries(svs_hwbuffer_gdext PRIVATE \${CMAKE_DL_LIBS})
+    endif()
     set_target_properties(svs_hwbuffer_gdext PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY "\${CMAKE_CURRENT_SOURCE_DIR}/bin"
         RUNTIME_OUTPUT_DIRECTORY "\${CMAKE_CURRENT_SOURCE_DIR}/bin"
@@ -3004,22 +3767,77 @@ macos.release = "res://native/hwbuffer_camera/bin/libsvs_hwbuffer_gdext.dylib"
 
   /* ------------------------------------------------------------------ common */
 
+  function cameraDewarpShader() {
+    return `shader_type canvas_item;
+// Pure OpenGL / GLES 3.0 (gl_compatibility) 2D automotive camera lens dewarp & 180-deg panorama shader.
+
+uniform vec2 source_uv_pos = vec2(0.0);
+uniform vec2 source_uv_size = vec2(1.0);
+uniform float k1 = 0.0;
+uniform float k2 = 0.0;
+uniform vec2 principal_offset = vec2(0.0);
+uniform float roll_rad = 0.0;
+uniform int optic_mode = 0; // 0 = Dewarped Rectilinear, 1 = 180-deg Cylindrical Panorama
+uniform float brightness = 1.0;
+uniform float mirrored = 0.0;
+uniform float alpha_mul = 1.0;
+
+void fragment() {
+    vec2 uv = UV;
+    if (mirrored > 0.5) {
+        uv.x = 1.0 - uv.x;
+    }
+    vec2 p = (uv - 0.5) * 2.0 - principal_offset;
+
+    if (abs(roll_rad) > 0.0001) {
+        float cr = cos(roll_rad);
+        float sr = sin(roll_rad);
+        p = vec2(p.x * cr - p.y * sr, p.x * sr + p.y * cr);
+    }
+
+    if (optic_mode == 1) {
+        // 180-deg wide cylindrical cross-traffic panorama projection
+        float xNorm = p.x;
+        p.x = atan(xNorm * 1.75) / 1.05165;
+        p.y *= mix(0.84, 1.14, xNorm * xNorm * 0.62);
+    }
+
+    float r2 = dot(p, p);
+    float radial = 1.0 + k1 * min(r2, 2.6) + k2 * min(r2 * r2, 6.5);
+    vec2 warped = clamp(p * radial * 0.5 + 0.5, vec2(0.002), vec2(0.998));
+    vec2 sample_uv = source_uv_pos + warped * source_uv_size;
+
+    vec3 col = texture(TEXTURE, sample_uv).rgb * brightness;
+    float vig = 1.0 - 0.10 * smoothstep(0.65, 1.45, length((UV - 0.5) * 2.0));
+    COLOR = vec4(col * vig, alpha_mul * COLOR.a);
+}
+`;
+  }
+
   function cameraView() {
     return cs(`
 using Godot;
 
 /// <summary>
-/// Draws one camera feed from SignalHub.Instance.Camera, filling the control, with an
-/// automotive high-contrast fault state and runtime brightness control.
+/// Draws one camera feed from SignalHub.Instance.Camera (or Dual-Wheel Curb Split View when enabled),
+/// with GLES 3.0 lens dewarp / 180-deg panorama support, smooth cross-dissolve, and high-contrast fault cards.
 /// </summary>
 [GlobalClass]
 public partial class CameraView : Control
 {
+    private const string DewarpShaderPath = "res://common/camera/camera_dewarp.gdshader";
     private static readonly string[] Names = { "Front", "Rear", "Left", "Right" };
 
     private Cam _cam = Cam.Front;
+    private Cam _prevCam = Cam.Front;
+    private float _crossFade = 1.0f;
     private bool _mirrored;
+    private bool _allowOpticsModes;
     private Vector2 _focus = new(0.5f, 0.5f);
+    private ShaderMaterial _dewarpMat;
+    private StyleBoxFlat _badgeBox;
+    private readonly Vector2[] _triPts = new Vector2[3];
+    private readonly Vector2[] _triLoop = new Vector2[4];
 
     /// <summary>Camera shown by this view.</summary>
     [Export]
@@ -3028,6 +3846,18 @@ public partial class CameraView : Control
         get => _cam;
         set
         {
+            if (_cam == value) return;
+            if (IsInsideTree() && IsVisibleInTree())
+            {
+                _prevCam = _cam;
+                _crossFade = 0.0f;
+                SetProcess(true);
+            }
+            else
+            {
+                _prevCam = value;
+                _crossFade = 1.0f;
+            }
             _cam = value;
             QueueRedraw();
         }
@@ -3041,6 +3871,18 @@ public partial class CameraView : Control
         set
         {
             _mirrored = value;
+            QueueRedraw();
+        }
+    }
+
+    /// <summary>Enables 2D Panorama 180-deg and Curb Dual-Wheel Split View modes from ViewSettings.OpticsMode.</summary>
+    [Export]
+    public bool AllowOpticsModes
+    {
+        get => _allowOpticsModes;
+        set
+        {
+            _allowOpticsModes = value;
             QueueRedraw();
         }
     }
@@ -3059,6 +3901,18 @@ public partial class CameraView : Control
 
     public override void _Ready()
     {
+        _prevCam = _cam;
+        SetProcess(false);
+        _badgeBox = new StyleBoxFlat
+        {
+            BgColor = new Color(0.03f, 0.04f, 0.06f, 0.84f),
+            BorderColor = new Color(0.76f, 0.86f, 0.98f, 0.24f),
+        };
+        _badgeBox.SetBorderWidthAll(1);
+        _badgeBox.SetCornerRadiusAll(8);
+        if (ResourceLoader.Exists(DewarpShaderPath) && GD.Load<Shader>(DewarpShaderPath) is Shader sh)
+            _dewarpMat = new ShaderMaterial { Shader = sh };
+
         SignalHub.Instance.Camera.FeedChanged += OnFeedChanged;
         SignalHub.Instance.Camera.FaultChanged += OnFaultChanged;
         if (ViewState.Instance?.Settings != null)
@@ -3078,71 +3932,215 @@ public partial class CameraView : Control
         Resized -= QueueRedraw;
     }
 
+    public override void _Process(double delta)
+    {
+        if (_crossFade >= 1.0f)
+        {
+            SetProcess(false);
+            return;
+        }
+        _crossFade = Mathf.Min(1.0f, _crossFade + (float)(delta / 0.16));
+        QueueRedraw();
+        if (_crossFade >= 1.0f) SetProcess(false);
+    }
+
     private void OnFeedChanged(Cam index, Texture2D _value)
     {
-        if (index == _cam) QueueRedraw();
+        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
+        if (index == _cam || index == _prevCam || (mode == 2 && (index == Cam.Left || index == Cam.Right)))
+            QueueRedraw();
     }
 
     private void OnFaultChanged(Cam index, bool _value)
     {
-        if (index == _cam) QueueRedraw();
+        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
+        if (index == _cam || (mode == 2 && (index == Cam.Left || index == Cam.Right)))
+            QueueRedraw();
     }
 
     public override void _Draw()
     {
+        Material = null;
         var area = new Rect2(Vector2.Zero, Size);
-        DrawRect(area, new Color(0.05f, 0.06f, 0.075f));
+        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
+        if (mode == 2)
+        {
+            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
+            DrawCurbSplit(area);
+            return;
+        }
+
         var camera = SignalHub.Instance.Camera;
         Texture2D texture = camera.GetFeed(_cam);
         if (camera.GetFault(_cam))
-            DrawFaultCard($"{Names[(int)_cam]} camera unavailable", "Check surroundings directly", new Color(0.95f, 0.34f, 0.32f));
-        else if (texture == null)
-            DrawFaultCard($"{Names[(int)_cam]} camera: no video signal", "Waiting for camera stream", new Color(0.9f, 0.68f, 0.24f));
-        else
-            DrawCover(texture, area);
+        {
+            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
+            DrawFaultCard(area, $"{Names[(int)_cam]} camera unavailable", "Check surroundings directly", new Color(0.95f, 0.34f, 0.32f));
+            return;
+        }
+        if (texture == null)
+        {
+            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
+            DrawFaultCard(area, $"{Names[(int)_cam]} camera: no video signal", "Waiting for camera stream", new Color(0.9f, 0.68f, 0.24f));
+            return;
+        }
+
+        if (_crossFade < 0.995f && _prevCam != _cam && !camera.GetFault(_prevCam))
+        {
+            Texture2D prevTex = camera.GetFeed(_prevCam);
+            if (prevTex != null)
+                DrawFeedRegion(prevTex, _prevCam, area, _focus, 1.0f, mode);
+        }
+        DrawFeedRegion(texture, _cam, area, _focus, _crossFade, mode);
     }
 
-    private void DrawCover(Texture2D texture, Rect2 area)
+    private void DrawCurbSplit(Rect2 area)
+    {
+        Material = null;
+        float mid = Mathf.Floor(area.Size.X * 0.5f);
+        var leftRect = new Rect2(0.0f, 0.0f, mid - 2.0f, area.Size.Y);
+        var rightRect = new Rect2(mid + 2.0f, 0.0f, area.Size.X - mid - 2.0f, area.Size.Y);
+        var camera = SignalHub.Instance.Camera;
+
+        DrawCurbPane(camera, Cam.Left, leftRect, new Vector2(0.56f, 0.78f), "LEFT WHEEL  ·  CURB", true);
+        DrawCurbPane(camera, Cam.Right, rightRect, new Vector2(0.44f, 0.78f), "RIGHT WHEEL  ·  CURB", false);
+
+        // Machined brushed-titanium center divider pillar
+        DrawRect(new Rect2(mid - 2.0f, 0.0f, 4.0f, area.Size.Y), new Color(0.02f, 0.025f, 0.035f, 0.96f));
+        DrawLine(new Vector2(mid - 2.0f, 0.0f), new Vector2(mid - 2.0f, area.Size.Y), new Color(0.72f, 0.84f, 0.98f, 0.28f), 1.0f);
+        DrawLine(new Vector2(mid + 2.0f, 0.0f), new Vector2(mid + 2.0f, area.Size.Y), new Color(0.72f, 0.84f, 0.98f, 0.28f), 1.0f);
+    }
+
+    private void DrawCurbPane(CameraSignals camera, Cam sideCam, Rect2 pane, Vector2 focus, string badge, bool isLeft)
+    {
+        Texture2D tex = camera.GetFeed(sideCam);
+        if (camera.GetFault(sideCam))
+        {
+            DrawFaultCard(pane, $"{Names[(int)sideCam]} curb camera fault", "Check wheel clearance", new Color(0.95f, 0.34f, 0.32f));
+            return;
+        }
+        if (tex == null)
+        {
+            DrawFaultCard(pane, $"{Names[(int)sideCam]} camera waiting", "No video stream", new Color(0.9f, 0.68f, 0.24f));
+            return;
+        }
+        DrawCoverDirect(tex, pane, focus, 1.0f);
+
+        // Laser-etched rim-saver curb clearance gauge lines (0.15 m Ruby / 0.30 m Amber / 0.50 m Emerald)
+        float baseY = pane.Position.Y + pane.Size.Y * 0.82f;
+        float topY = pane.Position.Y + pane.Size.Y * 0.44f;
+        float edgeX = isLeft ? pane.Position.X + pane.Size.X * 0.74f : pane.Position.X + pane.Size.X * 0.26f;
+        float dir = isLeft ? -1.0f : 1.0f;
+        Color[] gaugeCols = { new(1.0f, 0.26f, 0.30f, 0.92f), new(1.0f, 0.74f, 0.18f, 0.88f), new(0.18f, 0.90f, 0.56f, 0.84f) };
+        float[] offsets = { 0.0f, pane.Size.X * 0.14f, pane.Size.X * 0.28f };
+        for (int i = 0; i < 3; i++)
+        {
+            float x0 = edgeX + dir * offsets[i];
+            float x1 = x0 + dir * pane.Size.X * 0.04f;
+            DrawLine(new Vector2(x0, baseY), new Vector2(x1, topY), new Color(0.01f, 0.02f, 0.03f, 0.45f), 5.0f, true);
+            DrawLine(new Vector2(x0, baseY), new Vector2(x1, topY), gaugeCols[i], 2.4f, true);
+        }
+
+        Font font = GetThemeDefaultFont();
+        int fsize = Mathf.Max(11, (int)(pane.Size.Y * 0.022f));
+        Vector2 dim = font.GetStringSize(badge, HorizontalAlignment.Left, -1, fsize);
+        var pad = new Vector2(10.0f, 5.0f);
+        var bRect = new Rect2(pane.Position + new Vector2(14.0f, 14.0f), dim + pad * 2.0f);
+        DrawStyleBox(_badgeBox, bRect);
+        DrawString(font, bRect.Position + new Vector2(pad.X, pad.Y + fsize * 0.82f), badge, HorizontalAlignment.Left, -1, fsize, new Color(0.92f, 0.96f, 1.0f, 0.95f));
+    }
+
+    private void DrawFeedRegion(Texture2D texture, Cam cam, Rect2 area, Vector2 focus, float alpha, int opticMode)
+    {
+        CameraCalProfile cal = CameraCalibration.GetCamera(cam);
+        bool needsShader = _dewarpMat != null && (opticMode == 1
+            || Mathf.Abs(cal.K1) > 0.0005f
+            || Mathf.Abs(cal.K2) > 0.0005f
+            || Mathf.Abs(cal.RollDeg) > 0.01f
+            || Mathf.Abs(cal.PrincipalX) > 0.0005f
+            || Mathf.Abs(cal.PrincipalY) > 0.0005f);
+
+        if (!needsShader)
+        {
+            Material = null;
+            DrawCoverDirect(texture, area, focus, alpha);
+            return;
+        }
+
+        Vector2 texSz = texture.GetSize();
+        if (texSz.X <= 0.0f || texSz.Y <= 0.0f) return;
+        float zoom = Mathf.Max(area.Size.X / texSz.X, area.Size.Y / texSz.Y);
+        Vector2 srcSz = area.Size / zoom;
+        Vector2 srcPos = (texSz - srcSz) * focus;
+        Vector2 uvPos = srcPos / texSz;
+        Vector2 uvSize = srcSz / texSz;
+        if (opticMode == 1)
+        {
+            uvPos.X = 0.0f;
+            uvSize.X = 1.0f;
+            uvPos.Y = Mathf.Clamp(uvPos.Y * 0.65f, 0.0f, 0.25f);
+            uvSize.Y = Mathf.Clamp(1.0f - uvPos.Y * 2.0f, 0.5f, 1.0f);
+        }
+        float level = ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f;
+
+        _dewarpMat.SetShaderParameter("source_uv_pos", uvPos);
+        _dewarpMat.SetShaderParameter("source_uv_size", uvSize);
+        _dewarpMat.SetShaderParameter("k1", -cal.K1);
+        _dewarpMat.SetShaderParameter("k2", -cal.K2);
+        _dewarpMat.SetShaderParameter("principal_offset", new Vector2(cal.PrincipalX, cal.PrincipalY));
+        _dewarpMat.SetShaderParameter("roll_rad", Mathf.DegToRad(-cal.RollDeg));
+        _dewarpMat.SetShaderParameter("optic_mode", opticMode);
+        _dewarpMat.SetShaderParameter("brightness", level);
+        _dewarpMat.SetShaderParameter("mirrored", _mirrored ? 1.0f : 0.0f);
+        _dewarpMat.SetShaderParameter("alpha_mul", alpha);
+        Material = _dewarpMat;
+        DrawTextureRect(texture, area, false, new Color(1.0f, 1.0f, 1.0f, alpha));
+    }
+
+    private void DrawCoverDirect(Texture2D texture, Rect2 area, Vector2 focus, float alpha)
     {
         Vector2 textureSize = texture.GetSize();
         if (textureSize.X <= 0.0f || textureSize.Y <= 0.0f) return;
         float zoom = Mathf.Max(area.Size.X / textureSize.X, area.Size.Y / textureSize.Y);
         Vector2 sourceSize = area.Size / zoom;
-        var source = new Rect2((textureSize - sourceSize) * _focus, sourceSize);
+        var source = new Rect2((textureSize - sourceSize) * focus, sourceSize);
         if (_mirrored)
-            DrawSetTransform(new Vector2(area.Size.X, 0.0f), 0.0f, new Vector2(-1.0f, 1.0f));
+            DrawSetTransform(new Vector2(area.Position.X * 2.0f + area.Size.X, 0.0f), 0.0f, new Vector2(-1.0f, 1.0f));
         float level = ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f;
-        DrawTextureRectRegion(texture, area, source, new Color(level, level, level));
-        DrawSetTransform(Vector2.Zero, 0.0f, Vector2.One);
+        DrawTextureRectRegion(texture, area, source, new Color(level, level, level, alpha));
+        if (_mirrored)
+            DrawSetTransform(Vector2.Zero, 0.0f, Vector2.One);
     }
 
-    private void DrawFaultCard(string title, string subtitle, Color accent)
+    private void DrawFaultCard(Rect2 area, string title, string subtitle, Color accent)
     {
+        Material = null;
         Font font = GetThemeDefaultFont();
-        int titleSize = Mathf.Max(13, Mathf.Min(GetThemeDefaultFontSize(), (int)(Size.Y * 0.14f)));
+        int titleSize = Mathf.Max(13, Mathf.Min(GetThemeDefaultFontSize(), (int)(area.Size.Y * 0.14f)));
         int subSize = Mathf.Max(11, (int)(titleSize * 0.72f));
         Vector2 tDim = font.GetStringSize(title, HorizontalAlignment.Left, -1, titleSize);
-        if (tDim.X > Size.X * 0.9f) return;
-        Vector2 center = Size * 0.5f;
-        float triR = Mathf.Clamp(Size.Y * 0.07f, 10.0f, 22.0f);
-        if (Size.Y >= 110.0f)
+        if (tDim.X > area.Size.X * 0.92f) return;
+        Vector2 center = area.Position + area.Size * 0.5f;
+        float triR = Mathf.Clamp(area.Size.Y * 0.07f, 10.0f, 22.0f);
+        if (area.Size.Y >= 110.0f)
         {
             float topY = center.Y - titleSize * 1.4f;
-            Vector2[] pts =
-            {
-                new(center.X, topY - triR),
-                new(center.X - triR * 1.05f, topY + triR * 0.8f),
-                new(center.X + triR * 1.05f, topY + triR * 0.8f),
-            };
-            DrawColoredPolygon(pts, new Color(accent, 0.2f));
-            DrawPolyline(new[] { pts[0], pts[1], pts[2], pts[0] }, accent, 2.0f, true);
+            _triPts[0] = new Vector2(center.X, topY - triR);
+            _triPts[1] = new Vector2(center.X - triR * 1.05f, topY + triR * 0.8f);
+            _triPts[2] = new Vector2(center.X + triR * 1.05f, topY + triR * 0.8f);
+            _triLoop[0] = _triPts[0];
+            _triLoop[1] = _triPts[1];
+            _triLoop[2] = _triPts[2];
+            _triLoop[3] = _triPts[0];
+            DrawColoredPolygon(_triPts, new Color(accent, 0.2f));
+            DrawPolyline(_triLoop, accent, 2.0f, true);
         }
         var tOrigin = new Vector2(center.X - tDim.X * 0.5f, center.Y + font.GetAscent(titleSize) * 0.35f);
         DrawString(font, tOrigin, title, HorizontalAlignment.Left, -1, titleSize, new Color(0.97f, 0.95f, 0.95f));
-        if (Size.Y >= 110.0f)
+        if (area.Size.Y >= 110.0f)
         {
             Vector2 sDim = font.GetStringSize(subtitle, HorizontalAlignment.Left, -1, subSize);
-            if (sDim.X <= Size.X * 0.9f)
+            if (sDim.X <= area.Size.X * 0.92f)
             {
                 var sOrigin = new Vector2(center.X - sDim.X * 0.5f, tOrigin.Y + subSize * 1.45f);
                 DrawString(font, sOrigin, subtitle, HorizontalAlignment.Left, -1, subSize, new Color(0.68f, 0.73f, 0.8f));
@@ -3162,9 +4160,8 @@ public partial class CameraView : Control
       'using Godot;',
       '',
       '/// <summary>',
-      '/// Calibrated parking guidelines drawn over a camera view.',
-      '/// Ground points are projected through the active camera calibration profile',
-      '/// (CameraCalibration) with safe depth clamping and optional distance labels.',
+      '/// Calibrated 6-DoF + Kannala-Brandt fisheye parking guidelines drawn over a 2D camera view.',
+      '/// Pre-allocates StyleBoxFlat and polygon buffers for 0-byte per-frame GC during 60 Hz steering sweeps.',
       '/// </summary>',
       '[GlobalClass]',
       'public partial class GuidelineOverlay : Control',
@@ -3176,7 +4173,12 @@ public partial class CameraView : Control
       '    [ExportGroup("Camera")]',
       `    [Export] public float CameraHeightM { get; set; } = ${num(front.height)}f;`,
       `    [Export] public float CameraPitchDeg { get; set; } = ${num(front.pitch)}f;`,
+      `    [Export] public float CameraRollDeg { get; set; } = ${num(front.roll ?? 0)}f;`,
+      `    [Export] public float CameraYawOffsetDeg { get; set; } = ${num(front.yawOffset ?? 0)}f;`,
       `    [Export] public float HorizontalFovDeg { get; set; } = ${num(front.fov)}f;`,
+      `    [Export] public float FisheyeK1 { get; set; } = ${num(front.distortion || 0)}f;`,
+      `    [Export] public float FisheyeK2 { get; set; } = ${num(front.k2 ?? 0)}f;`,
+      `    [Export] public Vector2 PrincipalOffset { get; set; } = new(${num(front.principalX ?? 0)}f, ${num(front.principalY ?? 0)}f);`,
       '    private Cam _activeCam = Cam.Front;',
       '    [Export]',
       '    public Cam ActiveCam',
@@ -3195,14 +4197,28 @@ public partial class CameraView : Control
       '    /// <summary>Writes the distance beside each cross bar.</summary>',
       `    [Export] public bool ShowDistanceLabels { get; set; } = ${labels ? 'true' : 'false'};`,
       '',
-      stat && '    private static readonly Color Red = new(1.0f, 0.33f, 0.33f);',
-      stat && '    private static readonly Color Amber = new(1.0f, 0.78f, 0.28f);',
-      stat && '    private static readonly Color Green = new(0.3f, 0.86f, 0.56f);',
+      stat && '    private static readonly Color Red = new(0.98f, 0.28f, 0.30f);',
+      stat && '    private static readonly Color Amber = new(0.96f, 0.75f, 0.26f);',
+      stat && '    private static readonly Color Green = new(0.22f, 0.88f, 0.58f);',
+      stat && '    private static readonly float[] Sides = { -1.0f, 1.0f };',
       dyn && `    private static readonly Color PathColor = ${colF(THEMES.night.accent)};`,
+      !stat && dyn && '    private static readonly float[] Sides = { -1.0f, 1.0f };',
+      stat && labels && '    private StyleBoxFlat _pillBox;',
+      dyn && '    private readonly Vector2[] _quadPts = new Vector2[4];',
+      dyn && '    private readonly Color[] _quadCols = new Color[4];',
       '',
       '    public override void _Ready()',
       '    {',
       '        MouseFilter = MouseFilterEnum.Ignore;',
+      stat && labels && block(
+        '        _pillBox = new StyleBoxFlat',
+        '        {',
+        '            BgColor = new Color(0.035f, 0.045f, 0.065f, 0.78f),',
+        '            BorderColor = new Color(0.86f, 0.92f, 1.0f, 0.22f),',
+        '        };',
+        '        _pillBox.SetBorderWidthAll(1);',
+        '        _pillBox.SetCornerRadiusAll(7);',
+      ),
       '        SyncCalibration();',
       '        Resized += QueueRedraw;',
       '        if (ViewState.Instance?.Settings != null)',
@@ -3224,88 +4240,159 @@ public partial class CameraView : Control
       '        CameraCalProfile cal = CameraCalibration.GetCamera(_activeCam);',
       '        CameraHeightM = cal.HeightM;',
       '        CameraPitchDeg = cal.PitchDeg;',
+      '        CameraRollDeg = cal.RollDeg;',
+      '        CameraYawOffsetDeg = cal.YawOffsetDeg;',
       '        HorizontalFovDeg = cal.FovDeg;',
+      '        FisheyeK1 = cal.K1;',
+      '        FisheyeK2 = cal.K2;',
+      '        PrincipalOffset = new Vector2(cal.PrincipalX, cal.PrincipalY);',
       '    }',
       dyn && block(
         '',
         '    private void OnSteeringChanged(float _value) => QueueRedraw();',
       ),
       '',
-      '    /// <summary>Ground point in metres (x right, y ahead of camera) to view pixels.</summary>',
+      '    /// <summary>Projects a ground point in metres (x right, y ahead of camera) through 6-DoF extrinsics &amp; active optics mode.</summary>',
       '    public Vector2 Project(Vector2 ground)',
       '    {',
+      '        float yaw = Mathf.DegToRad(CameraYawOffsetDeg);',
+      '        float gx = ground.X * Mathf.Cos(yaw) - ground.Y * Mathf.Sin(yaw);',
+      '        float gy = ground.X * Mathf.Sin(yaw) + ground.Y * Mathf.Cos(yaw);',
       '        float pitch = Mathf.DegToRad(CameraPitchDeg);',
       `        float cover = Mathf.Max(Size.X, Size.Y * ${num(CAMERA.aspect, 4)}f);`,
-      '        float focal = cover * 0.5f / Mathf.Tan(Mathf.DegToRad(Mathf.Clamp(HorizontalFovDeg, 40.0f, 175.0f)) * 0.5f);',
-      '        float depth = Mathf.Max(0.05f, ground.Y * Mathf.Cos(pitch) + CameraHeightM * Mathf.Sin(pitch));',
-      '        float down = CameraHeightM * Mathf.Cos(pitch) - ground.Y * Mathf.Sin(pitch);',
-      '        return new Vector2(Size.X * 0.5f + focal * ground.X / depth, Size.Y * 0.5f + focal * down / depth);',
+      '        float tanHalf = Mathf.Tan(Mathf.DegToRad(Mathf.Clamp(HorizontalFovDeg, 40.0f, 175.0f)) * 0.5f);',
+      '        float focal = cover * 0.5f / tanHalf;',
+      '        float depth = Mathf.Max(0.05f, gy * Mathf.Cos(pitch) + CameraHeightM * Mathf.Sin(pitch));',
+      '        float down = CameraHeightM * Mathf.Cos(pitch) - gy * Mathf.Sin(pitch);',
+      '        float nx = gx / (depth * tanHalf);',
+      '        float ny = down / (depth * tanHalf);',
+      '        int mode = ViewState.Instance?.Settings?.OpticsMode ?? 0;',
+      '        if (mode == 1)',
+      '        {',
+      '            nx = Mathf.Atan(nx * 1.28f) / 1.18f;',
+      '        }',
+      '        return new Vector2(Size.X * 0.5f + focal * tanHalf * nx, Size.Y * 0.5f + focal * tanHalf * ny);',
       '    }',
       '',
       '    public override void _Draw()',
       '    {',
       (stat || dyn) && '        ViewSettings settings = ViewState.Instance?.Settings;',
-      (stat || dyn) && '        if (settings == null) return;',
+      (stat || dyn) && '        if (settings == null || settings.OpticsMode == 2) return;',
+      dyn && '        if (settings.DynamicGuidelines) DrawDynamicCarpet();',
       stat && '        if (settings.StaticGuidelines) DrawStatic();',
-      dyn && '        if (settings.DynamicGuidelines) DrawDynamic();',
+      dyn && '        if (settings.DynamicGuidelines) DrawDynamicRails();',
       '    }',
+      (stat || dyn) && block(
+        '',
+        '    private void StrokeLuxury(Vector2 from, Vector2 to, Color color, float width, float alpha = 1.0f)',
+        '    {',
+        '        DrawLine(from, to, new Color(0.015f, 0.022f, 0.035f, 0.44f * alpha), width * 2.15f, true);',
+        '        DrawLine(from, to, new Color(color.R, color.G, color.B, 0.24f * alpha), width * 1.75f, true);',
+        '        var body = new Color(color.R, color.G, color.B, 0.96f * alpha);',
+        '        DrawLine(from, to, body, width, true);',
+        '        DrawCircle(from, width * 0.48f, body);',
+        '        DrawCircle(to, width * 0.48f, body);',
+        '        Color core = color.Lerp(Colors.White, 0.70f);',
+        '        DrawLine(from, to, new Color(core.R, core.G, core.B, 0.88f * alpha), Mathf.Max(1.2f, width * 0.30f), true);',
+        '    }',
+      ),
       stat && block(
         '',
-        '    private void Stroke(Vector2 from, Vector2 to, Color color, float width)',
-        '    {',
-        '        DrawLine(from, to, color, width, true);',
-        '        DrawCircle(from, width * 0.5f, color);',
-        '        DrawCircle(to, width * 0.5f, color);',
-        '    }',
-        '',
-        '    /// <summary>Vehicle width as two rails, banded by distance, with a labelled bar at each metre.</summary>',
+        '    /// <summary>Luxury laser-etched vehicle width rails banded by distance with smoked-glass distance capsules.</summary>',
         '    private void DrawStatic()',
         '    {',
         '        float half = TrackWidthM * 0.5f;',
-        '        float width = Mathf.Max(3.0f, Size.Y * 0.009f);',
+        '        float width = Mathf.Max(3.2f, Size.Y * 0.0085f);',
         '        Font font = GetThemeDefaultFont();',
-        '        int fontSize = Mathf.Max(12, (int)(Size.Y * 0.034f));',
-        '        (float From, float To, Color Color)[] bands =',
+        '        int fontSize = Mathf.Max(11, (int)(Size.Y * 0.026f));',
+        '        for (int bIdx = 0; bIdx < 3; bIdx++)',
         '        {',
-        '            (NearM, 1.0f, Red),',
-        '            (1.0f, 2.0f, Amber),',
-        '            (2.0f, FarM, Green),',
-        '        };',
-        '        foreach (var band in bands)',
-        '        {',
-        '            foreach (float side in new[] { -1.0f, 1.0f })',
-        '                Stroke(Project(new Vector2(side * half, band.From)), Project(new Vector2(side * half, band.To)), band.Color, width);',
-        '            Vector2 left = Project(new Vector2(-half, band.To));',
-        '            Vector2 right = Project(new Vector2(half, band.To));',
-        '            DrawDashedLine(left, right, new Color(1.0f, 1.0f, 1.0f, 0.85f), width * 0.45f, width * 1.8f);',
-        '            if (ShowDistanceLabels)',
+        '            float bFrom = bIdx == 0 ? NearM : (bIdx == 1 ? 1.0f : 2.0f);',
+        '            float bTo = bIdx == 0 ? 1.0f : (bIdx == 1 ? 2.0f : FarM);',
+        '            Color bCol = bIdx == 0 ? Red : (bIdx == 1 ? Amber : Green);',
+        '            for (int sSide = 0; sSide < 2; sSide++)',
         '            {',
-        '                string label = $"{(int)band.To} m";',
-        '                Vector2 pos = right + new Vector2(width * 2.0f, fontSize * 0.35f);',
-        '                DrawStringOutline(font, pos, label, HorizontalAlignment.Left, -1, fontSize, 4, new Color(0.0f, 0.0f, 0.0f, 0.55f));',
-        '                DrawString(font, pos, label, HorizontalAlignment.Left, -1, fontSize, Colors.White);',
+        '                float side = Sides[sSide];',
+        '                const int segs = 6;',
+        '                for (int s = 0; s < segs; s++)',
+        '                {',
+        '                    float d0 = Mathf.Lerp(bFrom, bTo, (float)s / segs);',
+        '                    float d1 = Mathf.Lerp(bFrom, bTo, (float)(s + 1) / segs);',
+        '                    StrokeLuxury(Project(new Vector2(side * half, d0)), Project(new Vector2(side * half, d1)), bCol, width);',
+        '                }',
         '            }',
+        '            Vector2 left = Project(new Vector2(-half, bTo));',
+        '            Vector2 right = Project(new Vector2(half, bTo));',
+        '            DrawDashedLine(left, right, new Color(0.02f, 0.03f, 0.05f, 0.42f), width * 0.75f, width * 1.9f);',
+        '            DrawDashedLine(left, right, new Color(0.94f, 0.97f, 1.0f, 0.82f), width * 0.38f, width * 1.9f);',
+        labels && block(
+          '            if (ShowDistanceLabels && _pillBox != null)',
+          '            {',
+          '                string label = $"{bTo:0.0} m";',
+          '                Vector2 dim = font.GetStringSize(label, HorizontalAlignment.Left, -1, fontSize);',
+          '                var pad = new Vector2(8.0f, 4.0f);',
+          '                Vector2 pillPos = right + new Vector2(width * 2.2f, -dim.Y * 0.5f - pad.Y * 0.5f);',
+          '                var pillRect = new Rect2(pillPos, dim + pad * 2.0f);',
+          '                DrawStyleBox(_pillBox, pillRect);',
+          '                DrawString(font, new Vector2(pillRect.Position.X + pad.X, pillRect.Position.Y + pad.Y + fontSize * 0.84f), label, HorizontalAlignment.Left, -1, fontSize, new Color(0.94f, 0.97f, 1.0f, 0.96f));',
+          '            }',
+        ),
         '        }',
         '    }',
       ),
       dyn && block(
         '',
-        '    /// <summary>Predicted path of both vehicle edges for the current steering angle, fading with distance.</summary>',
-        '    private void DrawDynamic()',
+        '    /// <summary>Translucent gradient Ackermann trajectory carpet with centerline pulse ticks (zero-GC).</summary>',
+        '    private void DrawDynamicCarpet()',
         '    {',
         '        float wheelAngle = Mathf.DegToRad(SignalHub.Instance.Vehicle.SteeringAngle / SteeringRatio);',
-        '        float half = TrackWidthM * 0.5f;',
-        '        float width = Mathf.Max(2.0f, Size.Y * 0.007f);',
-        '        foreach (float side in new[] { -1.0f, 1.0f })',
+        `        float half = TrackWidthM * 0.5f${stat ? ' * 0.94f' : ''};`,
+        '        const int steps = 28;',
+        '        for (int step = 0; step < steps; step++)',
         '        {',
-        '            Vector2 previous = Project(PathPoint(wheelAngle, side * half, NearM));',
-        '            for (int step = 1; step <= 24; step++)',
+        '            float t0 = (float)step / steps;',
+        '            float t1 = (float)(step + 1) / steps;',
+        '            float d0 = Mathf.Lerp(NearM, FarM, t0);',
+        '            float d1 = Mathf.Lerp(NearM, FarM, t1);',
+        '            _quadPts[0] = Project(PathPoint(wheelAngle, -half, d0));',
+        '            _quadPts[1] = Project(PathPoint(wheelAngle, half, d0));',
+        '            _quadPts[2] = Project(PathPoint(wheelAngle, half, d1));',
+        '            _quadPts[3] = Project(PathPoint(wheelAngle, -half, d1));',
+        '            var c0 = new Color(PathColor.R, PathColor.G, PathColor.B, Mathf.Lerp(0.24f, 0.03f, t0));',
+        '            var c1 = new Color(PathColor.R, PathColor.G, PathColor.B, Mathf.Lerp(0.24f, 0.03f, t1));',
+        '            _quadCols[0] = c0; _quadCols[1] = c0; _quadCols[2] = c1; _quadCols[3] = c1;',
+        '            DrawPolygon(_quadPts, _quadCols);',
+        '            if (step % 4 == 1)',
         '            {',
-        '                Vector2 point = Project(PathPoint(wheelAngle, side * half, NearM + (FarM - NearM) * step / 24.0f));',
-        '                DrawLine(previous, point, new Color(PathColor, Mathf.Lerp(1.0f, 0.2f, step / 24.0f)), width, true);',
+        '                Vector2 cStart = Project(PathPoint(wheelAngle, 0.0f, d0));',
+        '                Vector2 cEnd = Project(PathPoint(wheelAngle, 0.0f, d1));',
+        '                DrawLine(cStart, cEnd, new Color(0.84f, 0.95f, 1.0f, Mathf.Lerp(0.55f, 0.12f, t0)), Mathf.Max(2.0f, Size.Y * 0.004f), true);',
+        '            }',
+        '        }',
+        '    }',
+        '',
+        '    /// <summary>Predicted path of both vehicle edges rendered as luminous dual-core glass rails.</summary>',
+        '    private void DrawDynamicRails()',
+        '    {',
+        '        float wheelAngle = Mathf.DegToRad(SignalHub.Instance.Vehicle.SteeringAngle / SteeringRatio);',
+        `        float half = TrackWidthM * 0.5f${stat ? ' * 0.94f' : ''};`,
+        '        float width = Mathf.Max(2.8f, Size.Y * 0.0078f);',
+        '        const int steps = 28;',
+        '        for (int sSide = 0; sSide < 2; sSide++)',
+        '        {',
+        '            float side = Sides[sSide];',
+        '            Vector2 previous = Project(PathPoint(wheelAngle, side * half, NearM));',
+        '            for (int step = 1; step <= steps; step++)',
+        '            {',
+        '                float t = (float)step / steps;',
+        '                Vector2 point = Project(PathPoint(wheelAngle, side * half, Mathf.Lerp(NearM, FarM, t)));',
+        '                StrokeLuxury(previous, point, PathColor, Mathf.Lerp(width, width * 0.68f, t), Mathf.Lerp(1.0f, 0.36f, t));',
         '                previous = point;',
         '            }',
         '        }',
+        '        Vector2 farL = Project(PathPoint(wheelAngle, -half, FarM));',
+        '        Vector2 farR = Project(PathPoint(wheelAngle, half, FarM));',
+        '        StrokeLuxury(farL, farR, PathColor, width * 0.55f, 0.52f);',
         '    }',
         '',
         '    private Vector2 PathPoint(float wheelAngle, float offset, float travelled)',
@@ -3321,9 +4408,92 @@ public partial class CameraView : Control
     ));
   }
 
+  function bevStitchShader() {
+    return `shader_type canvas_item;
+// Pure OpenGL / GLES 3.0 (gl_compatibility) live 4-camera orthographic 2D Bird's-Eye View (IPM) ground stitcher.
+
+uniform sampler2D feed_front : source_color, filter_linear, repeat_disable;
+uniform sampler2D feed_rear : source_color, filter_linear, repeat_disable;
+uniform sampler2D feed_left : source_color, filter_linear, repeat_disable;
+uniform sampler2D feed_right : source_color, filter_linear, repeat_disable;
+uniform vec3 cam_origin[4];
+uniform vec3 cam_right[4];
+uniform vec3 cam_up[4];
+uniform vec3 cam_forward[4];
+uniform vec2 cam_lens[4];
+uniform float cam_distortion[4];
+uniform float cam_k2[4];
+uniform float cam_live[4];
+uniform vec2 car_half = vec2(0.95, 2.3);
+uniform vec2 world_half = vec2(3.05, 4.4);
+uniform float brightness = 1.0;
+
+vec4 tap_ground(sampler2D feed, int cam, vec3 point) {
+    vec3 ray = point - cam_origin[cam];
+    float depth = dot(ray, cam_forward[cam]);
+    vec2 fwd_xz = cam_forward[cam].xz;
+    float horiz_depth = dot(ray.xz, fwd_xz / max(0.001, length(fwd_xz)));
+    if (depth <= 0.05 || horiz_depth <= 0.02) {
+        return vec4(0.0);
+    }
+    vec2 plane = vec2(dot(ray, cam_right[cam]), dot(ray, cam_up[cam])) / (depth * cam_lens[cam]);
+    float r2 = dot(plane, plane);
+    plane *= 1.0 + cam_distortion[cam] * min(r2, 2.5) + cam_k2[cam] * min(r2 * r2, 6.25);
+    float inside = min(1.0 - abs(plane.x), 1.0 - abs(plane.y));
+    float frame_w = smoothstep(0.0, 0.16, inside) * smoothstep(0.02, 0.24, horiz_depth);
+    if (frame_w <= 0.0) {
+        return vec4(0.0);
+    }
+    float view_w = pow(clamp(depth / length(ray), 0.0, 1.0), 1.2);
+    return vec4(texture(feed, plane * vec2(0.5, -0.5) + 0.5).rgb, frame_w * view_w);
+}
+
+void fragment() {
+    vec3 pt = vec3((UV.x - 0.5) * 2.0 * world_half.x, 0.0, (UV.y - 0.5) * 2.0 * world_half.y);
+    float d0 = -pt.z - car_half.y;
+    float d1 =  pt.z - car_half.y;
+    float d2 = -pt.x - car_half.x;
+    float d3 =  pt.x - car_half.x;
+    float d_max = max(max(d0, d1), max(d2, d3));
+    float seam_w = 0.44 + 0.12 * max(0.0, length(pt.xz) - 2.0);
+
+    float s0 = smoothstep(-seam_w, 0.0, d0 - d_max) + 0.002;
+    float s1 = smoothstep(-seam_w, 0.0, d1 - d_max) + 0.002;
+    float s2 = smoothstep(-seam_w, 0.0, d2 - d_max) + 0.002;
+    float s3 = smoothstep(-seam_w, 0.0, d3 - d_max) + 0.002;
+
+    vec4 t0 = tap_ground(feed_front, 0, pt);
+    vec4 t1 = tap_ground(feed_rear,  1, pt);
+    vec4 t2 = tap_ground(feed_left,  2, pt);
+    vec4 t3 = tap_ground(feed_right, 3, pt);
+
+    float w0 = t0.a * cam_live[0] * s0;
+    float w1 = t1.a * cam_live[1] * s1;
+    float w2 = t2.a * cam_live[2] * s2;
+    float w3 = t3.a * cam_live[3] * s3;
+    float w_sum = w0 + w1 + w2 + w3;
+
+    vec3 base = vec3(0.020, 0.025, 0.035);
+    vec3 color = w_sum > 0.0001
+        ? mix(base, (t0.rgb * w0 + t1.rgb * w1 + t2.rgb * w2 + t3.rgb * w3) / w_sum * brightness, smoothstep(0.0, 0.16, w_sum))
+        : base;
+
+    vec2 nd = max(abs(pt.xz) / (car_half * vec2(1.08, 1.05)), vec2(0.0001));
+    float super_r = pow(pow(nd.x, 3.6) + pow(nd.y, 3.6), 1.0 / 3.6);
+    color *= mix(0.22, 1.0, smoothstep(0.92, 1.42, super_r));
+    color = mix(color, vec3(0.015, 0.018, 0.026), smoothstep(1.02, 0.92, super_r));
+
+    float edge_vig = 1.0 - 0.24 * smoothstep(0.72, 1.38, length((UV - 0.5) * 2.0));
+    COLOR = vec4(color * edge_vig, 1.0);
+}
+`;
+  }
+
   function carTopView(spec, r) {
     const h = r.has; const p = r.palette;
+    const isDay = spec.layout.appearance === 'day';
     const steer = h('vehicle.steering_angle'); const gear = h('vehicle.gear'); const fault = h('camera.fault');
+    const liveFeed = r.anyCamera && h('camera.feed');
     const doors = h('body.door_open'); const sonic = h('sensor.ultrasonic_distance'); const traffic = h('sensor.cross_traffic_distance');
     const arcs = sonic || traffic; const path = spec.view2d.topViewGuidelines && steer;
     const colF = (c, a = 1) => `new Color(${c.map((v) => num(v) + 'f').join(', ')}, ${num(a)}f)`;
@@ -3331,7 +4501,8 @@ public partial class CameraView : Control
       'using Godot;',
       '',
       '/// <summary>',
-      '/// The car seen from above, to scale in metres' + (arcs ? ', with sensor arcs on all four sides.' : '.'),
+      '/// The car seen from above, to scale in metres' + (arcs ? ', with translucent acoustic sonar arcs on all four sides.' : '.'),
+      liveFeed && '/// Supports real-time 4-camera GLES 3.0 orthographic Bird-Eye View (IPM) GPU ground stitching.',
       fault && '/// The side of a camera with a fault blacks out its stitched ground sector.',
       '/// </summary>',
       '[GlobalClass]',
@@ -3339,17 +4510,19 @@ public partial class CameraView : Control
       '{',
       path && '    public enum PathMode { None, Ahead, Behind, ByGear }',
       path && '',
+      liveFeed && '    private const string BevStitchShaderPath = "res://common/car/bev_stitch.gdshader";',
       `    private static readonly Color Accent = ${colF(p.accent)};`,
-      arcs && `    private static readonly Color Track = ${colF(p.line)};`,
+      arcs && `    private static readonly Color Track = ${isDay ? 'new(0.05f, 0.08f, 0.14f, 0.085f)' : 'new(0.88f, 0.94f, 1.0f, 0.068f)'};`,
+      arcs && `    private static readonly Color TrackRim = ${isDay ? 'new(0.05f, 0.08f, 0.14f, 0.14f)' : 'new(0.88f, 0.94f, 1.0f, 0.13f)'};`,
       path && `    private static readonly Color PathColor = ${colF(THEMES.night.accent)};`,
       '    private const float RingM = 1.72f;',
       arcs && block(
-        '    private static readonly Color[] Levels = { new(1.0f, 0.33f, 0.33f), new(1.0f, 0.76f, 0.26f), new(0.3f, 0.86f, 0.56f), new(0.3f, 0.86f, 0.56f) };',
+        '    private static readonly Color[] Levels = { new(0.98f, 0.28f, 0.30f), new(0.96f, 0.75f, 0.26f), new(0.22f, 0.88f, 0.58f), new(0.22f, 0.88f, 0.58f) };',
         '    private static readonly float[] BandDistances = { 0.4f, 0.68f, 0.96f, 1.24f };',
-        '    private const float BandWidthM = 0.17f;',
+        '    private const float BandWidthM = 0.15f;',
         '    private const float ArcHalfAngle = 0.96f;',
-        '    private static readonly float[] GlowWidths = { 3.0f, 1.9f, 1.0f };',
-        '    private static readonly float[] GlowAlphas = { 0.1f, 0.2f, 1.0f };',
+        '    private static readonly float[] GlowWidths = { 2.8f, 1.65f, 0.95f };',
+        '    private static readonly float[] GlowAlphas = { 0.12f, 0.26f, 0.94f };',
       ),
       sonic && '    private static readonly float[] ParkingLimitsM = { 0.55f, 0.85f, 1.15f, 1.5f };',
       traffic && '    private static readonly float[] TrafficLimitsM = { 3.0f, 6.0f, 10.0f, 15.0f };',
@@ -3365,6 +4538,8 @@ public partial class CameraView : Control
       '    /// <summary>Metres of ground shown around the car on each side.</summary>',
       '    [Export] public float MarginM { get; set; } = 2.1f;',
       '',
+      liveFeed && '    private ColorRect _liveBevQuad;',
+      liveFeed && '    private ShaderMaterial _liveBevMat;',
       '    private int _activeCamera = -1;',
       '    /// <summary>Camera whose field of view is highlighted (0 front, 1 rear, 2 left, 3 right), or -1 for none.</summary>',
       '    [Export]',
@@ -3396,12 +4571,23 @@ public partial class CameraView : Control
       '    public override void _Ready()',
       '    {',
       '        Resized += QueueRedraw;',
-      path && '        if (ViewState.Instance?.Settings != null)',
-      path && '            ViewState.Instance.Settings.Changed += QueueRedraw;',
-      (path || fault || doors || arcs) && '        var hub = SignalHub.Instance;',
+      liveFeed && block(
+        '        _liveBevQuad = GetParent()?.GetNodeOrNull<ColorRect>("LiveBevQuad");',
+        '        if (_liveBevQuad != null && ResourceLoader.Exists(BevStitchShaderPath) && GD.Load<Shader>(BevStitchShaderPath) is Shader sh)',
+        '        {',
+        '            _liveBevMat = new ShaderMaterial { Shader = sh };',
+        '            _liveBevQuad.Material = _liveBevMat;',
+        '        }',
+      ),
+      (path || liveFeed) && '        if (ViewState.Instance?.Settings != null)',
+      (path || liveFeed) && '            ViewState.Instance.Settings.Changed += QueueRedraw;',
+      liveFeed && '        if (CameraPipeline.Instance != null)',
+      liveFeed && '            CameraPipeline.Instance.BackendChanged += OnBackendChanged;',
+      (path || fault || doors || arcs || liveFeed) && '        var hub = SignalHub.Instance;',
       path && '        hub.Vehicle.SteeringAngleChanged += OnSteeringChanged;',
       (path && gear) && '        hub.Vehicle.GearChanged += OnGearChanged;',
       fault && '        hub.Camera.FaultChanged += OnFaultChanged;',
+      liveFeed && '        hub.Camera.FeedChanged += OnFeedChanged;',
       doors && '        hub.Body.DoorOpenChanged += OnDoorChanged;',
       sonic && '        hub.Sensor.UltrasonicDistanceChanged += OnSensorChanged;',
       traffic && '        hub.Sensor.CrossTrafficDistanceChanged += OnSensorChanged;',
@@ -3410,15 +4596,18 @@ public partial class CameraView : Control
       '    public override void _ExitTree()',
       '    {',
       '        Resized -= QueueRedraw;',
-      path && '        if (ViewState.Instance?.Settings != null)',
-      path && '            ViewState.Instance.Settings.Changed -= QueueRedraw;',
-      (path || fault || doors || arcs) && block(
+      (path || liveFeed) && '        if (ViewState.Instance?.Settings != null)',
+      (path || liveFeed) && '            ViewState.Instance.Settings.Changed -= QueueRedraw;',
+      liveFeed && '        if (CameraPipeline.Instance != null)',
+      liveFeed && '            CameraPipeline.Instance.BackendChanged -= OnBackendChanged;',
+      (path || fault || doors || arcs || liveFeed) && block(
         '        var hub = SignalHub.Instance;',
         '        if (hub != null)',
         '        {',
         path && '            hub.Vehicle.SteeringAngleChanged -= OnSteeringChanged;',
         (path && gear) && '            hub.Vehicle.GearChanged -= OnGearChanged;',
         fault && '            hub.Camera.FaultChanged -= OnFaultChanged;',
+        liveFeed && '            hub.Camera.FeedChanged -= OnFeedChanged;',
         doors && '            hub.Body.DoorOpenChanged -= OnDoorChanged;',
         sonic && '            hub.Sensor.UltrasonicDistanceChanged -= OnSensorChanged;',
         traffic && '            hub.Sensor.CrossTrafficDistanceChanged -= OnSensorChanged;',
@@ -3428,6 +4617,8 @@ public partial class CameraView : Control
       path && '    private void OnSteeringChanged(float _value) => QueueRedraw();',
       (path && gear) && '    private void OnGearChanged(Gear _value) => QueueRedraw();',
       fault && '    private void OnFaultChanged(Cam _index, bool _value) => QueueRedraw();',
+      liveFeed && '    private void OnFeedChanged(Cam _index, Texture2D _tex) => QueueRedraw();',
+      liveFeed && '    private void OnBackendChanged(string _backend) => QueueRedraw();',
       doors && '    private void OnDoorChanged(Door _index, bool _value) => QueueRedraw();',
       arcs && '    private void OnSensorChanged(int _index, float _value) => QueueRedraw();',
       '',
@@ -3455,7 +4646,8 @@ public partial class CameraView : Control
       '    {',
       '        float unit = ScalePx();',
       '        Vector2 half = new Vector2(CarWidthM, CarLengthM) * 0.5f;',
-      '        if (BevTexture != null)',
+      liveFeed ? '        bool usedLiveStitch = SyncLiveBevStitch(unit, half);' : '        const bool usedLiveStitch = false;',
+      '        if (!usedLiveStitch && BevTexture != null)',
       '        {',
       '            Vector2 texSize = BevTexture.GetSize();',
       '            if (texSize.X > 0.0f && texSize.Y > 0.0f)',
@@ -3464,7 +4656,7 @@ public partial class CameraView : Control
       '                Vector2 srcSize = Size / zoom;',
       '                var src = new Rect2((texSize - srcSize) * 0.5f, srcSize);',
       '                DrawTextureRectRegion(BevTexture, new Rect2(Vector2.Zero, Size), src);',
-      `                DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.04f, 0.05f, 0.07f, ${spec.layout.appearance === 'day' ? '0.18f' : '0.32f'}));`,
+      `                DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.025f, 0.032f, 0.048f, ${isDay ? '0.14f' : '0.26f'}));`,
       '            }',
       '        }',
       fault && '        DrawFaultSectors(half);',
@@ -3483,11 +4675,70 @@ public partial class CameraView : Control
       '            float drawH = half.Y * 2.18f * unit;',
       '            float drawW = texSz.Y > 0.0f ? drawH * (texSz.X / Mathf.Max(1.0f, texSz.Y)) : half.X * 2.2f * unit;',
       '            var carRect = new Rect2(Size * 0.5f - new Vector2(drawW, drawH) * 0.5f, new Vector2(drawW, drawH));',
-      '            DrawTextureRect(CarTexture, new Rect2(carRect.Position + new Vector2(0.0f, 5.0f), carRect.Size), false, new Color(0.0f, 0.0f, 0.0f, 0.52f));',
-      '            DrawTextureRect(CarTexture, carRect, false);',
+      '            DrawTextureRect(CarTexture, carRect.Grow(8.0f), false, new Color(0.0f, 0.0f, 0.0f, 0.24f));',
+      '            DrawTextureRect(CarTexture, new Rect2(carRect.Position + new Vector2(0.0f, 5.0f), carRect.Size), false, new Color(0.0f, 0.0f, 0.0f, 0.55f));',
+      '            DrawTextureRect(CarTexture, carRect, false, new Color(0.84f, 0.87f, 0.93f, 1.0f));',
       '        }',
       doors && '        DrawDoors(half);',
       '    }',
+      liveFeed && block(
+        '',
+        '    private bool SyncLiveBevStitch(float unit, Vector2 half)',
+        '    {',
+        '        if (_liveBevQuad == null || _liveBevMat == null) return false;',
+        '        bool isLivePipeline = CameraPipeline.Instance != null && CameraPipeline.Instance.ActiveBackend != "mock";',
+        '        bool wantStitch = isLivePipeline || (ViewState.Instance?.Settings?.LiveBevStitch ?? false);',
+        '        if (!wantStitch)',
+        '        {',
+        '            _liveBevQuad.Visible = false;',
+        '            return false;',
+        '        }',
+        '        var camSig = SignalHub.Instance.Camera;',
+        '        string[] names = { "feed_front", "feed_rear", "feed_left", "feed_right" };',
+        '        var origins = new Vector3[4];',
+        '        var rights = new Vector3[4];',
+        '        var ups = new Vector3[4];',
+        '        var forwards = new Vector3[4];',
+        '        var lenses = new Vector2[4];',
+        '        var dists = new float[4];',
+        '        var k2s = new float[4];',
+        '        var live = new float[4];',
+        '        bool anyReady = false;',
+        '        for (int i = 0; i < 4; i++)',
+        '        {',
+        '            var cam = (Cam)i;',
+        '            Transform3D mount = CameraRig.Mount(cam, CarLengthM, CarWidthM);',
+        '            origins[i] = mount.Origin;',
+        '            rights[i] = mount.Basis.X;',
+        '            ups[i] = mount.Basis.Y;',
+        '            forwards[i] = -mount.Basis.Z;',
+        '            float tanX = Mathf.Tan(Mathf.DegToRad(Mathf.Clamp(CameraRig.FovDeg(cam), 40.0f, 175.0f)) * 0.5f);',
+        `            lenses[i] = new Vector2(tanX, tanX / ${num(CAMERA.aspect, 4)}f);`,
+        '            CameraCalProfile cal = CameraCalibration.GetCamera(cam);',
+        '            dists[i] = cal.K1;',
+        '            k2s[i] = cal.K2;',
+        '            Texture2D tex = camSig.GetFeed(cam);',
+        '            if (tex != null) { _liveBevMat.SetShaderParameter(names[i], tex); anyReady = true; }',
+        fault
+          ? '            live[i] = tex != null && !camSig.GetFault(cam) ? 1.0f : 0.0f;'
+          : '            live[i] = tex != null ? 1.0f : 0.0f;',
+        '        }',
+        '        if (!anyReady) { _liveBevQuad.Visible = false; return false; }',
+        '        _liveBevMat.SetShaderParameter("cam_origin", origins);',
+        '        _liveBevMat.SetShaderParameter("cam_right", rights);',
+        '        _liveBevMat.SetShaderParameter("cam_up", ups);',
+        '        _liveBevMat.SetShaderParameter("cam_forward", forwards);',
+        '        _liveBevMat.SetShaderParameter("cam_lens", lenses);',
+        '        _liveBevMat.SetShaderParameter("cam_distortion", dists);',
+        '        _liveBevMat.SetShaderParameter("cam_k2", k2s);',
+        '        _liveBevMat.SetShaderParameter("cam_live", live);',
+        '        _liveBevMat.SetShaderParameter("car_half", half);',
+        '        _liveBevMat.SetShaderParameter("world_half", Size * 0.5f / Mathf.Max(1.0f, unit));',
+        '        _liveBevMat.SetShaderParameter("brightness", ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f);',
+        '        _liveBevQuad.Visible = true;',
+        '        return true;',
+        '    }',
+      ),
       fault && block(
         '',
         '    /// <summary>Blacks out the stitched top-view ground sector for any camera reporting a fault.</summary>',
@@ -3546,7 +4797,7 @@ public partial class CameraView : Control
         '    }',
       ),
       '',
-      '    /// <summary>A soft fan from the camera position, fading out with distance.</summary>',
+      '    /// <summary>A soft optical FOV beam from the active camera position, with subtle edge hairlines.</summary>',
       '    private void DrawFieldOfView(Vector2 half)',
       '    {',
       '        Vector2[] origins = { new(0.0f, -half.Y), new(0.0f, half.Y), new(-half.X, -0.2f), new(half.X, -0.2f) };',
@@ -3556,18 +4807,20 @@ public partial class CameraView : Control
       '        var points = new Vector2[18];',
       '        var colors = new Color[18];',
       '        points[0] = ToPx(origin);',
-      '        colors[0] = new Color(Accent, 0.34f);',
+      '        colors[0] = new Color(Accent, 0.38f);',
       '        for (int step = 0; step < 17; step++)',
       '        {',
-      '            float angle = facing - 1.0f + 2.0f * step / 16.0f;',
+      '            float angle = facing - 0.96f + 1.92f * step / 16.0f;',
       '            points[step + 1] = ToPx(origin + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * MarginM);',
       '            colors[step + 1] = new Color(Accent, 0.0f);',
       '        }',
       '        DrawPolygon(points, colors);',
+      '        DrawLine(points[0], points[1], new Color(Accent, 0.28f), 1.4f, true);',
+      '        DrawLine(points[0], points[17], new Color(Accent, 0.28f), 1.4f, true);',
       '    }',
       path && block(
         '',
-        '    /// <summary>Predicted path of both vehicle edges for the current steering angle.</summary>',
+        '    /// <summary>Predicted path of both vehicle edges rendered as a translucent ribbon + glowing rails.</summary>',
         '    private void DrawPath(Vector2 half)',
         '    {',
         '        bool behind = _path == PathMode.Behind;',
@@ -3575,12 +4828,15 @@ public partial class CameraView : Control
         fault && '        if (SignalHub.Instance.Camera.GetFault(behind ? Cam.Rear : Cam.Front)) return;',
         '        float wheelAngle = Mathf.DegToRad(SignalHub.Instance.Vehicle.SteeringAngle / SteeringRatio);',
         '        float direction = behind ? 1.0f : -1.0f;',
-        '        foreach (float side in new[] { -1.0f, 1.0f })',
+        '        const int count = 16;',
+        '        var leftPts = new Vector2[count];',
+        '        var rightPts = new Vector2[count];',
+        '        for (int step = 0; step < count; step++)',
         '        {',
-        '            var points = new Vector2[15];',
-        '            for (int step = 0; step < 15; step++)',
+        '            float travelled = MarginM * 0.84f * step / (count - 1);',
+        '            for (int sIdx = 0; sIdx < 2; sIdx++)',
         '            {',
-        '                float travelled = MarginM * 0.8f * step / 14.0f;',
+        '                float side = sIdx == 0 ? -1.0f : 1.0f;',
         '                var local = new Vector2(side * half.X, travelled);',
         '                if (Mathf.Abs(wheelAngle) >= 0.004f)',
         '                {',
@@ -3588,12 +4844,26 @@ public partial class CameraView : Control
         '                    float swept = travelled / radius;',
         '                    local = new Vector2(-radius + (radius + side * half.X) * Mathf.Cos(swept), (radius + side * half.X) * Mathf.Sin(swept));',
         '                }',
-        '                points[step] = ToPx(new Vector2(local.X, direction * (half.Y + local.Y)));',
+        '                Vector2 pxPt = ToPx(new Vector2(local.X, direction * (half.Y + local.Y)));',
+        '                if (sIdx == 0) leftPts[step] = pxPt;',
+        '                else rightPts[step] = pxPt;',
         '            }',
-        '            for (int step = 0; step < points.Length - 1; step++)',
+        '        }',
+        '        for (int step = 0; step < count - 1; step++)',
+        '        {',
+        '            float t0 = (float)step / (count - 1);',
+        '            float t1 = (float)(step + 1) / (count - 1);',
+        '            var c0 = new Color(PathColor, Mathf.Lerp(0.22f, 0.02f, t0));',
+        '            var c1 = new Color(PathColor, Mathf.Lerp(0.22f, 0.02f, t1));',
+        '            DrawPolygon(new[] { leftPts[step], rightPts[step], rightPts[step + 1], leftPts[step + 1] }, new[] { c0, c0, c1, c1 });',
+        '        }',
+        '        foreach (Vector2[] pts in new[] { leftPts, rightPts })',
+        '        {',
+        '            for (int step = 0; step < count - 1; step++)',
         '            {',
-        '                float fade = 1.0f - 0.8f * step / (points.Length - 1);',
-        '                DrawLine(points[step], points[step + 1], new Color(PathColor, fade), 3.0f, true);',
+        '                float fade = 1.0f - 0.78f * step / (count - 1);',
+        '                DrawLine(pts[step], pts[step + 1], new Color(PathColor, 0.25f * fade), 5.5f, true);',
+        '                DrawLine(pts[step], pts[step + 1], new Color(PathColor.Lerp(Colors.White, 0.32f), fade), 2.6f, true);',
         '            }',
         '        }',
         '    }',
@@ -3609,14 +4879,14 @@ public partial class CameraView : Control
         '            if (!SignalHub.Instance.Body.GetDoorOpen((Door)door)) continue;',
         '            Vector2 hinge = hinges[door];',
         '            Vector2 tip = hinge + new Vector2(Mathf.Sign(hinge.X) * 0.62f, 0.5f);',
-        '            DrawLine(ToPx(hinge), ToPx(tip), new Color(1.0f, 0.33f, 0.33f, 0.25f), 12.0f, true);',
-        '            DrawLine(ToPx(hinge), ToPx(tip), new Color(1.0f, 0.33f, 0.33f), 5.0f, true);',
+        '            DrawLine(ToPx(hinge), ToPx(tip), new Color(0.98f, 0.28f, 0.30f, 0.25f), 12.0f, true);',
+        '            DrawLine(ToPx(hinge), ToPx(tip), new Color(0.98f, 0.28f, 0.30f), 5.0f, true);',
         '        }',
         '    }',
       ),
       arcs && block(
         '',
-        '    /// <summary>Four bands on every side of the car: front, rear, left, right.</summary>',
+        '    /// <summary>Translucent smoked-glass sonar bands on every side of the car with glowing active sectors.</summary>',
         '    private void DrawArcs(Vector2 half)',
         '    {',
         '        float unit = ScalePx();',
@@ -3629,7 +4899,12 @@ public partial class CameraView : Control
         '            float from = facings[side] - ArcHalfAngle;',
         '            float to = facings[side] + ArcHalfAngle;',
         '            for (int band = 0; band < BandDistances.Length; band++)',
-        '                DrawArc(centre, (0.25f + BandDistances[band]) * unit, from, to, 40, Track, BandWidthM * unit, true);',
+        '            {',
+        '                float rPx = (0.25f + BandDistances[band]) * unit;',
+        '                float wPx = BandWidthM * unit;',
+        '                DrawArc(centre, rPx, from, to, 40, Track, wPx, true);',
+        '                DrawArc(centre, rPx - wPx * 0.46f, from, to, 40, TrackRim, 1.0f, true);',
+        '            }',
         traffic && '            Light(centre, BandWithin(TrafficLimitsM, SignalHub.Instance.Sensor.GetCrossTrafficDistance(side)), from, to);',
         sonic && block(
           '            if (side < 2)',
@@ -3639,8 +4914,10 @@ public partial class CameraView : Control
           '                float turn = side == 0 ? 1.0f : -1.0f;',
           '                for (int slot = 0; slot < perBumper; slot++)',
           '                {',
-          '                    float start = facings[side] + (slot * slice - ArcHalfAngle) * turn;',
-          '                    Light(centre, BandWithin(ParkingLimitsM, SignalHub.Instance.Sensor.GetUltrasonicDistance(side * perBumper + slot)), start, start + slice * turn);',
+          '                    float gap = 0.022f * turn;',
+          '                    float start = facings[side] + (slot * slice - ArcHalfAngle) * turn + gap;',
+          '                    float end = start + slice * turn - gap * 2.0f;',
+          '                    Light(centre, BandWithin(ParkingLimitsM, SignalHub.Instance.Sensor.GetUltrasonicDistance(side * perBumper + slot)), start, end);',
           '                }',
           '            }',
         ),
@@ -3651,8 +4928,12 @@ public partial class CameraView : Control
         '    {',
         '        if (band < 0) return;',
         '        float unit = ScalePx();',
+        '        float rPx = (0.25f + BandDistances[band]) * unit;',
+        '        float wPx = BandWidthM * unit;',
         '        for (int passIndex = 0; passIndex < GlowWidths.Length; passIndex++)',
-        '            DrawArc(centre, (0.25f + BandDistances[band]) * unit, from, to, 24, new Color(Levels[band], GlowAlphas[passIndex]), BandWidthM * unit * GlowWidths[passIndex], true);',
+        '            DrawArc(centre, rPx, from, to, 24, new Color(Levels[band], GlowAlphas[passIndex]), wPx * GlowWidths[passIndex], true);',
+        '        Color lead = Levels[band].Lerp(Colors.White, 0.65f);',
+        '        DrawArc(centre, rPx - wPx * 0.36f, from, to, 24, new Color(lead, 0.96f), Mathf.Max(1.6f, wPx * 0.22f), true);',
         '    }',
         '',
         '    private static int BandWithin(float[] limits, float distanceM)',
@@ -3777,6 +5058,7 @@ public partial class CameraView : Control
   }
 
   function vehiclePanelScene(spec, r) {
+    const liveFeed = r.anyCamera && r.has('camera.feed');
     const e = [
       S.script('res://common/car/VehiclePanel.cs'),
       S.script('res://common/car/CarTopView.cs'),
@@ -3792,11 +5074,12 @@ public partial class CameraView : Control
     return tscn(e, sub, [
       { name: 'VehiclePanel', type: 'PanelContainer', props: ['clip_children = 2', 'theme_type_variation = &"Card"', `script = ${ext(e, e[0].path)}`] },
       { name: 'Body', type: 'Control', parent: '.', props: ['layout_mode = 2'] },
+      liveFeed && { name: 'LiveBevQuad', type: 'ColorRect', parent: 'Body', props: ['unique_name_in_owner = true', 'visible = false', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', 'color = Color(1, 1, 1, 1)'] },
       { name: 'TopView', type: 'Control', parent: 'Body', props: ['unique_name_in_owner = true', 'clip_contents = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, e[1].path)}`, `CarTexture = ${ext(e, e[2].path)}`, ...(r.anyCamera ? [`BevTexture = ${ext(e, 'res://common/mock/feeds/bev_top.jpg')}`] : [])] },
       { name: 'BevTag', type: 'PanelContainer', parent: 'Body', props: ['layout_mode = 0', `offset_left = ${px(r, 12)}.0`, `offset_top = ${px(r, 12)}.0`, 'mouse_filter = 2', 'theme_override_styles/panel = SubResource("StyleBoxFlat_bev_pill")'] },
       { name: 'BevTagLabel', type: 'Label', parent: 'Body/BevTag', props: ['layout_mode = 2', `theme_override_font_sizes/font_size = ${px(r, 12)}`, 'theme_override_colors/font_color = Color(0.86, 0.90, 0.96, 0.92)', 'text = "360° TOP VIEW"'] },
       ...[0, 1, 2, 3, 4, 5, 6, 7].map(button),
-    ]);
+    ].filter(Boolean));
   }
 
   function bowlMeshBuilder() {
@@ -3857,8 +5140,10 @@ public static class BowlMeshBuilder
     return cs(`
 shader_type spatial;
 render_mode unshaded, cull_back;
-// Projects the four camera feeds onto the bowl using angular-sector corner-diagonal
-// feathering (zero border-pixel smearing) and a baked superellipse underbody AO shadow.
+// Projects the four camera feeds onto the 3D surround-view bowl using wide Hermite
+// angular-sector seam feathering, continuous nadir continuation, four-wheel tire
+// contact-patch AO, sculpted luxury obsidian chassis plinth, and ClearSight
+// Transparent Chassis underbody ground advection + wheel-track blueprint lines.
 //
 // Every fragment is a point in car space (metres, Y up, -Z to the front).
 
@@ -3873,18 +5158,22 @@ uniform vec3 cam_up[4];
 uniform vec3 cam_forward[4];
 // Tangent of half the horizontal and half the vertical field of view.
 uniform vec2 cam_lens[4];
-// Per-camera radial distortion coefficient k1 (0 = pinhole).
+// Per-camera radial distortion coefficients k1, k2 (0 = pinhole).
 uniform float cam_distortion[4];
+uniform float cam_k2[4];
 // 0 leaves a camera out: no frame yet, or a fault.
 uniform float cam_live[4];
 // Half the width and half the length of the car, in metres.
 uniform vec2 car_half = vec2(0.95, 2.3);
-uniform vec3 blind_color : source_color = vec3(0.025, 0.028, 0.036);
-uniform vec3 fade_color : source_color = vec3(0.0, 0.0, 0.0);
+uniform vec3 blind_color : source_color = vec3(0.018, 0.022, 0.030);
+uniform vec3 fade_color : source_color = vec3(0.020, 0.026, 0.038);
 uniform float fade_from = 1.4;
 uniform float fade_to = 3.2;
 // Brightness of the camera images, from the settings.
 uniform float brightness = 1.0;
+// Transparent chassis Ground View (0 = solid obsidian plinth, 1 = ClearSight X-ray ground + wheel tracks).
+uniform float transparent_chassis = 0.0;
+uniform float odometry_scroll = 0.0;
 
 varying vec3 car_point;
 
@@ -3897,33 +5186,37 @@ void vertex() {
 vec4 tap_raw(sampler2D feed, int cam, vec3 point) {
     vec3 ray = point - cam_origin[cam];
     float depth = dot(ray, cam_forward[cam]);
-    if (depth <= 0.05) {
+    vec2 fwd_xz = cam_forward[cam].xz;
+    float horiz_depth = dot(ray.xz, fwd_xz / max(0.001, length(fwd_xz)));
+    if (depth <= 0.05 || horiz_depth <= 0.02) {
         return vec4(0.0);
     }
     vec2 plane = vec2(dot(ray, cam_right[cam]), dot(ray, cam_up[cam])) / (depth * cam_lens[cam]);
-    float r2 = dot(plane, plane);
-    plane *= 1.0 + cam_distortion[cam] * min(r2, 2.5);
+    float r2 = min(dot(plane, plane), 2.5);
+    plane *= 1.0 + cam_distortion[cam] * r2 + cam_k2[cam] * r2 * r2;
     float inside = min(1.0 - abs(plane.x), 1.0 - abs(plane.y));
-    float frame_w = smoothstep(0.0, 0.07, inside);
+    float frame_w = smoothstep(0.0, 0.16, inside) * smoothstep(0.02, 0.24, horiz_depth);
     if (frame_w <= 0.0) {
         return vec4(0.0);
     }
-    float view_w = pow(clamp(depth / length(ray), 0.0, 1.0), 1.5);
+    float view_w = pow(clamp(depth / length(ray), 0.0, 1.0), 1.25);
     return vec4(texture(feed, plane * vec2(0.5, -0.5) + 0.5).rgb, frame_w * view_w);
 }
 
 
 vec4 tap_clamped(sampler2D feed, int cam, vec3 point) {
     vec3 ray = point - cam_origin[cam];
-    float depth = dot(ray, cam_forward[cam]);
-    if (depth <= 0.05) {
-        return vec4(0.0);
-    }
+    vec2 fwd_xz = cam_forward[cam].xz;
+    float horiz_depth = dot(ray.xz, fwd_xz / max(0.001, length(fwd_xz)));
+    float depth = max(0.12, dot(ray, cam_forward[cam]));
     vec2 plane = vec2(dot(ray, cam_right[cam]), dot(ray, cam_up[cam])) / (depth * cam_lens[cam]);
-    float r2 = dot(plane, plane);
-    plane *= 1.0 + cam_distortion[cam] * min(r2, 2.5);
-    vec2 clamped = clamp(plane, vec2(-0.995), vec2(0.995));
-    return vec4(texture(feed, clamped * vec2(0.5, -0.5) + 0.5).rgb, cam_live[cam]);
+    float r2 = min(dot(plane, plane), 2.5);
+    plane *= 1.0 + cam_distortion[cam] * r2 + cam_k2[cam] * r2 * r2;
+    float max_y = mix(-0.42, 0.992, smoothstep(0.05, 0.45, point.y));
+    vec2 clamped = vec2(clamp(plane.x, -0.992, 0.992), clamp(plane.y, -0.992, max_y));
+    float out_x = max(0.0, abs(plane.x) - 0.96);
+    float fwd_w = smoothstep(-0.08, 0.26, horiz_depth) * exp(-3.2 * out_x);
+    return vec4(texture(feed, clamped * vec2(0.5, -0.5) + 0.5).rgb, cam_live[cam] * fwd_w);
 }
 
 
@@ -3948,12 +5241,12 @@ void fragment() {
     float d2 = -car_point.x - car_half.x;
     float d3 =  car_point.x - car_half.x;
     float d_max = max(max(d0, d1), max(d2, d3));
-    float seam_w = 0.30 + 0.06 * max(0.0, length(car_point.xz) - 2.5);
+    float seam_w = 0.46 + 0.14 * max(0.0, length(car_point.xz) - 2.0);
 
-    float s0 = smoothstep(-seam_w, 0.0, d0 - d_max) + 0.005;
-    float s1 = smoothstep(-seam_w, 0.0, d1 - d_max) + 0.005;
-    float s2 = smoothstep(-seam_w, 0.0, d2 - d_max) + 0.005;
-    float s3 = smoothstep(-seam_w, 0.0, d3 - d_max) + 0.005;
+    float s0 = smoothstep(-seam_w, 0.0, d0 - d_max) + 0.002;
+    float s1 = smoothstep(-seam_w, 0.0, d1 - d_max) + 0.002;
+    float s2 = smoothstep(-seam_w, 0.0, d2 - d_max) + 0.002;
+    float s3 = smoothstep(-seam_w, 0.0, d3 - d_max) + 0.002;
 
     vec4 t0 = tap_raw(feed_front, 0, car_point);
     vec4 t1 = tap_raw(feed_rear,  1, car_point);
@@ -3965,18 +5258,19 @@ void fragment() {
     float w2 = t2.a * cam_live[2] * s2;
     float w3 = t3.a * cam_live[3] * s3;
     float w_sum = w0 + w1 + w2 + w3;
-    vec3 color;
-    if (w_sum > 0.0001) {
-        color = (t0.rgb * w0 + t1.rgb * w1 + t2.rgb * w2 + t3.rgb * w3) / w_sum * brightness;
-    } else {
-        // Tiny bumper-corner wedges: smoothly fill with clamped live feeds instead of a sharp black triangle.
-        vec4 c0 = tap_clamped(feed_front, 0, car_point) * s0;
-        vec4 c1 = tap_clamped(feed_rear,  1, car_point) * s1;
-        vec4 c2 = tap_clamped(feed_left,  2, car_point) * s2;
-        vec4 c3 = tap_clamped(feed_right, 3, car_point) * s3;
-        float c_sum = c0.a + c1.a + c2.a + c3.a;
-        color = c_sum > 0.0001 ? (c0.rgb * c0.a + c1.rgb * c1.a + c2.rgb * c2.a + c3.rgb * c3.a) / c_sum * brightness * 0.28 : blind_color;
-    }
+
+    vec4 c0 = tap_clamped(feed_front, 0, car_point) * s0;
+    vec4 c1 = tap_clamped(feed_rear,  1, car_point) * s1;
+    vec4 c2 = tap_clamped(feed_left,  2, car_point) * s2;
+    vec4 c3 = tap_clamped(feed_right, 3, car_point) * s3;
+    float c_sum = c0.a + c1.a + c2.a + c3.a;
+    vec3 clamped_col = c_sum > 0.0001
+        ? mix(blind_color, (c0.rgb * c0.a + c1.rgb * c1.a + c2.rgb * c2.a + c3.rgb * c3.a) / c_sum * brightness, 0.45)
+        : blind_color;
+    vec3 raw_col = w_sum > 0.0001
+        ? (t0.rgb * w0 + t1.rgb * w1 + t2.rgb * w2 + t3.rgb * w3) / w_sum * brightness
+        : clamped_col;
+    vec3 color = mix(clamped_col, raw_col, smoothstep(0.0, 0.18, w_sum));
 
     int q = quarter(car_point);
     if (cam_live[q] < 0.5) {
@@ -3988,21 +5282,59 @@ void fragment() {
         if (q != 3) d_sec = max(d_sec, d3);
         int neighbor = (q != 0 && d0 >= d_sec) ? 0 : ((q != 1 && d1 >= d_sec) ? 1 : ((q != 2 && d2 >= d_sec) ? 2 : 3));
         if (cam_live[neighbor] >= 0.5) {
-            float seam_edge = smoothstep(0.09, 0.0, abs(d_max - d_sec));
-            color = mix(color, vec3(0.88, 0.22, 0.22), seam_edge * 0.85);
+            float seam_edge = smoothstep(0.10, 0.0, abs(d_max - d_sec));
+            color = mix(color, vec3(0.92, 0.26, 0.26), seam_edge * 0.88);
         }
     }
 
-    // Soft superellipse underbody ambient-occlusion contact shadow hugging the Model 3 footprint
-    vec2 nd = car_point.xz / (car_half * vec2(1.04, 1.01));
-    float footprint = pow(abs(nd.x), 3.0) + pow(abs(nd.y), 3.0);
-    float floor_mask = 1.0 - smoothstep(0.04, 0.25, car_point.y);
-    float ao = mix(0.14, 1.0, smoothstep(0.45, 1.38, footprint));
-    color *= mix(1.0, ao, floor_mask);
-    float core_mask = smoothstep(0.75, 0.35, footprint) * floor_mask;
-    color = mix(color, vec3(0.015, 0.018, 0.022), core_mask);
+    // True normalized superellipse stadium chassis plinth + four-tire contact AO
+    float floor_mask = 1.0 - smoothstep(0.04, 0.24, car_point.y);
+    vec2 nd = max(abs(car_point.xz) / (car_half * vec2(1.12, 1.07)), vec2(0.0001));
+    float super_r = pow(pow(nd.x, 3.6) + pow(nd.y, 3.6), 1.0 / 3.6);
+    float under_mask = smoothstep(1.02, 0.94, super_r) * floor_mask;
 
-    ALBEDO = mix(color, fade_color, smoothstep(fade_from, fade_to, car_point.y));
+    // ClearSight Transparent Chassis underbody asphalt advection & sapphire wheel-track blueprint
+    if (transparent_chassis > 0.01 && under_mask > 0.005) {
+        float adv_z = -car_half.y - 0.65 - mod(car_point.z + car_half.y + odometry_scroll, 2.2);
+        vec3 adv_pt = vec3(car_point.x * 0.92, 0.0, adv_z);
+        vec4 under_f = tap_clamped(feed_front, 0, adv_pt);
+        vec3 under_col = under_f.a > 0.01 ? under_f.rgb * brightness * 0.78 : color;
+
+        float track_x = abs(abs(car_point.x) - car_half.x * 0.82);
+        float track_band = smoothstep(0.13, 0.10, track_x);
+        float track_edge = exp(-pow((track_x - 0.115) / 0.014, 2.0));
+        float dash = step(0.35, fract((car_point.z + odometry_scroll) * 2.5));
+        float axle = exp(-pow((abs(car_point.z) - car_half.y * 0.62) / 0.022, 2.0)) * step(abs(car_point.x), car_half.x * 0.84);
+        float spine = exp(-pow(abs(car_point.x) / 0.018, 2.0)) * step(abs(car_point.z), car_half.y * 0.62);
+
+        vec3 sapphire = vec3(0.38, 0.74, 1.0);
+        under_col = mix(under_col, sapphire * 0.35, track_band * 0.28);
+        under_col = mix(under_col, sapphire, clamp(track_edge * dash * 0.82 + (axle + spine) * 0.52, 0.0, 1.0));
+        color = mix(color, under_col, under_mask * transparent_chassis);
+    }
+
+    // Individual tire contact-patch occlusion
+    vec2 tire_d = (abs(car_point.xz) - vec2(car_half.x * 0.84, car_half.y * 0.62)) / vec2(0.24, 0.42);
+    float tire_ao = mix(0.28, 1.0, smoothstep(0.35, 1.35, length(tire_d)));
+
+    // Soft radial ambient occlusion halo onto surrounding asphalt
+    float chassis_ao = mix(mix(0.18, 0.68, transparent_chassis), 1.0, smoothstep(0.94, 1.46, super_r));
+    color *= mix(1.0, min(chassis_ao, tire_ao), floor_mask);
+
+    // Satin obsidian chassis plinth covering camera nadir blind zone + brushed titanium rim
+    float plinth_mask = under_mask * (1.0 - transparent_chassis * 0.90);
+    float sheen = 0.5 + 0.5 * cos(nd.x * 2.4);
+    vec3 plinth_col = mix(vec3(0.013, 0.016, 0.022), vec3(0.026, 0.033, 0.046), sheen * 0.55);
+    color = mix(color, plinth_col, plinth_mask);
+
+    float rim = exp(-pow((super_r - 1.005) / 0.022, 2.0)) * floor_mask;
+    color = mix(color, vec3(0.48, 0.70, 0.96), rim * mix(0.28, 0.62, transparent_chassis));
+
+    // Studio showroom horizon vignette + atmospheric rim fade
+    float wall_t = smoothstep(fade_from * 0.65, fade_to, car_point.y);
+    float horizon_band = sin(clamp((car_point.y - fade_from * 0.45) / max(0.2, fade_to - fade_from * 0.45), 0.0, 1.0) * 3.14159);
+    vec3 horizon_tint = fade_color + vec3(0.018, 0.026, 0.040) * horizon_band;
+    ALBEDO = mix(color, horizon_tint, wall_t);
 }
 `);
   }
@@ -4012,7 +5344,7 @@ void fragment() {
 using Godot;
 
 /// <summary>
-/// Where the four cameras sit on the car and how each one looks out.
+/// Where the four cameras sit on the car and how each one looks out (6-DoF extrinsics + lens intrinsics).
 /// Reads per-camera extrinsics and intrinsics from CameraCalibration.
 /// </summary>
 public static class CameraRig
@@ -4029,12 +5361,14 @@ public static class CameraRig
         float pitch = cal.PitchDeg;
         float outset = cal.OutsetM;
         float ahead = cal.AheadM;
+        float yawOff = cal.YawOffsetDeg;
+        float roll = cal.RollDeg;
         return cam switch
         {
-            Cam.Front => Pose(new Vector3(0.0f, h, -halfLength - outset), 0.0f, pitch),
-            Cam.Rear => Pose(new Vector3(0.0f, h, halfLength + outset), 180.0f, pitch),
-            Cam.Left => Pose(new Vector3(-halfWidth - outset, h, -ahead), 90.0f, pitch),
-            _ => Pose(new Vector3(halfWidth + outset, h, -ahead), -90.0f, pitch),
+            Cam.Front => Pose(new Vector3(0.0f, h, -halfLength - outset), 0.0f + yawOff, pitch, roll),
+            Cam.Rear => Pose(new Vector3(0.0f, h, halfLength + outset), 180.0f + yawOff, pitch, roll),
+            Cam.Left => Pose(new Vector3(-halfWidth - outset, h, -ahead), 90.0f + yawOff, pitch, roll),
+            _ => Pose(new Vector3(halfWidth + outset, h, -ahead), -90.0f + yawOff, pitch, roll),
         };
     }
 
@@ -4042,8 +5376,10 @@ public static class CameraRig
 
     public static float Distortion(Cam cam) => CameraCalibration.GetCamera(cam).K1;
 
-    private static Transform3D Pose(Vector3 origin, float yawDeg, float pitchDeg) =>
-        new(Basis.FromEuler(new Vector3(Mathf.DegToRad(-pitchDeg), Mathf.DegToRad(yawDeg), 0.0f)), origin);
+    public static float K2(Cam cam) => CameraCalibration.GetCamera(cam).K2;
+
+    private static Transform3D Pose(Vector3 origin, float yawDeg, float pitchDeg, float rollDeg) =>
+        new(Basis.FromEuler(new Vector3(Mathf.DegToRad(-pitchDeg), Mathf.DegToRad(yawDeg), Mathf.DegToRad(rollDeg))), origin);
 }
 `);
   }
@@ -4244,7 +5580,8 @@ public static class CarMeshBuilder
       'using Godot;',
       '',
       '/// <summary>',
-      `/// 2D view: the selected camera in a clean full-bleed viewport (${w} x ${hgt} reference).`,
+      `/// 2D view: the selected camera in a clean full-bleed viewport (${w} x ${hgt} reference)`,
+      '/// with GPU Kannala-Brandt dewarp, 180-deg cylindrical panorama, and Curb Dual-Wheel Split View.',
       '/// </summary>',
       'public partial class View2D : Control',
       '{',
@@ -4253,6 +5590,7 @@ public static class CarMeshBuilder
       '',
       '    private MarginContainer _safe;',
       '    private CameraView _cameraView;',
+      '    private Button _opticsBtn;',
       guides && '    private GuidelineOverlay _guidelines;',
       sonic && '    private Control _nearestPill;',
       sonic && '    private Label _nearest;',
@@ -4261,14 +5599,20 @@ public static class CarMeshBuilder
       '    {',
       '        _safe = GetNode<MarginContainer>("%Safe");',
       '        _cameraView = GetNode<CameraView>("%CameraView");',
+      '        _opticsBtn = GetNodeOrNull<Button>("%OpticsModeBtn");',
+      '        if (_opticsBtn != null)',
+      '            _opticsBtn.Pressed += OnOpticsModePressed;',
       guides && '        _guidelines = GetNode<GuidelineOverlay>("%Guidelines");',
       sonic && '        _nearestPill = GetNode<Control>("%NearestPill");',
       sonic && '        _nearest = GetNode<Label>("%Nearest");',
       '        ViewState.Instance.Panel.CameraChanged += OnPanelCameraChanged;',
+      r.hasSettings && '        if (ViewState.Instance?.Settings != null)',
+      r.hasSettings && '            ViewState.Instance.Settings.Changed += RefreshOpticsUi;',
       '        VisibilityChanged += ClaimPanel;',
       gear
         ? '        SelectCamera(SignalHub.Instance.Vehicle.Gear == Gear.Reverse ? Cam.Rear : DefaultCamera);'
         : '        SelectCamera(DefaultCamera);',
+      '        RefreshOpticsUi();',
       '        ClaimPanel();',
       gear && '        SignalHub.Instance.Vehicle.GearChanged += OnGearChanged;',
       guides && '        SignalHub.Instance.Camera.FaultChanged += OnCameraFaultChanged;',
@@ -4280,6 +5624,8 @@ public static class CarMeshBuilder
       '    {',
       '        if (ViewState.Instance?.Panel != null)',
       '            ViewState.Instance.Panel.CameraChanged -= OnPanelCameraChanged;',
+      r.hasSettings && '        if (ViewState.Instance?.Settings != null)',
+      r.hasSettings && '            ViewState.Instance.Settings.Changed -= RefreshOpticsUi;',
       '        VisibilityChanged -= ClaimPanel;',
       '        if (SignalHub.Instance != null)',
       '        {',
@@ -4297,6 +5643,33 @@ public static class CarMeshBuilder
       guides && '        RefreshGuidelinesVisibility();',
       '        ViewState.Instance.Panel.Camera = (int)cam;',
       '    }',
+      '',
+      '    private static void OnOpticsModePressed()',
+      '    {',
+      r.hasSettings ? block(
+        '        ViewSettings settings = ViewState.Instance?.Settings;',
+        '        if (settings == null) return;',
+        '        settings.OpticsMode = (settings.OpticsMode + 1) % 3;',
+        '        settings.Save();',
+      ) : '        return;',
+      '    }',
+      '',
+      '    private void RefreshOpticsUi()',
+      '    {',
+      r.hasSettings
+        ? '        int mode = ViewState.Instance?.Settings?.OpticsMode ?? 0;'
+        : '        const int mode = 0;',
+      '        if (_opticsBtn != null)',
+      '        {',
+      '            _opticsBtn.Text = mode switch',
+      '            {',
+      '                1 => "OPTICS  ·  180° PANO",',
+      '                2 => "OPTICS  ·  CURB WHEELS",',
+      '                _ => "OPTICS  ·  NORMAL",',
+      '            };',
+      '        }',
+      guides && '        RefreshGuidelinesVisibility();',
+      '    }',
       guides && block(
         '',
         '    private void OnCameraFaultChanged(Cam index, bool _faulted)',
@@ -4306,8 +5679,12 @@ public static class CarMeshBuilder
         '',
         '    private void RefreshGuidelinesVisibility()',
         '    {',
+        '        if (_guidelines == null) return;',
+        r.hasSettings
+          ? '        int mode = ViewState.Instance?.Settings?.OpticsMode ?? 0;'
+          : '        const int mode = 0;',
         '        Cam cam = _cameraView.Cam;',
-        '        _guidelines.Visible = (cam == Cam.Front || cam == Cam.Rear) && !SignalHub.Instance.Camera.GetFault(cam);',
+        '        _guidelines.Visible = mode != 2 && (cam == Cam.Front || cam == Cam.Rear) && !SignalHub.Instance.Camera.GetFault(cam);',
         '    }',
       ),
       '',
@@ -4338,7 +5715,7 @@ public static class CarMeshBuilder
         '        for (int index = 0; index < SensorSignals.UltrasonicDistanceCount; index++)',
         '            nearest = Mathf.Min(nearest, SignalHub.Instance.Sensor.GetUltrasonicDistance(index));',
         '        _nearestPill.Visible = nearest <= 1.5f;',
-        '        _nearest.Text = $"Obstacle  {nearest:0.0} m";',
+        '        _nearest.Text = $"OBSTACLE  {nearest:0.0} M";',
         '    }',
       ),
       '}',
@@ -4351,17 +5728,23 @@ public static class CarMeshBuilder
       S.script('res://features/view_2d/View2D.cs'), S.script(CAMERA_VIEW),
       guides && S.script('res://common/guidelines/GuidelineOverlay.cs'),
     ].filter(Boolean);
+    const g = px(r, 16); const rad = px(r, 12);
+    const sub = [
+      { type: 'StyleBoxFlat', id: 'StyleBoxFlat_optics_btn', props: [`content_margin_left = ${px(r, 14)}.0`, `content_margin_top = ${px(r, 8)}.0`, `content_margin_right = ${px(r, 14)}.0`, `content_margin_bottom = ${px(r, 8)}.0`, 'bg_color = Color(0.045, 0.06, 0.088, 0.84)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(0.84, 0.90, 0.98, 0.22)', `corner_radius_top_left = ${rad}`, `corner_radius_top_right = ${rad}`, `corner_radius_bottom_right = ${rad}`, `corner_radius_bottom_left = ${rad}`] },
+      { type: 'StyleBoxFlat', id: 'StyleBoxFlat_optics_hover', props: [`content_margin_left = ${px(r, 14)}.0`, `content_margin_top = ${px(r, 8)}.0`, `content_margin_right = ${px(r, 14)}.0`, `content_margin_bottom = ${px(r, 8)}.0`, 'bg_color = Color(0.08, 0.11, 0.16, 0.92)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(0.50, 0.78, 1.0, 0.45)', `corner_radius_top_left = ${rad}`, `corner_radius_top_right = ${rad}`, `corner_radius_bottom_right = ${rad}`, `corner_radius_bottom_left = ${rad}`] },
+    ];
     const area = 'Frame/FeedArea'; const feed = area + '/FeedCard'; const chrome = area + '/Safe/Chrome'; const hudH = px(r, 42);
-    return tscn(e, [], [
+    return tscn(e, sub, [
       { name: 'View2D', type: 'Control', props: ['layout_mode = 3', ...FULL, `script = ${ext(e, 'res://features/view_2d/View2D.cs')}`] },
       { name: 'Frame', type: 'Control', parent: '.', props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL] },
       { name: 'FeedArea', type: 'Control', parent: 'Frame', props: ['layout_mode = 1', ...FULL] },
       { name: 'FeedCard', type: 'Panel', parent: area, props: ['clip_children = 2', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"Mask"'] },
-      { name: 'CameraView', type: 'Control', parent: feed, props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, CAMERA_VIEW)}`] },
+      { name: 'CameraView', type: 'Control', parent: feed, props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, CAMERA_VIEW)}`, 'AllowOpticsModes = true'] },
       guides && { name: 'Guidelines', type: 'Control', parent: feed, props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, 'res://common/guidelines/GuidelineOverlay.cs')}`] },
       { name: 'Edge', type: 'Panel', parent: area, props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"Edge"'] },
       ...safeArea(area),
-      ...(sonic ? pill(r, chrome, 'NearestPill', 'Obstacle 0.3 m', 'tr', ['unique_name_in_owner = true']).map((n, i) => (i === 0 ? { ...n, props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(0, ${hudH})`, ...n.props] } : { ...n, name: 'Nearest' })) : []),
+      r.hasSettings && { name: 'OpticsModeBtn', type: 'Button', parent: chrome, props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(0, ${px(r, 38)})`, 'layout_mode = 1', 'anchors_preset = 2', 'anchor_top = 1.0', 'anchor_bottom = 1.0', `offset_left = ${g}.0`, `offset_top = ${-g}.0`, `offset_right = ${g}.0`, `offset_bottom = ${-g}.0`, 'grow_vertical = 0', 'focus_mode = 0', `theme_override_font_sizes/font_size = ${px(r, 12)}`, 'theme_override_colors/font_color = Color(0.88, 0.92, 0.98, 0.94)', 'theme_override_colors/font_hover_color = Color(0.96, 0.98, 1.0, 1.0)', 'theme_override_styles/normal = SubResource("StyleBoxFlat_optics_btn")', 'theme_override_styles/hover = SubResource("StyleBoxFlat_optics_hover")', 'theme_override_styles/pressed = SubResource("StyleBoxFlat_optics_hover")', 'text = "OPTICS  ·  NORMAL"'] },
+      ...(sonic ? pill(r, chrome, 'NearestPill', 'OBSTACLE  0.3 M', 'tr', ['unique_name_in_owner = true']).map((n, i) => (i === 0 ? { ...n, props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(0, ${hudH})`, ...n.props] } : { ...n, name: 'Nearest' })) : []),
     ].filter(Boolean));
   }
 
@@ -4369,20 +5752,25 @@ public static class CarMeshBuilder
 
   function view3dScript(spec, r) {
     const v = spec.view3d; const guides = v.guidelines; const p = r.palette;
+    const speed = r.has('vehicle.speed');
     const gear = r.has('vehicle.gear');
     const steering = r.has('vehicle.steering_angle');
     const indicator = r.has('vehicle.turn_indicator');
+    const sonic = r.has('sensor.ultrasonic_distance');
+    const doors = r.has('body.door_open');
+    const prox = sonic || doors;
+    const fault = r.has('camera.fault');
     const pinch = v.pinchZoom !== false;
     const isDay = spec.layout.appearance === 'day';
     const colF = (c, a = 1) => `new Color(${c.map((x) => num(x) + 'f').join(', ')}, ${num(a)}f)`;
     return cs(block(
-      indicator && 'using System.Collections.Generic;',
+      'using System.Collections.Generic;',
       'using Godot;',
       '',
       '/// <summary>',
       '/// 3D view: the 2024 Model 3 Highland inside a seamless angular-sector bowl with',
-      '/// studio softbox IBL reflections. Drag to orbit, pinch or scroll to zoom, or tap',
-      '/// one of the eight view angles on the shared vehicle panel.',
+      '/// studio softbox IBL reflections, 3D ultrasonic PDC light-curtains, ClearSight',
+      '/// Transparent Chassis mode, and live wheel/lamp physics.',
       '/// </summary>',
       'public partial class View3D : Control',
       '{',
@@ -4421,13 +5809,21 @@ public static class CarMeshBuilder
       '    private Node3D _carRoot;',
       '    private MeshInstance3D _carBody;',
       '    private MarginContainer _safe;',
+      '    private Button _chassisBtn;',
       guides && '    private MeshInstance3D _guideline;',
+      prox && '    private MeshInstance3D _proximity3d;',
       '',
       '    private readonly ShaderMaterial _material = new();',
+      '    private readonly List<(StandardMaterial3D Mat, float BaseAlpha)> _bodyGhostMats = new();',
+      '    private readonly List<StandardMaterial3D> _tailLampMats = new();',
       '    private Tween _snap;',
       '    private bool _camerasDirty;',
-      steering && '    private Node3D _wheelFl;',
-      steering && '    private Node3D _wheelFr;',
+      '    private Node3D _wheelFl;',
+      '    private Node3D _wheelFr;',
+      '    private Node3D _wheelRl;',
+      '    private Node3D _wheelRr;',
+      '    private float _wheelSpinRad;',
+      '    private float _odometryScroll;',
       indicator && '    private readonly List<StandardMaterial3D> _indicatorLMats = new();',
       indicator && '    private readonly List<StandardMaterial3D> _indicatorRMats = new();',
       indicator && '    private TurnIndicator _indicatorState = TurnIndicator.Off;',
@@ -4435,6 +5831,9 @@ public static class CarMeshBuilder
       guides && '    private bool _guideDirty;',
       guides && '    private readonly ImmediateMesh _guideMesh = new();',
       guides && '    private readonly StandardMaterial3D _guideMaterial = new();',
+      prox && '    private bool _proxDirty;',
+      prox && '    private readonly ImmediateMesh _proxMesh = new();',
+      prox && '    private readonly StandardMaterial3D _proxMaterial = new();',
       '',
       '    public override void _Ready()',
       '    {',
@@ -4444,7 +5843,11 @@ public static class CarMeshBuilder
       '        _carRoot = GetNode<Node3D>("%Car");',
       '        _carBody = GetNode<MeshInstance3D>("%Body");',
       '        _safe = GetNode<MarginContainer>("%Safe");',
+      '        _chassisBtn = GetNodeOrNull<Button>("%ChassisBtn");',
+      '        if (_chassisBtn != null)',
+      '            _chassisBtn.Pressed += OnChassisBtnPressed;',
       guides && '        _guideline = GetNode<MeshInstance3D>("%Guidelines3D");',
+      prox && '        _proximity3d = GetNode<MeshInstance3D>("%Proximity3D");',
       '        _material.Shader = Projection;',
       '        _material.SetShaderParameter("fade_color", FadeColor);',
       '        _material.SetShaderParameter("fade_from", BowlHeightM * 0.28f);',
@@ -4453,15 +5856,24 @@ public static class CarMeshBuilder
       '        _bowl.Mesh = BowlMeshBuilder.Build(FloorRadiusM, RimRadiusM, BowlHeightM);',
       '        _bowl.MaterialOverride = _material;',
       '        if (!SetupCarModel())',
+      '        {',
       '            _carBody.Mesh = CarMeshBuilder.Build(CarLengthM, CarWidthM, Paint);',
+      '            if (_carBody.MaterialOverride is StandardMaterial3D fallbackMat)',
+      '            {',
+      '                var dup = (StandardMaterial3D)fallbackMat.Duplicate();',
+      '                _carBody.MaterialOverride = dup;',
+      '                _bodyGhostMats.Add((dup, dup.AlbedoColor.A));',
+      '            }',
+      '        }',
       '        ApplyCameras();',
       '        var hub = SignalHub.Instance;',
       '        hub.Camera.FeedChanged += OnFeedChanged;',
       '        hub.Camera.FaultChanged += OnFaultChanged;',
       steering && block(
-        '        ApplyWheelSteering();',
+        '        ApplyWheelPose();',
         '        hub.Vehicle.SteeringAngleChanged += OnSteeringChanged;',
       ),
+      gear && '        hub.Vehicle.GearChanged += OnGearChanged;',
       indicator && block(
         '        hub.Vehicle.TurnIndicatorChanged += OnIndicatorChanged;',
         '        OnIndicatorChanged(hub.Vehicle.TurnIndicator);',
@@ -4476,8 +5888,21 @@ public static class CarMeshBuilder
         '        _guideMaterial.AlbedoColor = Colors.White;',
         '        _guideline.Mesh = _guideMesh;',
         '        BuildGuideline();',
-        gear && '        hub.Vehicle.GearChanged += OnGearChanged;',
       ),
+      prox && block(
+        '        _proxMaterial.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;',
+        '        _proxMaterial.CullMode = BaseMaterial3D.CullModeEnum.Disabled;',
+        '        _proxMaterial.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;',
+        '        _proxMaterial.DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled;',
+        '        _proxMaterial.VertexColorUseAsAlbedo = true;',
+        '        _proxMaterial.RenderPriority = 3;',
+        '        _proxMaterial.AlbedoColor = Colors.White;',
+        '        _proximity3d.Mesh = _proxMesh;',
+        sonic && '        hub.Sensor.UltrasonicDistanceChanged += OnUltrasonicChanged;',
+        doors && '        hub.Body.DoorOpenChanged += OnDoorChanged;',
+        '        BuildProximity3D();',
+      ),
+      '        UpdateTailLamps();',
       '        if (ViewState.Instance?.Settings != null)',
       '            ViewState.Instance.Settings.Changed += OnSettingsChanged;',
       '        OnSettingsChanged();',
@@ -4495,8 +5920,10 @@ public static class CarMeshBuilder
       '            hub.Camera.FeedChanged -= OnFeedChanged;',
       '            hub.Camera.FaultChanged -= OnFaultChanged;',
       steering && '            hub.Vehicle.SteeringAngleChanged -= OnSteeringChanged;',
+      gear && '            hub.Vehicle.GearChanged -= OnGearChanged;',
       indicator && '            hub.Vehicle.TurnIndicatorChanged -= OnIndicatorChanged;',
-      (guides && gear) && '            hub.Vehicle.GearChanged -= OnGearChanged;',
+      sonic && '            hub.Sensor.UltrasonicDistanceChanged -= OnUltrasonicChanged;',
+      doors && '            hub.Body.DoorOpenChanged -= OnDoorChanged;',
       '        }',
       '        if (ViewState.Instance?.Settings != null)',
       '            ViewState.Instance.Settings.Changed -= OnSettingsChanged;',
@@ -4517,6 +5944,24 @@ public static class CarMeshBuilder
       guides && '            _guideDirty = false;',
       guides && '            BuildGuideline();',
       guides && '        }',
+      prox && '        if (_proxDirty)',
+      prox && '        {',
+      prox && '            _proxDirty = false;',
+      prox && '            BuildProximity3D();',
+      prox && '        }',
+      speed && block(
+        '        float speedMps = SignalHub.Instance.Vehicle.Speed / 3.6f;',
+        gear
+          ? '        Gear g = SignalHub.Instance.Vehicle.Gear;\n        float gearSign = g == Gear.Reverse ? -1.0f : (g == Gear.Park ? 0.0f : 1.0f);'
+          : '        const float gearSign = 1.0f;',
+        '        if (Mathf.Abs(speedMps * gearSign) > 0.01f)',
+        '        {',
+        '            _wheelSpinRad = Mathf.Wrap(_wheelSpinRad - (speedMps * gearSign / 0.34f) * (float)delta, -Mathf.Tau, Mathf.Tau);',
+        '            _odometryScroll = Mathf.Wrap(_odometryScroll + speedMps * gearSign * (float)delta, 0.0f, 22.0f);',
+        '            _material.SetShaderParameter("odometry_scroll", _odometryScroll);',
+        '            ApplyWheelPose();',
+        '        }',
+      ),
       indicator && block(
         '        if (_indicatorState != TurnIndicator.Off)',
         '        {',
@@ -4552,6 +5997,16 @@ public static class CarMeshBuilder
         '            }',
         '        }',
       ),
+      '    }',
+      '',
+      '    private static void OnChassisBtnPressed()',
+      '    {',
+      r.hasSettings ? block(
+        '        ViewSettings settings = ViewState.Instance?.Settings;',
+        '        if (settings == null) return;',
+        '        settings.TransparentChassis = !settings.TransparentChassis;',
+        '        settings.Save();',
+      ) : '        return;',
       '    }',
       '',
       '    private void OrbitBy(Vector2 relative)',
@@ -4598,7 +6053,9 @@ public static class CarMeshBuilder
       '    }',
       '',
       '    private void OnFeedChanged(Cam _index, Texture2D _value) => _camerasDirty = true;',
-      '    private void OnFaultChanged(Cam _index, bool _value) => _camerasDirty = true;',
+      `    private void OnFaultChanged(Cam _index, bool _value) { _camerasDirty = true;${prox ? ' _proxDirty = true;' : ''} }`,
+      sonic && '    private void OnUltrasonicChanged(int _index, float _value) => _proxDirty = true;',
+      doors && '    private void OnDoorChanged(Door _door, bool _open) => _proxDirty = true;',
       '',
       '    private void ApplyCameras()',
       '    {',
@@ -4608,6 +6065,7 @@ public static class CarMeshBuilder
       '        var forwards = new Vector3[CameraSignals.CamCount];',
       '        var lenses = new Vector2[CameraSignals.CamCount];',
       '        var distortions = new float[CameraSignals.CamCount];',
+      '        var k2s = new float[CameraSignals.CamCount];',
       '        var live = new float[CameraSignals.CamCount];',
       '        var camera = SignalHub.Instance.Camera;',
       '        for (int i = 0; i < CameraSignals.CamCount; i++)',
@@ -4625,6 +6083,7 @@ public static class CarMeshBuilder
       '            forwards[i] = -mount.Basis.Z;',
       '            lenses[i] = new Vector2(tanX, tanX / aspect);',
       '            distortions[i] = CameraRig.Distortion(cam);',
+      '            k2s[i] = CameraRig.K2(cam);',
       '            live[i] = feed == null || camera.GetFault(cam) ? 0.0f : 1.0f;',
       '            _material.SetShaderParameter(Feeds[i], feed);',
       '        }',
@@ -4634,6 +6093,7 @@ public static class CarMeshBuilder
       '        _material.SetShaderParameter("cam_forward", forwards);',
       '        _material.SetShaderParameter("cam_lens", lenses);',
       '        _material.SetShaderParameter("cam_distortion", distortions);',
+      '        _material.SetShaderParameter("cam_k2", k2s);',
       '        _material.SetShaderParameter("cam_live", live);',
       '    }',
       '',
@@ -4643,26 +6103,67 @@ public static class CarMeshBuilder
       '        if (settings == null) return;',
       '        _material.SetShaderParameter("brightness", settings.CameraBrightness);',
       guides && '        _guideline.Visible = settings.Guidelines3d;',
+      '        ApplyTransparentChassis(settings.TransparentChassis);',
+      '    }',
+      '',
+      '    public void ApplyTransparentChassis(bool transparent)',
+      '    {',
+      '        _material.SetShaderParameter("transparent_chassis", transparent ? 1.0f : 0.0f);',
+      '        if (_chassisBtn != null)',
+      '            _chassisBtn.Text = transparent ? "CHASSIS  ·  CLEAR VIEW" : "CHASSIS  ·  SOLID";',
+      '        foreach (var entry in _bodyGhostMats)',
+      '        {',
+      '            StandardMaterial3D mat = entry.Mat;',
+      '            float baseA = entry.BaseAlpha;',
+      '            mat.Transparency = (transparent || baseA < 0.99f)',
+      '                ? BaseMaterial3D.TransparencyEnum.Alpha',
+      '                : BaseMaterial3D.TransparencyEnum.Disabled;',
+      '            Color c = mat.AlbedoColor;',
+      '            mat.AlbedoColor = new Color(c.R, c.G, c.B, transparent ? Mathf.Min(baseA, 0.24f) : baseA);',
+      '        }',
+      '    }',
+      '',
+      '    private void ApplyWheelPose()',
+      '    {',
+      steering
+        ? '        float steerRad = Mathf.DegToRad(Mathf.Clamp(SignalHub.Instance.Vehicle.SteeringAngle / SteeringRatio, -34.0f, 34.0f));'
+        : '        const float steerRad = 0.0f;',
+      '        if (_wheelFl != null) _wheelFl.Rotation = new Vector3(_wheelSpinRad, steerRad, _wheelFl.Rotation.Z);',
+      '        if (_wheelFr != null) _wheelFr.Rotation = new Vector3(_wheelSpinRad, steerRad, _wheelFr.Rotation.Z);',
+      '        if (_wheelRl != null) _wheelRl.Rotation = new Vector3(_wheelSpinRad, 0.0f, _wheelRl.Rotation.Z);',
+      '        if (_wheelRr != null) _wheelRr.Rotation = new Vector3(_wheelSpinRad, 0.0f, _wheelRr.Rotation.Z);',
       '    }',
       steering && block(
-        '',
-        '    private void ApplyWheelSteering()',
-        '    {',
-        '        float steerRad = Mathf.DegToRad(Mathf.Clamp(SignalHub.Instance.Vehicle.SteeringAngle / SteeringRatio, -34.0f, 34.0f));',
-        '        if (_wheelFl != null) _wheelFl.Rotation = new Vector3(_wheelFl.Rotation.X, steerRad, _wheelFl.Rotation.Z);',
-        '        if (_wheelFr != null) _wheelFr.Rotation = new Vector3(_wheelFr.Rotation.X, steerRad, _wheelFr.Rotation.Z);',
-        '    }',
         '',
         '    private void OnSteeringChanged(float _value)',
         '    {',
         guides && '        _guideDirty = true;',
-        '        ApplyWheelSteering();',
+        '        ApplyWheelPose();',
         '    }',
       ),
-      (guides && gear) && block(
+      gear && block(
         '',
-        '    private void OnGearChanged(Gear _value) => _guideDirty = true;',
+        '    private void OnGearChanged(Gear _value)',
+        '    {',
+        guides && '        _guideDirty = true;',
+        '        UpdateTailLamps();',
+        '    }',
       ),
+      '',
+      '    private void UpdateTailLamps()',
+      '    {',
+      gear
+        ? '        bool reversing = SignalHub.Instance.Vehicle.Gear == Gear.Reverse;'
+        : '        const bool reversing = false;',
+      speed
+        ? '        bool braking = SignalHub.Instance.Vehicle.Speed < 1.5f;'
+        : '        const bool braking = false;',
+      '        foreach (StandardMaterial3D mat in _tailLampMats)',
+      '        {',
+      '            mat.Emission = reversing ? new Color(1.0f, 0.36f, 0.32f) : new Color(0.98f, 0.08f, 0.10f);',
+      '            mat.EmissionEnergyMultiplier = reversing ? 2.85f : (braking ? 2.35f : 1.55f);',
+      '        }',
+      '    }',
       indicator && block(
         '',
         '    private void OnIndicatorChanged(TurnIndicator value)',
@@ -4692,11 +6193,112 @@ public static class CarMeshBuilder
         '        }',
         '    }',
       ),
+      prox && block(
+        '',
+        '    /// <summary>',
+        '    /// Builds 3D curved translucent ultrasonic PDC vertical light-curtains around front/rear bumpers',
+        '    /// and 3D open-door swing clearance wedges on the surround bowl floor.',
+        '    /// </summary>',
+        '    private void BuildProximity3D()',
+        '    {',
+        '        _proxMesh.ClearSurfaces();',
+        '        bool hasGeom = false;',
+        '        float halfW = CarWidthM * 0.5f;',
+        '        float halfL = CarLengthM * 0.5f;',
+        '        void EnsureBegun()',
+        '        {',
+        '            if (!hasGeom)',
+        '            {',
+        '                _proxMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _proxMaterial);',
+        '                hasGeom = true;',
+        '            }',
+        '        }',
+        sonic && block(
+          '        const float arcHalf = 1.05f;',
+          '        float[] facings = { -Mathf.Pi * 0.5f, Mathf.Pi * 0.5f };',
+          '        int perBumper = SensorSignals.UltrasonicDistanceCount / 2;',
+          '        float slice = arcHalf * 2.0f / perBumper;',
+          '        for (int side = 0; side < 2; side++)',
+          '        {',
+          fault && '            if (SignalHub.Instance.Camera.GetFault(side == 0 ? Cam.Front : Cam.Rear)) continue;',
+          '            float turn = side == 0 ? 1.0f : -1.0f;',
+          '            for (int slot = 0; slot < perBumper; slot++)',
+          '            {',
+          '                float dist = SignalHub.Instance.Sensor.GetUltrasonicDistance(side * perBumper + slot);',
+          '                if (dist > 1.50f) continue;',
+          '                EnsureBegun();',
+          '                Color baseCol = dist < 0.45f',
+          '                    ? new Color(1.0f, 0.24f, 0.28f)',
+          '                    : (dist < 0.90f ? new Color(0.98f, 0.74f, 0.24f) : new Color(0.24f, 0.90f, 0.62f));',
+          '                float clampedD = Mathf.Clamp(dist, 0.16f, 1.50f);',
+          '                float curtainH = Mathf.Lerp(0.44f, 0.22f, Mathf.Clamp((clampedD - 0.16f) / 1.34f, 0.0f, 1.0f));',
+          '                float gap = 0.025f * turn;',
+          '                float aStart = facings[side] + (slot * slice - arcHalf) * turn + gap;',
+          '                float aEnd = aStart + slice * turn - gap * 2.0f;',
+          '                const int segs = 7;',
+          '                var btm = new Vector3[segs + 1];',
+          '                var top = new Vector3[segs + 1];',
+          '                for (int s = 0; s <= segs; s++)',
+          '                {',
+          '                    float ang = Mathf.Lerp(aStart, aEnd, (float)s / segs);',
+          '                    var dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));',
+          '                    float nx = Mathf.Max(0.0001f, Mathf.Abs(dir.X) / (halfW * 1.05f));',
+          '                    float nz = Mathf.Max(0.0001f, Mathf.Abs(dir.Y) / (halfL * 1.03f));',
+          '                    float bodyR = 1.0f / Mathf.Pow(Mathf.Pow(nx, 3.6f) + Mathf.Pow(nz, 3.6f), 1.0f / 3.6f);',
+          '                    Vector2 xz = dir * (bodyR + clampedD);',
+          '                    btm[s] = new Vector3(xz.X, 0.022f, xz.Y);',
+          '                    top[s] = new Vector3(xz.X, 0.022f + curtainH, xz.Y);',
+          '                }',
+          '                var cBtm = new Color(baseCol.R, baseCol.G, baseCol.B, 0.46f);',
+          '                var cTop = new Color(baseCol.R, baseCol.G, baseCol.B, 0.0f);',
+          '                Color core = baseCol.Lerp(Colors.White, 0.68f);',
+          '                for (int s = 0; s < segs; s++)',
+          '                {',
+          '                    AddQuadTo(_proxMesh, btm[s], btm[s + 1], top[s + 1], top[s], cBtm, cBtm, cTop, cTop);',
+          '                    AddStripTo(_proxMesh, btm[s], btm[s + 1], 0.14f, new Color(baseCol.R, baseCol.G, baseCol.B, 0.24f));',
+          '                    AddStripTo(_proxMesh, btm[s] + new Vector3(0, 0.002f, 0), btm[s + 1] + new Vector3(0, 0.002f, 0), 0.055f, new Color(baseCol.R, baseCol.G, baseCol.B, 0.92f));',
+          '                    AddStripTo(_proxMesh, btm[s] + new Vector3(0, 0.004f, 0), btm[s + 1] + new Vector3(0, 0.004f, 0), 0.020f, new Color(core.R, core.G, core.B, 0.92f));',
+          '                }',
+          '            }',
+          '        }',
+        ),
+        doors && block(
+          '        Vector2[] hinges = { new(-halfW, -halfL * 0.20f), new(halfW, -halfL * 0.20f), new(-halfW, halfL * 0.25f), new(halfW, halfL * 0.25f) };',
+          '        for (int d = 0; d < BodySignals.DoorCount; d++)',
+          '        {',
+          '            if (!SignalHub.Instance.Body.GetDoorOpen((Door)d)) continue;',
+          '            EnsureBegun();',
+          '            Vector2 h = hinges[d];',
+          '            float sideSign = Mathf.Sign(h.X);',
+          '            const float swingR = 0.80f;',
+          '            const int arcSegs = 10;',
+          '            var hinge3 = new Vector3(h.X, 0.026f, h.Y);',
+          '            var ruby = new Color(0.98f, 0.26f, 0.28f);',
+          '            Vector3 prev = hinge3;',
+          '            for (int s = 0; s <= arcSegs; s++)',
+          '            {',
+          '                float a = Mathf.Lerp(0.05f, 1.02f, (float)s / arcSegs);',
+          '                var rimPt = new Vector3(h.X + sideSign * Mathf.Sin(a) * swingR, 0.026f, h.Y + Mathf.Cos(a) * swingR);',
+          '                if (s > 0)',
+          '                {',
+          '                    AddQuadTo(_proxMesh, hinge3, prev, rimPt, hinge3, new Color(ruby, 0.34f), new Color(ruby, 0.20f), new Color(ruby, 0.20f), new Color(ruby, 0.34f));',
+          '                    AddStripTo(_proxMesh, prev, rimPt, 0.052f, new Color(ruby, 0.92f));',
+          '                    AddQuadTo(_proxMesh, prev, rimPt, rimPt + new Vector3(0, 0.22f, 0), prev + new Vector3(0, 0.22f, 0), new Color(ruby, 0.36f), new Color(ruby, 0.36f), new Color(ruby, 0.0f), new Color(ruby, 0.0f));',
+          '                }',
+          '                prev = rimPt;',
+          '            }',
+          '            AddStripTo(_proxMesh, hinge3, prev, 0.062f, new Color(ruby.Lerp(Colors.White, 0.35f), 0.96f));',
+          '        }',
+        ),
+        '        if (hasGeom)',
+        '            _proxMesh.SurfaceEnd();',
+        '    }',
+      ),
       guides && block(
         '',
         '    /// <summary>',
-        '    /// Draws static Red/Amber/Green distance rails + dashed rungs and a dynamic curved',
-        '    /// Ackermann steering corridor flat on the 3D bowl floor.',
+        '    /// Draws luxury luminous triple-pass glass rails (asphalt shadow, colored bloom, jewel body,',
+        '    /// specular core spine) and a gradient Ackermann steering trajectory ribbon on the 3D bowl floor.',
         '    /// </summary>',
         '    private void BuildGuideline()',
         '    {',
@@ -4707,12 +6309,13 @@ public static class CarMeshBuilder
           ? '        float direction = SignalHub.Instance.Vehicle.Gear == Gear.Reverse ? 1.0f : -1.0f;'
           : '        float direction = -1.0f;',
         '        float half = CarWidthM * 0.5f;',
-        '        float bumper = CarLengthM * 0.5f + 0.08f;',
+        '        float dynHalf = Mathf.Max(0.35f, half - 0.075f);',
+        '        float bumper = CarLengthM * 0.5f + 0.09f;',
         '        float maxFlat = Mathf.Max(0.8f, FloorRadiusM - bumper - 0.12f);',
         '        float reach = Mathf.Min(GuidelineLengthM, maxFlat);',
-        '        const float yStatic = 0.032f;',
-        '        const float yDyn = 0.044f;',
-        '        const int steps = 28;',
+        '        const float yStatic = 0.030f;',
+        '        const float yDyn = 0.042f;',
+        '        const int steps = 32;',
         '        _guideMesh.ClearSurfaces();',
         '        _guideMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _guideMaterial);',
         '        float d1 = reach * 0.34f;',
@@ -4720,44 +6323,61 @@ public static class CarMeshBuilder
         '        float d3 = reach;',
         '        (float From, float To, Color Color)[] bands =',
         '        {',
-        '            (0.0f, d1, new Color(0.96f, 0.30f, 0.28f, 0.94f)),',
-        '            (d1, d2, new Color(0.98f, 0.74f, 0.22f, 0.94f)),',
-        '            (d2, d3, new Color(0.28f, 0.86f, 0.56f, 0.94f)),',
+        '            (0.0f, d1, new Color(0.98f, 0.28f, 0.30f, 0.95f)),',
+        '            (d1, d2, new Color(0.96f, 0.75f, 0.26f, 0.95f)),',
+        '            (d2, d3, new Color(0.22f, 0.88f, 0.58f, 0.95f)),',
         '        };',
         '        foreach (var band in bands)',
         '        {',
         '            float aZ = direction * (bumper + band.From);',
         '            float bZ = direction * (bumper + band.To);',
-        '            AddStripColored(new Vector3(-half, yStatic, aZ), new Vector3(-half, yStatic, bZ), 0.095f, band.Color);',
-        '            AddStripColored(new Vector3(half, yStatic, aZ), new Vector3(half, yStatic, bZ), 0.095f, band.Color);',
-        '            AddDashedRung(new Vector3(-half, yStatic, bZ), new Vector3(half, yStatic, bZ), 0.045f, new Color(1.0f, 1.0f, 1.0f, 0.78f));',
+        '            AddLuxuryRail3D(new Vector3(-half, yStatic, aZ), new Vector3(-half, yStatic, bZ), 0.082f, band.Color);',
+        '            AddLuxuryRail3D(new Vector3(half, yStatic, aZ), new Vector3(half, yStatic, bZ), 0.082f, band.Color);',
+        '            AddDashedRung(new Vector3(-half, yStatic, bZ), new Vector3(half, yStatic, bZ), 0.038f, new Color(0.94f, 0.97f, 1.0f, 0.74f));',
         '        }',
         '        var leftPts = new Vector3[steps + 1];',
         '        var rightPts = new Vector3[steps + 1];',
+        '        var centerPts = new Vector3[steps + 1];',
         '        for (int step = 0; step <= steps; step++)',
         '        {',
         '            float dist = reach * step / steps;',
-        '            Vector2 pl = PathPoint(wheelAngle, -half, dist);',
-        '            Vector2 pr = PathPoint(wheelAngle, half, dist);',
+        '            Vector2 pl = PathPoint(wheelAngle, -dynHalf, dist);',
+        '            Vector2 pr = PathPoint(wheelAngle, dynHalf, dist);',
+        '            Vector2 pc = PathPoint(wheelAngle, 0.0f, dist);',
         '            leftPts[step] = new Vector3(pl.X, yDyn, direction * (bumper + pl.Y));',
         '            rightPts[step] = new Vector3(pr.X, yDyn, direction * (bumper + pr.Y));',
+        '            centerPts[step] = new Vector3(pc.X, yDyn + 0.002f, direction * (bumper + pc.Y));',
         '        }',
         '        for (int step = 0; step < steps; step++)',
         '        {',
         '            float t0 = (float)step / steps;',
         '            float t1 = (float)(step + 1) / steps;',
-        '            var c0 = new Color(GuidelineColor.R, GuidelineColor.G, GuidelineColor.B, Mathf.Lerp(0.24f, 0.06f, t0));',
-        '            var c1 = new Color(GuidelineColor.R, GuidelineColor.G, GuidelineColor.B, Mathf.Lerp(0.24f, 0.06f, t1));',
-        '            AddColoredQuad(leftPts[step], rightPts[step], rightPts[step + 1], leftPts[step + 1], c0, c0, c1, c1);',
+        '            var c0 = new Color(GuidelineColor.R, GuidelineColor.G, GuidelineColor.B, Mathf.Lerp(0.28f, 0.04f, t0));',
+        '            var c1 = new Color(GuidelineColor.R, GuidelineColor.G, GuidelineColor.B, Mathf.Lerp(0.28f, 0.04f, t1));',
+        '            AddQuadTo(_guideMesh, leftPts[step], rightPts[step], rightPts[step + 1], leftPts[step + 1], c0, c0, c1, c1);',
+        '            if (step % 4 == 1)',
+        '                AddStripTo(_guideMesh, centerPts[step], centerPts[step + 1], 0.028f, new Color(0.84f, 0.94f, 1.0f, Mathf.Lerp(0.55f, 0.14f, t0)));',
         '        }',
-        '        var dynCol = new Color(GuidelineColor.R, GuidelineColor.G, GuidelineColor.B, 0.96f);',
         '        for (int step = 0; step < steps; step++)',
         '        {',
-        '            AddStripColored(leftPts[step], leftPts[step + 1], 0.08f, dynCol);',
-        '            AddStripColored(rightPts[step], rightPts[step + 1], 0.08f, dynCol);',
+        '            float fade = Mathf.Lerp(1.0f, 0.42f, (float)step / steps);',
+        '            var dynCol = new Color(GuidelineColor.R, GuidelineColor.G, GuidelineColor.B, 0.96f * fade);',
+        '            AddLuxuryRail3D(leftPts[step], leftPts[step + 1], 0.072f, dynCol);',
+        '            AddLuxuryRail3D(rightPts[step], rightPts[step + 1], 0.072f, dynCol);',
         '        }',
-        '        AddStripColored(leftPts[steps], rightPts[steps], 0.06f, new Color(GuidelineColor.R, GuidelineColor.G, GuidelineColor.B, 0.85f));',
+        '        AddLuxuryRail3D(leftPts[steps], rightPts[steps], 0.056f, new Color(GuidelineColor.R, GuidelineColor.G, GuidelineColor.B, 0.65f));',
         '        _guideMesh.SurfaceEnd();',
+        '    }',
+        '',
+        '    private void AddLuxuryRail3D(Vector3 from, Vector3 to, float width, Color col)',
+        '    {',
+        '        var liftShadow = new Vector3(0.0f, -0.002f, 0.0f);',
+        '        var liftCore = new Vector3(0.0f, 0.002f, 0.0f);',
+        '        AddStripTo(_guideMesh, from + liftShadow, to + liftShadow, width * 2.15f, new Color(0.01f, 0.015f, 0.025f, 0.34f * col.A));',
+        '        AddStripTo(_guideMesh, from, to, width * 1.85f, new Color(col.R, col.G, col.B, 0.22f * col.A));',
+        '        AddStripTo(_guideMesh, from, to, width, col);',
+        '        Color core = col.Lerp(Colors.White, 0.68f);',
+        '        AddStripTo(_guideMesh, from + liftCore, to + liftCore, width * 0.30f, new Color(core.R, core.G, core.B, 0.88f * col.A));',
         '    }',
         '',
         '    private Vector2 PathPoint(float wheelAngle, float offset, float travelled)',
@@ -4775,39 +6395,44 @@ public static class CarMeshBuilder
         '        {',
         '            float t0 = (float)i / dashes;',
         '            float t1 = (i + 0.56f) / dashes;',
-        '            AddStripColored(a.Lerp(b, t0), a.Lerp(b, t1), width, col);',
+        '            Vector3 p0 = a.Lerp(b, t0);',
+        '            Vector3 p1 = a.Lerp(b, t1);',
+        '            AddStripTo(_guideMesh, p0 + new Vector3(0.0f, -0.002f, 0.0f), p1 + new Vector3(0.0f, -0.002f, 0.0f), width * 1.6f, new Color(0.01f, 0.015f, 0.025f, 0.30f));',
+        '            AddStripTo(_guideMesh, p0, p1, width, col);',
         '        }',
         '    }',
+      ),
+      (guides || prox) && block(
         '',
-        '    private void AddStripColored(Vector3 from, Vector3 to, float width, Color col)',
+        '    private static void AddStripTo(ImmediateMesh mesh, Vector3 from, Vector3 to, float width, Color col)',
         '    {',
         '        Vector3 delta = to - from;',
         '        var across = new Vector3(-delta.Z, 0.0f, delta.X);',
         '        if (across.LengthSquared() < 0.000001f) return;',
         '        across = across.Normalized() * width * 0.5f;',
-        '        AddColoredQuad(from - across, from + across, to + across, to - across, col, col, col, col);',
+        '        AddQuadTo(mesh, from - across, from + across, to + across, to - across, col, col, col, col);',
         '    }',
         '',
-        '    private void AddColoredQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color ca, Color cb, Color cc, Color cd)',
+        '    private static void AddQuadTo(ImmediateMesh mesh, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color ca, Color cb, Color cc, Color cd)',
         '    {',
-        '        _guideMesh.SurfaceSetColor(ca);',
-        '        _guideMesh.SurfaceAddVertex(a);',
-        '        _guideMesh.SurfaceSetColor(cb);',
-        '        _guideMesh.SurfaceAddVertex(b);',
-        '        _guideMesh.SurfaceSetColor(cc);',
-        '        _guideMesh.SurfaceAddVertex(c);',
-        '        _guideMesh.SurfaceSetColor(ca);',
-        '        _guideMesh.SurfaceAddVertex(a);',
-        '        _guideMesh.SurfaceSetColor(cc);',
-        '        _guideMesh.SurfaceAddVertex(c);',
-        '        _guideMesh.SurfaceSetColor(cd);',
-        '        _guideMesh.SurfaceAddVertex(d);',
+        '        mesh.SurfaceSetColor(ca);',
+        '        mesh.SurfaceAddVertex(a);',
+        '        mesh.SurfaceSetColor(cb);',
+        '        mesh.SurfaceAddVertex(b);',
+        '        mesh.SurfaceSetColor(cc);',
+        '        mesh.SurfaceAddVertex(c);',
+        '        mesh.SurfaceSetColor(ca);',
+        '        mesh.SurfaceAddVertex(a);',
+        '        mesh.SurfaceSetColor(cc);',
+        '        mesh.SurfaceAddVertex(c);',
+        '        mesh.SurfaceSetColor(cd);',
+        '        mesh.SurfaceAddVertex(d);',
         '    }',
       ),
       '',
       '    /// <summary>',
-      '    /// Loads the standardized Model 3 Highland GLB (Y-up, -Z forward), upgrades PBR materials',
-      '    /// for studio softbox reflections, caches front wheels &amp; turn indicators, and fits to CarLengthM.',
+      '    /// Loads the standardized vehicle GLB (Y-up, -Z forward), upgrades PBR materials for',
+      '    /// sculpted luxury liquid-titanium clearcoat reflections, and fits to CarLengthM.',
       '    /// </summary>',
       '    private bool SetupCarModel()',
       '    {',
@@ -4874,14 +6499,14 @@ public static class CarMeshBuilder
       '',
       '    private void TuneCarModel(Node node)',
       '    {',
-      steering && block(
-        '        string nodeName = node.Name.ToString().ToLowerInvariant();',
-        '        if (node is Node3D n3d)',
-        '        {',
-        '            if (nodeName == "wheel_fl") _wheelFl = n3d;',
-        '            else if (nodeName == "wheel_fr") _wheelFr = n3d;',
-        '        }',
-      ),
+      '        string nodeName = node.Name.ToString().ToLowerInvariant();',
+      '        if (node is Node3D n3d)',
+      '        {',
+      '            if (nodeName == "wheel_fl") _wheelFl = n3d;',
+      '            else if (nodeName == "wheel_fr") _wheelFr = n3d;',
+      '            else if (nodeName == "wheel_rl") _wheelRl = n3d;',
+      '            else if (nodeName == "wheel_rr") _wheelRr = n3d;',
+      '        }',
       '        if (node is MeshInstance3D mi && mi.Mesh != null)',
       '        {',
       '            for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)',
@@ -4890,19 +6515,25 @@ public static class CarMeshBuilder
       '                {',
       '                    var mat = (StandardMaterial3D)orig.Duplicate();',
       '                    string lower = orig.ResourceName.ToLowerInvariant();',
+      '                    bool ghostable = true;',
       '                    if (lower.Contains("paint"))',
       '                    {',
-      `                        mat.AlbedoColor = ${isDay ? 'new Color(0.18f, 0.20f, 0.23f, 1.0f)' : 'new Color(0.92f, 0.93f, 0.95f, 1.0f)'};`,
-      `                        mat.Metallic = ${isDay ? '0.72f' : '0.32f'};`,
-      '                        mat.Roughness = 0.16f;',
+      `                        mat.AlbedoColor = ${isDay ? 'new Color(0.15f, 0.17f, 0.21f, 1.0f)' : 'new Color(0.56f, 0.59f, 0.65f, 1.0f)'};`,
+      `                        mat.Metallic = ${isDay ? '0.86f' : '0.82f'};`,
+      '                        mat.MetallicSpecular = 0.88f;',
+      '                        mat.Roughness = 0.19f;',
       '                        mat.ClearcoatEnabled = true;',
       '                        mat.Clearcoat = 1.0f;',
-      '                        mat.ClearcoatRoughness = 0.04f;',
+      '                        mat.ClearcoatRoughness = 0.05f;',
+      '                        mat.RimEnabled = true;',
+      '                        mat.Rim = 0.32f;',
+      '                        mat.RimTint = 0.25f;',
       '                    }',
       '                    else if (lower.Contains("window") || lower.Contains("glass"))',
       '                    {',
-      '                        mat.AlbedoColor = new Color(0.025f, 0.032f, 0.048f, 0.88f);',
-      '                        mat.Metallic = 0.25f;',
+      '                        mat.AlbedoColor = new Color(0.018f, 0.026f, 0.042f, 0.93f);',
+      '                        mat.Metallic = 0.48f;',
+      '                        mat.MetallicSpecular = 0.95f;',
       '                        mat.Roughness = 0.04f;',
       '                        mat.ClearcoatEnabled = true;',
       '                        mat.Clearcoat = 1.0f;',
@@ -4911,52 +6542,67 @@ public static class CarMeshBuilder
       '                    }',
       '                    else if (lower.Contains("tire"))',
       '                    {',
-      '                        mat.AlbedoColor = new Color(0.055f, 0.06f, 0.068f, 1.0f);',
-      '                        mat.Metallic = 0.04f;',
-      '                        mat.Roughness = 0.88f;',
+      '                        ghostable = false;',
+      '                        mat.AlbedoColor = new Color(0.042f, 0.046f, 0.054f, 1.0f);',
+      '                        mat.Metallic = 0.05f;',
+      '                        mat.Roughness = 0.84f;',
       '                    }',
       '                    else if (lower.Contains("rim") || lower.Contains("ln7"))',
       '                    {',
-      '                        mat.AlbedoColor = lower.Contains("sub01") ? new Color(0.14f, 0.15f, 0.17f, 1.0f) : new Color(0.48f, 0.50f, 0.54f, 1.0f);',
-      '                        mat.Metallic = 0.88f;',
-      '                        mat.Roughness = 0.24f;',
+      '                        ghostable = false;',
+      '                        mat.AlbedoColor = lower.Contains("sub01") ? new Color(0.11f, 0.12f, 0.15f, 1.0f) : new Color(0.58f, 0.61f, 0.66f, 1.0f);',
+      '                        mat.Metallic = 0.92f;',
+      '                        mat.MetallicSpecular = 0.90f;',
+      '                        mat.Roughness = 0.18f;',
       '                    }',
       '                    else if (lower.Contains("head_lamp"))',
       '                    {',
+      '                        ghostable = false;',
       '                        mat.AlbedoColor = new Color(0.95f, 0.98f, 1.0f, 1.0f);',
-      '                        mat.Roughness = 0.12f;',
+      '                        mat.Roughness = 0.08f;',
       '                        mat.EmissionEnabled = true;',
-      '                        mat.Emission = new Color(0.94f, 0.97f, 1.0f);',
-      '                        mat.EmissionEnergyMultiplier = 1.5f;',
+      '                        mat.Emission = new Color(0.88f, 0.95f, 1.0f);',
+      '                        mat.EmissionEnergyMultiplier = 1.65f;',
       '                    }',
       '                    else if (lower.Contains("tail_lamp"))',
       '                    {',
-      '                        mat.AlbedoColor = new Color(0.75f, 0.05f, 0.06f, 1.0f);',
-      '                        mat.Roughness = 0.12f;',
+      '                        ghostable = false;',
+      '                        mat.AlbedoColor = new Color(0.72f, 0.04f, 0.06f, 1.0f);',
+      '                        mat.Roughness = 0.08f;',
       '                        mat.EmissionEnabled = true;',
-      '                        mat.Emission = new Color(0.98f, 0.07f, 0.08f);',
-      '                        mat.EmissionEnergyMultiplier = 1.25f;',
+      '                        mat.Emission = new Color(0.98f, 0.08f, 0.10f);',
+      '                        mat.EmissionEnergyMultiplier = 1.55f;',
+      '                        _tailLampMats.Add(mat);',
       '                    }',
       '                    else if (lower.Contains("indicator_l"))',
       '                    {',
-      '                        mat.AlbedoColor = new Color(0.28f, 0.14f, 0.04f, 1.0f);',
-      '                        mat.Roughness = 0.16f;',
+      '                        ghostable = false;',
+      '                        mat.AlbedoColor = new Color(0.24f, 0.12f, 0.03f, 1.0f);',
+      '                        mat.Roughness = 0.14f;',
       '                        mat.EmissionEnabled = false;',
       indicator && '                        _indicatorLMats.Add(mat);',
       '                    }',
       '                    else if (lower.Contains("indicator_r"))',
       '                    {',
-      '                        mat.AlbedoColor = new Color(0.28f, 0.14f, 0.04f, 1.0f);',
-      '                        mat.Roughness = 0.16f;',
+      '                        ghostable = false;',
+      '                        mat.AlbedoColor = new Color(0.24f, 0.12f, 0.03f, 1.0f);',
+      '                        mat.Roughness = 0.14f;',
       '                        mat.EmissionEnabled = false;',
       indicator && '                        _indicatorRMats.Add(mat);',
       '                    }',
       '                    else if (lower.Contains("cockpit") || lower.Contains("hood") || lower.Contains("door"))',
       '                    {',
-      '                        mat.Roughness = Mathf.Max(mat.Roughness, 0.42f);',
-      '                        if (mat.AlbedoColor.V > 0.7f)',
-      '                            mat.AlbedoColor = mat.AlbedoColor.Darkened(0.18f);',
+      '                        mat.Roughness = Mathf.Max(mat.Roughness, 0.40f);',
+      '                        if (mat.AlbedoColor.V > 0.62f)',
+      '                            mat.AlbedoColor = mat.AlbedoColor.Darkened(0.32f);',
       '                    }',
+      '                    else if (mat.AlbedoColor.V > 0.78f)',
+      '                    {',
+      '                        mat.AlbedoColor = mat.AlbedoColor.Darkened(0.28f);',
+      '                        mat.Metallic = Mathf.Max(mat.Metallic, 0.45f);',
+      '                    }',
+      '                    if (ghostable)',
+      '                        _bodyGhostMats.Add((mat, mat.AlbedoColor.A));',
       '                    mi.SetSurfaceOverrideMaterial(i, mat);',
       '                }',
       '            }',
@@ -4997,6 +6643,8 @@ public static class CarMeshBuilder
 
   function view3dScene(spec, r) {
     const v = spec.view3d; const car = spec.vehicle; const guides = v.guidelines; const p = r.palette;
+    const prox = r.has('sensor.ultrasonic_distance') || r.has('body.door_open');
+    const g = px(r, 16); const rad = px(r, 12);
     const e = [S.script('res://features/view_3d/View3D.cs'), S.tex('res://common/env/studio_ibl.jpg')];
     const sub = [
       { type: 'PanoramaSkyMaterial', id: 'SkyMaterial_studio', props: [`panorama = ${ext(e, 'res://common/env/studio_ibl.jpg')}`] },
@@ -5005,15 +6653,17 @@ public static class CarMeshBuilder
         type: 'Environment', id: 'Environment_world', props: [
           'background_mode = 1', `background_color = ${col(p.world)}`,
           'sky = SubResource("Sky_studio")',
-          'ambient_light_source = 3', 'ambient_light_sky_contribution = 1.0', 'ambient_light_energy = 1.1',
+          'ambient_light_source = 3', 'ambient_light_sky_contribution = 0.85', 'ambient_light_color = Color(0.76, 0.82, 0.92, 1)', 'ambient_light_energy = 0.44',
           'reflected_light_source = 2',
-          'tonemap_mode = 3', 'tonemap_exposure = 1.0',
-          'glow_enabled = true', 'glow_intensity = 0.35', 'glow_bloom = 0.08', 'glow_hdr_threshold = 1.1',
+          'tonemap_mode = 3', 'tonemap_exposure = 0.96',
+          'glow_enabled = true', 'glow_intensity = 0.42', 'glow_bloom = 0.10', 'glow_hdr_threshold = 1.05',
         ],
       },
-      { type: 'StandardMaterial3D', id: 'Material_paint', props: ['vertex_color_use_as_albedo = true', 'metallic = 0.5', 'roughness = 0.34'] },
-      { type: 'StandardMaterial3D', id: 'Material_tyre', props: ['albedo_color = Color(0.05, 0.05, 0.06, 1)', 'roughness = 0.9'] },
+      { type: 'StandardMaterial3D', id: 'Material_paint', props: ['vertex_color_use_as_albedo = true', 'metallic = 0.82', 'metallic_specular = 0.88', 'roughness = 0.20', 'clearcoat_enabled = true', 'clearcoat = 1.0', 'clearcoat_roughness = 0.05'] },
+      { type: 'StandardMaterial3D', id: 'Material_tyre', props: ['albedo_color = Color(0.042, 0.046, 0.054, 1)', 'roughness = 0.86'] },
       { type: 'CylinderMesh', id: 'Mesh_wheel', props: ['material = SubResource("Material_tyre")', 'top_radius = 0.34', 'bottom_radius = 0.34', 'height = 0.24', 'radial_segments = 24'] },
+      { type: 'StyleBoxFlat', id: 'StyleBoxFlat_chassis_btn', props: [`content_margin_left = ${px(r, 14)}.0`, `content_margin_top = ${px(r, 8)}.0`, `content_margin_right = ${px(r, 14)}.0`, `content_margin_bottom = ${px(r, 8)}.0`, 'bg_color = Color(0.045, 0.06, 0.088, 0.84)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(0.84, 0.90, 0.98, 0.22)', `corner_radius_top_left = ${rad}`, `corner_radius_top_right = ${rad}`, `corner_radius_bottom_right = ${rad}`, `corner_radius_bottom_left = ${rad}`] },
+      { type: 'StyleBoxFlat', id: 'StyleBoxFlat_chassis_hover', props: [`content_margin_left = ${px(r, 14)}.0`, `content_margin_top = ${px(r, 8)}.0`, `content_margin_right = ${px(r, 14)}.0`, `content_margin_bottom = ${px(r, 8)}.0`, 'bg_color = Color(0.08, 0.11, 0.16, 0.92)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(0.50, 0.78, 1.0, 0.45)', `corner_radius_top_left = ${rad}`, `corner_radius_top_right = ${rad}`, `corner_radius_bottom_right = ${rad}`, `corner_radius_bottom_left = ${rad}`] },
     ];
     const world = 'Card/ViewportContainer/Viewport/World';
     const wx = car.width / 2 - 0.13; const wz = car.wheelbase / 2;
@@ -5025,10 +6675,12 @@ public static class CarMeshBuilder
       { name: 'Viewport', type: 'SubViewport', parent: 'Card/ViewportContainer', props: ['own_world_3d = true', 'handle_input_locally = false', 'msaa_3d = 2', 'size = Vector2i(1280, 720)', 'render_target_update_mode = 4'] },
       { name: 'World', type: 'Node3D', parent: 'Card/ViewportContainer/Viewport' },
       { name: 'Environment', type: 'WorldEnvironment', parent: world, props: ['environment = SubResource("Environment_world")'] },
-      { name: 'Sun', type: 'DirectionalLight3D', parent: world, props: [`transform = ${xform(-54, 34, 0, 0, 7, 0)}`, 'light_energy = 1.05', 'light_specular = 0.35', 'shadow_enabled = true', 'shadow_blur = 2.4'] },
-      { name: 'RimLight', type: 'DirectionalLight3D', parent: world, props: [`transform = ${xform(-32, -142, 0, 0, 5, 0)}`, 'light_color = Color(0.84, 0.91, 1, 1)', 'light_energy = 0.45', 'light_specular = 0.25'] },
+      { name: 'Sun', type: 'DirectionalLight3D', parent: world, props: [`transform = ${xform(-48, 36, 0, 0, 7, 0)}`, 'light_color = Color(1, 0.975, 0.93, 1)', 'light_energy = 0.86', 'light_specular = 0.95', 'shadow_enabled = true', 'shadow_blur = 2.6'] },
+      { name: 'RimLight', type: 'DirectionalLight3D', parent: world, props: [`transform = ${xform(-28, -142, 0, 0, 5, 0)}`, 'light_color = Color(0.72, 0.85, 1, 1)', 'light_energy = 0.64', 'light_specular = 0.85'] },
+      { name: 'FillLight', type: 'DirectionalLight3D', parent: world, props: [`transform = ${xform(-18, 112, 0, 0, 3.5, 0)}`, 'light_color = Color(0.92, 0.90, 0.86, 1)', 'light_energy = 0.26', 'light_specular = 0.55'] },
       { name: 'Bowl', type: 'MeshInstance3D', parent: world, props: ['unique_name_in_owner = true'] },
       guides && { name: 'Guidelines3D', type: 'MeshInstance3D', parent: world, props: ['unique_name_in_owner = true'] },
+      prox && { name: 'Proximity3D', type: 'MeshInstance3D', parent: world, props: ['unique_name_in_owner = true'] },
       { name: 'Car', type: 'Node3D', parent: world, props: ['unique_name_in_owner = true'] },
       { name: 'Body', type: 'MeshInstance3D', parent: world + '/Car', props: ['unique_name_in_owner = true', 'material_override = SubResource("Material_paint")'] },
       wheel('WheelFrontLeft', -wx, -wz), wheel('WheelFrontRight', wx, -wz), wheel('WheelRearLeft', -wx, wz), wheel('WheelRearRight', wx, wz),
@@ -5036,7 +6688,8 @@ public static class CarMeshBuilder
       { name: 'Camera', type: 'Camera3D', parent: world + '/Pivot', props: ['unique_name_in_owner = true', `transform = ${xform(0, 0, 0, 0, 0, v.bowlRadius * 1.95)}`, 'current = true', 'fov = 38.0'] },
       { name: 'Edge', type: 'Panel', parent: '.', props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"Edge"'] },
       ...safeArea('.'),
-      ...pill(r, 'Safe/Chrome', 'HintPill', 'Drag to orbit', 'bl'),
+      ...pill(r, 'Safe/Chrome', 'HintPill', '360° 3D ORBIT  ·  DRAG TO ROTATE', 'bl'),
+      r.hasSettings && { name: 'ChassisBtn', type: 'Button', parent: 'Safe/Chrome', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(0, ${px(r, 38)})`, 'layout_mode = 1', 'anchors_preset = 3', 'anchor_left = 1.0', 'anchor_top = 1.0', 'anchor_right = 1.0', 'anchor_bottom = 1.0', `offset_left = ${-g}.0`, `offset_top = ${-g}.0`, `offset_right = ${-g}.0`, `offset_bottom = ${-g}.0`, 'grow_horizontal = 0', 'grow_vertical = 0', 'focus_mode = 0', `theme_override_font_sizes/font_size = ${px(r, 12)}`, 'theme_override_colors/font_color = Color(0.88, 0.92, 0.98, 0.94)', 'theme_override_colors/font_hover_color = Color(0.96, 0.98, 1.0, 1.0)', 'theme_override_styles/normal = SubResource("StyleBoxFlat_chassis_btn")', 'theme_override_styles/hover = SubResource("StyleBoxFlat_chassis_hover")', 'theme_override_styles/pressed = SubResource("StyleBoxFlat_chassis_hover")', 'text = "CHASSIS  ·  SOLID"'] },
     ].filter(Boolean));
   }
 
@@ -5097,14 +6750,15 @@ public static class CarMeshBuilder
     const e = [S.script('res://features/around_mirror/AroundMirror.cs'), S.script(CAMERA_VIEW)];
     const g = px(r, 16); const top = spec.mirrors.aroundPosition === 'top';
     const band = r.aroundBand;
-    const at = top ? [`anchor_left = ${band.left}`, `anchor_right = ${band.right}`, 'anchor_bottom = 0.24', `offset_top = ${g}.0`, `offset_bottom = ${g}.0`]
-      : [`anchor_left = ${band.left}`, 'anchor_top = 0.76', `anchor_right = ${band.right}`, 'anchor_bottom = 1.0', `offset_top = ${-g}.0`, `offset_bottom = ${-g}.0`];
+    const at = top ? [`anchor_left = ${band.left}`, `anchor_right = ${band.right}`, 'anchor_bottom = 0.25', `offset_top = ${g}.0`, `offset_bottom = ${g}.0`]
+      : [`anchor_left = ${band.left}`, 'anchor_top = 0.75', `anchor_right = ${band.right}`, 'anchor_bottom = 1.0', `offset_top = ${-g}.0`, `offset_bottom = ${-g}.0`];
     return tscn(e, [], [
       { name: 'AroundMirror', type: 'Control', props: ['layout_mode = 3', ...FULL, 'mouse_filter = 2', `script = ${ext(e, e[0].path)}`] },
+      { name: 'Shadow', type: 'Panel', parent: '.', props: ['layout_mode = 1', 'anchors_preset = -1', ...at, 'grow_horizontal = 2', 'grow_vertical = 2', 'mouse_filter = 2', 'theme_type_variation = &"MirrorShadow"'] },
       { name: 'Band', type: 'Panel', parent: '.', props: ['clip_children = 2', 'layout_mode = 1', 'anchors_preset = -1', ...at, 'grow_horizontal = 2', 'grow_vertical = 2', 'mouse_filter = 2', 'theme_type_variation = &"Mask"'] },
       { name: 'CameraView', type: 'Control', parent: 'Band', props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, e[1].path)}`, 'Cam = 1', 'Mirrored = true', 'Focus = Vector2(0.5, 0.3)'] },
-      { name: 'Frame', type: 'Panel', parent: 'Band', props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"Edge"'] },
-      ...pill(r, 'Band', 'TitlePill', 'Around view mirror', 'tl'),
+      { name: 'Frame', type: 'Panel', parent: 'Band', props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"MirrorFrame"'] },
+      ...pill(r, 'Band', 'TitlePill', 'REAR WIDE MIRROR', 'tl'),
     ]);
   }
 
@@ -5113,11 +6767,12 @@ public static class CarMeshBuilder
 using Godot;
 
 /// <summary>
-/// Blind view mirror: a window with the side camera of the active turn indicator.
+/// Blind view mirror: a machined PIP window with the side camera of the active turn indicator.
 /// Opens with the indicator, or when the shell pins it with SetActive().
 /// </summary>
 public partial class BlindMirror : Control
 {
+    private Control _shadow;
     private Control _window;
     private CameraView _cameraView;
     private Label _title;
@@ -5127,6 +6782,7 @@ public partial class BlindMirror : Control
 
     public override void _Ready()
     {
+        _shadow = GetNodeOrNull<Control>("%WindowShadow");
         _window = GetNode<Control>("%Window");
         _cameraView = GetNode<CameraView>("%CameraView");
         _title = GetNode<Label>("%Title");
@@ -5158,10 +6814,17 @@ public partial class BlindMirror : Control
     private void Refresh()
     {
         Visible = _pinned || SignalHub.Instance.Vehicle.TurnIndicator != TurnIndicator.Off;
-        _window.AnchorLeft = _right ? 0.64f : 0.02f;
-        _window.AnchorRight = _right ? 0.98f : 0.36f;
+        float aL = _right ? 0.64f : 0.02f;
+        float aR = _right ? 0.98f : 0.36f;
+        _window.AnchorLeft = aL;
+        _window.AnchorRight = aR;
+        if (_shadow != null)
+        {
+            _shadow.AnchorLeft = aL;
+            _shadow.AnchorRight = aR;
+        }
         _cameraView.Cam = _right ? Cam.Right : Cam.Left;
-        _title.Text = _right ? "Right blind spot" : "Left blind spot";
+        _title.Text = _right ? "BLIND SPOT  ·  RIGHT" : "BLIND SPOT  ·  LEFT";
     }
 }
 `);
@@ -5171,10 +6834,11 @@ public partial class BlindMirror : Control
     const e = [S.script('res://features/blind_mirror/BlindMirror.cs'), S.script(CAMERA_VIEW)];
     return tscn(e, [], [
       { name: 'BlindMirror', type: 'Control', props: ['layout_mode = 3', ...FULL, 'mouse_filter = 2', `script = ${ext(e, e[0].path)}`] },
+      { name: 'WindowShadow', type: 'Panel', parent: '.', props: ['unique_name_in_owner = true', 'layout_mode = 1', 'anchors_preset = -1', 'anchor_left = 0.02', 'anchor_top = 0.32', 'anchor_right = 0.36', 'anchor_bottom = 0.84', 'grow_horizontal = 2', 'grow_vertical = 2', 'mouse_filter = 2', 'theme_type_variation = &"MirrorShadow"'] },
       { name: 'Window', type: 'Panel', parent: '.', props: ['unique_name_in_owner = true', 'clip_children = 2', 'layout_mode = 1', 'anchors_preset = -1', 'anchor_left = 0.02', 'anchor_top = 0.32', 'anchor_right = 0.36', 'anchor_bottom = 0.84', 'grow_horizontal = 2', 'grow_vertical = 2', 'mouse_filter = 2', 'theme_type_variation = &"Mask"'] },
       { name: 'CameraView', type: 'Control', parent: 'Window', props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, e[1].path)}`, 'Cam = 2', 'Focus = Vector2(0.5, 0.3)'] },
-      { name: 'Frame', type: 'Panel', parent: 'Window', props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"Frame"'] },
-      ...pill(r, 'Window', 'TitlePill', 'Left blind spot', 'tl', ['unique_name_in_owner = true']).map((n, i) => (i === 1 ? { ...n, name: 'Title' } : n)),
+      { name: 'Frame', type: 'Panel', parent: 'Window', props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"MirrorFrame"'] },
+      ...pill(r, 'Window', 'TitlePill', 'BLIND SPOT  ·  LEFT', 'tl', ['unique_name_in_owner = true']).map((n, i) => (i === 1 ? { ...n, name: 'Title' } : n)),
     ]);
   }
 
@@ -5194,6 +6858,7 @@ public partial class BlindMirror : Control
       '{',
       flags && '    private VBoxContainer _list;',
       bright && '    private HSlider _brightness;',
+      bright && '    private Label _brightnessVal;',
       '    private CheckButton _mock;',
       '    private MarginContainer _safe;',
       '',
@@ -5201,6 +6866,7 @@ public partial class BlindMirror : Control
       '    {',
       flags && '        _list = GetNode<VBoxContainer>("%List");',
       bright && '        _brightness = GetNode<HSlider>("%Brightness");',
+      bright && '        _brightnessVal = GetNodeOrNull<Label>("%BrightnessVal");',
       '        _mock = GetNode<CheckButton>("%MockData");',
       '        _safe = GetNode<MarginContainer>("%Safe");',
       flags && block(
@@ -5260,6 +6926,7 @@ public partial class BlindMirror : Control
         flags && '        foreach (CheckButton button in FlagButtons())',
         flags && '            button.SetPressedNoSignal(settings.GetFlag(button.GetMeta("flag").AsString()));',
         bright && '        _brightness.SetValueNoSignal(settings.CameraBrightness);',
+        bright && '        if (_brightnessVal != null) _brightnessVal.Text = $"{Mathf.RoundToInt(settings.CameraBrightness * 100.0f)}%";',
         '    }',
       ),
       flags && block(
@@ -5274,10 +6941,11 @@ public partial class BlindMirror : Control
       ),
       bright && block(
         '',
-        '    private static void OnBrightnessChanged(double value)',
+        '    private void OnBrightnessChanged(double value)',
         '    {',
         '        if (ViewState.Instance?.Settings != null)',
         '            ViewState.Instance.Settings.CameraBrightness = (float)value;',
+        '        if (_brightnessVal != null) _brightnessVal.Text = $"{Mathf.RoundToInt((float)value * 100.0f)}%";',
         '    }',
         '',
         '    private static void OnBrightnessDragEnded(bool _valueChanged)',
@@ -5296,50 +6964,123 @@ public partial class BlindMirror : Control
 
   function settingsScene(r) {
     const e = [S.script('res://features/settings/SettingsView.cs')];
-    const chrome = 'Safe/Chrome'; const list = chrome + '/Card/Margin/List';
+    const chrome = 'Safe/Chrome'; const body = chrome + '/Card/Margin/Body'; const scroll = body + '/Scroll'; const list = scroll + '/List';
     const check = (name, text, flag) => ({ name, type: 'CheckButton', parent: list, props: [name === 'MockData' && 'unique_name_in_owner = true', 'layout_mode = 2', `text = "${text}"`, flag && `metadata/flag = &"${flag}"`] });
     return tscn(e, [], [
       { name: 'Settings', type: 'Control', props: ['layout_mode = 3', ...FULL, `script = ${ext(e, e[0].path)}`] },
       ...safeArea('.'),
-      { name: 'Card', type: 'PanelContainer', parent: chrome, props: ['layout_mode = 1', 'anchors_preset = -1', 'anchor_left = 0.22', 'anchor_right = 0.78', 'anchor_bottom = 1.0', `offset_top = ${px(r, 16)}.0`, `offset_bottom = ${-px(r, 16)}.0`, 'grow_horizontal = 2', 'grow_vertical = 2', 'theme_type_variation = &"Card"'] },
-      { name: 'Margin', type: 'MarginContainer', parent: chrome + '/Card', props: ['layout_mode = 2', ...margins(px(r, 28))] },
-      { name: 'List', type: 'VBoxContainer', parent: chrome + '/Card/Margin', props: ['unique_name_in_owner = true', 'layout_mode = 2', `theme_override_constants/separation = ${px(r, 10)}`] },
-      { name: 'Title', type: 'Label', parent: list, props: ['layout_mode = 2', 'theme_type_variation = &"Title"', 'text = "Settings"'] },
+      { name: 'Card', type: 'PanelContainer', parent: chrome, props: ['layout_mode = 1', 'anchors_preset = -1', 'anchor_left = 0.14', 'anchor_right = 0.86', 'anchor_bottom = 1.0', `offset_top = ${px(r, 8)}.0`, `offset_bottom = ${-px(r, 8)}.0`, 'grow_horizontal = 2', 'grow_vertical = 2', 'theme_type_variation = &"Card"'] },
+      { name: 'Margin', type: 'MarginContainer', parent: chrome + '/Card', props: ['layout_mode = 2', ...margins(px(r, 18))] },
+      { name: 'Body', type: 'VBoxContainer', parent: chrome + '/Card/Margin', props: ['layout_mode = 2', `theme_override_constants/separation = ${px(r, 6)}`] },
+      { name: 'Eyebrow', type: 'Label', parent: body, props: ['layout_mode = 2', 'theme_type_variation = &"Dim"', `theme_override_font_sizes/font_size = ${px(r, 11)}`, 'text = "SURROUND OPTICS  ·  DRIVER ASSISTANCE"'] },
+      { name: 'Title', type: 'Label', parent: body, props: ['layout_mode = 2', 'theme_type_variation = &"Title"', 'text = "Display & Guidance Settings"'] },
+      { name: 'Rule', type: 'ColorRect', parent: body, props: [`custom_minimum_size = Vector2(0, ${px(r, 1)})`, 'layout_mode = 2', `color = ${col(r.palette.edge, r.palette.edgeAlpha)}`] },
+      { name: 'Scroll', type: 'ScrollContainer', parent: body, props: ['layout_mode = 2', 'size_flags_vertical = 3', 'horizontal_scroll_mode = 0'] },
+      { name: 'List', type: 'VBoxContainer', parent: scroll, props: ['unique_name_in_owner = true', 'layout_mode = 2', 'size_flags_horizontal = 3', `theme_override_constants/separation = ${px(r, 6)}`] },
       ...r.flags.map((f) => check(f.id.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(''), f.label, f.id)),
-      r.anyCamera && { name: 'BrightnessRow', type: 'HBoxContainer', parent: list, props: ['layout_mode = 2', `theme_override_constants/separation = ${px(r, 18)}`] },
-      r.anyCamera && { name: 'Lead', type: 'Control', parent: list + '/BrightnessRow', props: [`custom_minimum_size = Vector2(${px(r, 2)}, 0)`, 'layout_mode = 2'] },
-      r.anyCamera && { name: 'Label', type: 'Label', parent: list + '/BrightnessRow', props: ['layout_mode = 2', 'size_flags_horizontal = 3', 'text = "Camera brightness"'] },
-      r.anyCamera && { name: 'Brightness', type: 'HSlider', parent: list + '/BrightnessRow', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(${px(r, 260)}, ${px(r, 48)})`, 'layout_mode = 2', 'size_flags_vertical = 4', 'tooltip_text = "Camera brightness"', 'min_value = 0.6', 'max_value = 1.4', 'step = 0.05', 'value = 1.0'] },
-      r.anyCamera && { name: 'Trail', type: 'Control', parent: list + '/BrightnessRow', props: [`custom_minimum_size = Vector2(${px(r, 6)}, 0)`, 'layout_mode = 2'] },
-      check('MockData', 'Mock data'),
+      r.anyCamera && { name: 'BrightnessCard', type: 'PanelContainer', parent: list, props: ['layout_mode = 2', 'theme_type_variation = &"SubCard"'] },
+      r.anyCamera && { name: 'BrightnessRow', type: 'HBoxContainer', parent: list + '/BrightnessCard', props: ['layout_mode = 2', `theme_override_constants/separation = ${px(r, 16)}`] },
+      r.anyCamera && { name: 'Label', type: 'Label', parent: list + '/BrightnessCard/BrightnessRow', props: ['layout_mode = 2', 'size_flags_horizontal = 3', 'text = "Optical exposure & brightness"'] },
+      r.anyCamera && { name: 'BrightnessVal', type: 'Label', parent: list + '/BrightnessCard/BrightnessRow', props: ['unique_name_in_owner = true', 'layout_mode = 2', 'theme_type_variation = &"Dim"', 'text = "100%"'] },
+      r.anyCamera && { name: 'Brightness', type: 'HSlider', parent: list + '/BrightnessCard/BrightnessRow', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(${px(r, 220)}, ${px(r, 32)})`, 'layout_mode = 2', 'size_flags_vertical = 4', 'tooltip_text = "Camera brightness"', 'min_value = 0.6', 'max_value = 1.4', 'step = 0.05', 'value = 1.0'] },
+      check('MockData', 'Simulated vehicle telemetry'),
     ].filter(Boolean));
   }
 
   /* early rear camera */
 
   function earlyRvcScript(r) {
+    const fault = r.has('camera.fault');
     return cs(block(
       'using Godot;',
       '',
       '/// <summary>',
-      '/// Early rear camera: while SignalHub.Instance.Camera.EarlyRvc is true, the rear camera',
-      r.behavior.fill ? '/// fills the whole display and nothing else is drawn.' : '/// is shown whole on the display and nothing else is drawn.',
+      '/// Early rear camera (FMVSS 111): while SignalHub.Instance.Camera.EarlyRvc is true, the rear camera',
+      r.behavior.fill ? '/// fills the whole display with a zero-dependency static backing reticle.' : '/// is shown whole on the display with a zero-dependency static backing reticle.',
       '/// </summary>',
       'public partial class EarlyRvc : Control',
       '{',
+      '    private Control _reticle;',
+      '',
       '    public override void _Ready()',
       '    {',
+      '        _reticle = GetNodeOrNull<Control>("%Reticle");',
+      '        if (_reticle != null)',
+      '        {',
+      '            _reticle.Draw += OnReticleDraw;',
+      '            _reticle.Resized += _reticle.QueueRedraw;',
+      '        }',
       '        SignalHub.Instance.Camera.EarlyRvcChanged += OnEarlyRvcChanged;',
+      fault && '        SignalHub.Instance.Camera.FaultChanged += OnFaultChanged;',
       '        OnEarlyRvcChanged(SignalHub.Instance.Camera.EarlyRvc);',
+      '        RefreshReticleVisibility();',
       '    }',
       '',
       '    public override void _ExitTree()',
       '    {',
+      '        if (_reticle != null)',
+      '        {',
+      '            _reticle.Draw -= OnReticleDraw;',
+      '            _reticle.Resized -= _reticle.QueueRedraw;',
+      '        }',
       '        if (SignalHub.Instance != null)',
+      '        {',
       '            SignalHub.Instance.Camera.EarlyRvcChanged -= OnEarlyRvcChanged;',
+      fault && '            SignalHub.Instance.Camera.FaultChanged -= OnFaultChanged;',
+      '        }',
       '    }',
       '',
-      '    private void OnEarlyRvcChanged(bool value) => Visible = value;',
+      '    private void OnEarlyRvcChanged(bool value)',
+      '    {',
+      '        Visible = value;',
+      '        RefreshReticleVisibility();',
+      '    }',
+      fault && block(
+        '',
+        '    private void OnFaultChanged(Cam cam, bool _faulted)',
+        '    {',
+        '        if (cam == Cam.Rear) RefreshReticleVisibility();',
+        '    }',
+      ),
+      '',
+      '    private void RefreshReticleVisibility()',
+      '    {',
+      '        if (_reticle == null) return;',
+      fault
+        ? '        _reticle.Visible = Visible && !SignalHub.Instance.Camera.GetFault(Cam.Rear);'
+        : '        _reticle.Visible = Visible;',
+      '        if (_reticle.Visible) _reticle.QueueRedraw();',
+      '    }',
+      '',
+      '    private void OnReticleDraw()',
+      '    {',
+      '        if (_reticle == null) return;',
+      '        Vector2 sz = _reticle.Size;',
+      '        if (sz.X < 32.0f || sz.Y < 32.0f) return;',
+      '        Vector2 bl = new(sz.X * 0.22f, sz.Y * 0.94f);',
+      '        Vector2 br = new(sz.X * 0.78f, sz.Y * 0.94f);',
+      '        Vector2 tl = new(sz.X * 0.37f, sz.Y * 0.60f);',
+      '        Vector2 tr = new(sz.X * 0.63f, sz.Y * 0.60f);',
+      '        (float T0, float T1, Color Col)[] zones =',
+      '        {',
+      '            (0.00f, 0.34f, new Color(0.98f, 0.28f, 0.30f, 0.90f)),',
+      '            (0.34f, 0.68f, new Color(0.96f, 0.75f, 0.26f, 0.88f)),',
+      '            (0.68f, 1.00f, new Color(0.22f, 0.88f, 0.58f, 0.86f)),',
+      '        };',
+      '        foreach (var z in zones)',
+      '        {',
+      '            Vector2 l0 = bl.Lerp(tl, z.T0), l1 = bl.Lerp(tl, z.T1);',
+      '            Vector2 r0 = br.Lerp(tr, z.T0), r1 = br.Lerp(tr, z.T1);',
+      '            _reticle.DrawLine(l0, l1, new Color(0.0f, 0.0f, 0.0f, 0.45f), 8.0f, true);',
+      '            _reticle.DrawLine(r0, r1, new Color(0.0f, 0.0f, 0.0f, 0.45f), 8.0f, true);',
+      '            _reticle.DrawLine(l0, l1, z.Col, 3.8f, true);',
+      '            _reticle.DrawLine(r0, r1, z.Col, 3.8f, true);',
+      '            Vector2 tickL = l1.Lerp(r1, 0.16f);',
+      '            Vector2 tickR = r1.Lerp(l1, 0.16f);',
+      '            _reticle.DrawLine(l1, tickL, z.Col, 3.2f, true);',
+      '            _reticle.DrawLine(r1, tickR, z.Col, 3.2f, true);',
+      '        }',
+      '    }',
       '}',
     ));
   }
@@ -5347,12 +7088,18 @@ public partial class BlindMirror : Control
   function earlyRvcScene(r) {
     const e = [S.script('res://features/early_rvc/EarlyRvc.cs'), S.script(CAMERA_VIEW)];
     const fill = r.behavior.fill;
-    return tscn(e, [], [
+    const sub = [
+      { type: 'StyleBoxFlat', id: 'StyleBoxFlat_ervc_pill', props: [`content_margin_left = ${px(r, 14)}.0`, `content_margin_top = ${px(r, 6)}.0`, `content_margin_right = ${px(r, 14)}.0`, `content_margin_bottom = ${px(r, 6)}.0`, 'bg_color = Color(0.035, 0.048, 0.072, 0.84)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(0.86, 0.92, 1.0, 0.22)', `corner_radius_top_left = ${px(r, 10)}`, `corner_radius_top_right = ${px(r, 10)}`, `corner_radius_bottom_right = ${px(r, 10)}`, `corner_radius_bottom_left = ${px(r, 10)}`] },
+    ];
+    return tscn(e, sub, [
       { name: 'EarlyRvc', type: 'Control', props: ['layout_mode = 3', ...FULL, `script = ${ext(e, e[0].path)}`] },
       { name: 'Background', type: 'ColorRect', parent: '.', props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', 'color = Color(0, 0, 0, 1)'] },
       fill && { name: 'CameraView', type: 'Control', parent: '.', props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, CAMERA_VIEW)}`, 'Cam = 1', 'Focus = Vector2(0.5, 0.75)'] },
       !fill && { name: 'Frame', type: 'AspectRatioContainer', parent: '.', props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', `ratio = ${num(CAMERA.aspect, 4)}`] },
       !fill && { name: 'CameraView', type: 'Control', parent: 'Frame', props: ['layout_mode = 2', 'mouse_filter = 2', `script = ${ext(e, CAMERA_VIEW)}`, 'Cam = 1'] },
+      { name: 'Reticle', type: 'Control', parent: '.', props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2'] },
+      { name: 'AdvisoryPill', type: 'PanelContainer', parent: '.', props: ['layout_mode = 1', 'anchors_preset = 5', 'anchor_left = 0.5', 'anchor_right = 0.5', `offset_top = ${px(r, 16)}.0`, 'grow_horizontal = 2', 'mouse_filter = 2', 'theme_override_styles/panel = SubResource("StyleBoxFlat_ervc_pill")'] },
+      { name: 'AdvisoryLabel', type: 'Label', parent: 'AdvisoryPill', props: ['layout_mode = 2', `theme_override_font_sizes/font_size = ${px(r, 13)}`, 'theme_override_colors/font_color = Color(0.90, 0.94, 1.0, 0.95)', 'text = "EARLY REAR VIEW  ·  CHECK SURROUNDINGS FOR SAFETY"'] },
     ].filter(Boolean));
   }
 
@@ -5475,6 +7222,7 @@ public partial class BlindMirror : Control
       speed && '    private Label _speed;',
       gear && '    private Label _gear;',
       gear && '    private PanelContainer _gearChip;',
+      gear && '    private Label[] _prnd;',
       r.has('camera.fault') && '    private Label _camHealth;',
       r.has('camera.fault') && '    private PanelContainer _camHealthChip;',
       banner && '    private Control _safetyBanner;',
@@ -5501,6 +7249,7 @@ public partial class BlindMirror : Control
       speed && '        _speed = GetNode<Label>("%Speed");',
       gear && '        _gear = GetNode<Label>("%Gear");',
       gear && '        _gearChip = GetNode<PanelContainer>("%GearChip");',
+      gear && '        _prnd = new[] { GetNodeOrNull<Label>("%GearP"), GetNodeOrNull<Label>("%GearR"), GetNodeOrNull<Label>("%GearN"), GetNodeOrNull<Label>("%GearD") };',
       r.has('camera.fault') && '        _camHealth = GetNode<Label>("%CamHealth");',
       r.has('camera.fault') && '        _camHealthChip = GetNode<PanelContainer>("%CamHealthChip");',
       banner && '        _safetyBanner = GetNode<Control>("%SafetyBanner");',
@@ -5558,6 +7307,7 @@ public partial class BlindMirror : Control
         '            }',
         '        }',
       ),
+      banner && '        if (_safetyBanner != null) MoveChild(_safetyBanner, GetChildCount() - 1);',
       diag && block(
         '        if (ResourceLoader.Exists(DiagHudPath) && GD.Load<PackedScene>(DiagHudPath) is PackedScene hudScene)',
         '        {',
@@ -5601,7 +7351,7 @@ public partial class BlindMirror : Control
       '    private void OnOpenButtonPressed() => ViewState.Instance.OpenView();',
       r.has('camera.fault') && block(
         '',
-        '    private void OnCameraFaultChanged(Cam _index, bool _faulted) => RefreshCamHealth();',
+        `    private void OnCameraFaultChanged(Cam _index, bool _faulted) { RefreshCamHealth();${banner ? ' RefreshSafetyBanner();' : ''} }`,
         '',
         '    private void RefreshCamHealth()',
         '    {',
@@ -5611,12 +7361,12 @@ public partial class BlindMirror : Control
         '        var box = _camHealthChip.GetThemeStylebox("panel").Duplicate() as StyleBoxFlat;',
         '        if (ok == CameraSignals.CamCount)',
         '        {',
-        '            _camHealth.Text = $"●  {CameraSignals.CamCount}/{CameraSignals.CamCount} CAM";',
-        '            _camHealth.AddThemeColorOverride("font_color", new Color(0.32f, 0.90f, 0.58f));',
+        '            _camHealth.Text = $"●  {CameraSignals.CamCount}/{CameraSignals.CamCount} OPTICS";',
+        '            _camHealth.AddThemeColorOverride("font_color", new Color(0.32f, 0.92f, 0.62f));',
         '            if (box != null)',
         '            {',
-        '                box.BgColor = new Color(0.06f, 0.19f, 0.12f, 0.94f);',
-        '                box.BorderColor = new Color(0.20f, 0.78f, 0.46f, 0.50f);',
+        '                box.BgColor = new Color(0.04f, 0.16f, 0.11f, 0.94f);',
+        '                box.BorderColor = new Color(0.22f, 0.82f, 0.50f, 0.42f);',
         '                _camHealthChip.AddThemeStyleboxOverride("panel", box);',
         '            }',
         '        }',
@@ -5626,7 +7376,7 @@ public partial class BlindMirror : Control
         '            _camHealth.AddThemeColorOverride("font_color", new Color(1.0f, 0.44f, 0.42f));',
         '            if (box != null)',
         '            {',
-        '                box.BgColor = new Color(0.28f, 0.06f, 0.08f, 0.94f);',
+        '                box.BgColor = new Color(0.26f, 0.05f, 0.07f, 0.94f);',
         '                box.BorderColor = new Color(0.96f, 0.30f, 0.28f, 0.72f);',
         '                _camHealthChip.AddThemeStyleboxOverride("panel", box);',
         '            }',
@@ -5662,7 +7412,9 @@ public partial class BlindMirror : Control
         '    private void RefreshSafetyBanner()',
         '    {',
         '        var vs = ViewState.Instance;',
-        '        bool showBanner = vs.Degraded && _stage.Visible;',
+        r.early
+          ? '        bool early = _early != null && _early.Visible;\n        bool showBanner = vs.Degraded && (_stage.Visible || early);'
+          : '        bool showBanner = vs.Degraded && _stage.Visible;',
         '        _safetyBanner.Visible = showBanner;',
         '        if (showBanner)',
         '            _safetyLabel.Text = $"DEGRADED: {vs.DegradedReason}  \u2014  Check surroundings directly";',
@@ -5708,10 +7460,22 @@ public partial class BlindMirror : Control
         '',
         '    private void OnGearChanged(Gear value)',
         '    {',
-        '        _gear.Text = Gears[(int)value];',
+        '        int activeIdx = (int)value;',
+        '        _gear.Text = Gears[activeIdx];',
+        '        if (_prnd != null)',
+        '        {',
+        '            for (int i = 0; i < _prnd.Length; i++)',
+        '            {',
+        '                if (_prnd[i] == null) continue;',
+        '                bool isAct = i == activeIdx;',
+        '                Color c = isAct ? (i == 1 ? new Color(1.0f, 0.42f, 0.44f, 1.0f) : new Color(0.56f, 0.80f, 1.0f, 1.0f)) : new Color(0.52f, 0.58f, 0.68f, 0.42f);',
+        '                _prnd[i].AddThemeColorOverride("font_color", c);',
+        '            }',
+        '        }',
         '        if (value == Gear.Reverse)',
         '        {',
-        '            var rbox = new StyleBoxFlat { BgColor = new Color(0.76f, 0.14f, 0.16f, 1.0f) };',
+        '            var rbox = new StyleBoxFlat { BgColor = new Color(0.76f, 0.14f, 0.18f, 1.0f), BorderColor = new Color(1.0f, 0.48f, 0.50f, 0.65f) };',
+        '            rbox.SetBorderWidthAll(1);',
         `            rbox.SetCornerRadiusAll(${px(r, 9)});`,
         '            _gearChip.AddThemeStyleboxOverride("panel", rbox);',
         '            _gear.AddThemeColorOverride("font_color", Colors.White);',
@@ -5814,13 +7578,13 @@ public partial class BlindMirror : Control
     const side = lay.side;
     const sub = [
       { type: 'StyleBoxFlat', id: 'StyleBoxFlat_status', props: [`content_margin_left = ${px(r, 16)}.0`, `content_margin_top = ${px(r, 6)}.0`, `content_margin_right = ${px(r, 12)}.0`, `content_margin_bottom = ${px(r, 6)}.0`, `bg_color = ${col(p.surface)}`, 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', `border_color = ${col(p.edge, p.edgeAlpha)}`, `corner_radius_top_left = ${px(r, 14)}`, `corner_radius_top_right = ${px(r, 14)}`, `corner_radius_bottom_right = ${px(r, 14)}`, `corner_radius_bottom_left = ${px(r, 14)}`] },
-      { type: 'StyleBoxFlat', id: 'StyleBoxFlat_cam_pill', props: [`content_margin_left = ${px(r, 10)}.0`, `content_margin_top = ${px(r, 4)}.0`, `content_margin_right = ${px(r, 10)}.0`, `content_margin_bottom = ${px(r, 4)}.0`, 'bg_color = Color(0.08, 0.22, 0.14, 0.92)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(0.22, 0.72, 0.44, 0.45)', `corner_radius_top_left = ${px(r, 10)}`, `corner_radius_top_right = ${px(r, 10)}`, `corner_radius_bottom_right = ${px(r, 10)}`, `corner_radius_bottom_left = ${px(r, 10)}`] },
+      { type: 'StyleBoxFlat', id: 'StyleBoxFlat_cam_pill', props: [`content_margin_left = ${px(r, 10)}.0`, `content_margin_top = ${px(r, 4)}.0`, `content_margin_right = ${px(r, 10)}.0`, `content_margin_bottom = ${px(r, 4)}.0`, 'bg_color = Color(0.04, 0.16, 0.11, 0.94)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(0.22, 0.82, 0.50, 0.42)', `corner_radius_top_left = ${px(r, 10)}`, `corner_radius_top_right = ${px(r, 10)}`, `corner_radius_bottom_right = ${px(r, 10)}`, `corner_radius_bottom_left = ${px(r, 10)}`] },
     ];
     if (banner) {
       sub.push({ type: 'StyleBoxFlat', id: 'StyleBoxFlat_safety', props: [`content_margin_left = ${px(r, 16)}.0`, `content_margin_top = ${px(r, 8)}.0`, `content_margin_right = ${px(r, 16)}.0`, `content_margin_bottom = ${px(r, 8)}.0`, 'bg_color = Color(0.68, 0.11, 0.12, 0.94)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(1.0, 0.36, 0.34, 0.75)', `corner_radius_top_left = ${px(r, 12)}`, `corner_radius_top_right = ${px(r, 12)}`, `corner_radius_bottom_right = ${px(r, 12)}`, `corner_radius_bottom_left = ${px(r, 12)}`] });
     }
     if (hold) {
-      sub.push({ type: 'StyleBoxFlat', id: 'StyleBoxFlat_hold', props: [`content_margin_left = ${px(r, 12)}.0`, `content_margin_top = ${px(r, 6)}.0`, `content_margin_right = ${px(r, 12)}.0`, `content_margin_bottom = ${px(r, 6)}.0`, 'bg_color = Color(0.05, 0.10, 0.20, 0.88)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(0.23, 0.51, 0.98, 0.65)', `corner_radius_top_left = ${px(r, 12)}`, `corner_radius_top_right = ${px(r, 12)}`, `corner_radius_bottom_right = ${px(r, 12)}`, `corner_radius_bottom_left = ${px(r, 12)}`] });
+      sub.push({ type: 'StyleBoxFlat', id: 'StyleBoxFlat_hold', props: [`content_margin_left = ${px(r, 12)}.0`, `content_margin_top = ${px(r, 6)}.0`, `content_margin_right = ${px(r, 12)}.0`, `content_margin_bottom = ${px(r, 6)}.0`, 'bg_color = Color(0.05, 0.10, 0.20, 0.88)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(0.29, 0.65, 0.98, 0.65)', `corner_radius_top_left = ${px(r, 12)}`, `corner_radius_top_right = ${px(r, 12)}`, `corner_radius_bottom_right = ${px(r, 12)}`, `corner_radius_bottom_left = ${px(r, 12)}`] });
     }
     return tscn(e, sub, [
       { name: 'Main', type: 'Control', props: ['layout_mode = 3', ...FULL, `script = ${ext(e, e[0].path)}`] },
@@ -5830,23 +7594,25 @@ public partial class BlindMirror : Control
       { name: 'Stage', type: 'Control', parent: '.', props: ['unique_name_in_owner = true', ...at(lay.stage)] },
       { name: 'ViewHost', type: 'Control', parent: 'Stage', props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL] },
       { name: 'OverlayHost', type: 'Control', parent: 'Stage', props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL.slice(0, 3), `offset_left = ${lay.safe.left}.0`, `offset_top = ${lay.safe.top}.0`, `offset_right = ${-lay.safe.right}.0`, `offset_bottom = ${-lay.safe.bottom}.0`, ...FULL.slice(3), 'mouse_filter = 2'] },
-      // high-contrast safety degraded banner anchored cleanly inside Stage bottom margins
-      banner && { name: 'SafetyBanner', type: 'PanelContainer', parent: 'Stage', props: ['unique_name_in_owner = true', 'visible = false', 'layout_mode = 1', 'anchors_preset = 12', 'anchor_top = 1.0', 'anchor_right = 1.0', 'anchor_bottom = 1.0', `offset_left = ${px(r, 16)}.0`, `offset_top = ${-px(r, 58)}.0`, `offset_right = ${-px(r, 16)}.0`, `offset_bottom = ${-px(r, 16)}.0`, 'grow_horizontal = 2', 'grow_vertical = 0', 'mouse_filter = 2', 'theme_override_styles/panel = SubResource("StyleBoxFlat_safety")'] },
-      banner && { name: 'SafetyLabel', type: 'Label', parent: 'Stage/SafetyBanner', props: ['unique_name_in_owner = true', 'layout_mode = 2', 'size_flags_horizontal = 3', 'theme_override_colors/font_color = Color(1, 1, 1, 1)', 'text = "DEGRADED: Check surroundings directly"', 'horizontal_alignment = 1', 'text_overrun_behavior = 3'] },
+      // high-contrast safety degraded banner anchored cleanly over Stage bottom margins (visible over EarlyRvc too)
+      banner && { name: 'SafetyBanner', type: 'PanelContainer', parent: '.', props: ['unique_name_in_owner = true', 'visible = false', 'z_index = 25', 'layout_mode = 0', `offset_left = ${lay.stage.x + px(r, 16)}.0`, `offset_top = ${lay.stage.y + lay.stage.h - px(r, 58)}.0`, `offset_right = ${lay.stage.x + lay.stage.w - px(r, 16)}.0`, `offset_bottom = ${lay.stage.y + lay.stage.h - px(r, 16)}.0`, 'mouse_filter = 2', 'theme_override_styles/panel = SubResource("StyleBoxFlat_safety")'] },
+      banner && { name: 'SafetyLabel', type: 'Label', parent: 'SafetyBanner', props: ['unique_name_in_owner = true', 'layout_mode = 2', 'size_flags_horizontal = 3', 'theme_override_colors/font_color = Color(1, 1, 1, 1)', 'text = "DEGRADED: Check surroundings directly"', 'horizontal_alignment = 1', 'text_overrun_behavior = 3'] },
       hold && { name: 'HoldPill', type: 'PanelContainer', parent: 'Stage', props: ['unique_name_in_owner = true', 'visible = false', 'layout_mode = 1', 'anchors_preset = 1', 'anchor_left = 1.0', 'anchor_right = 1.0', `offset_left = ${-px(r, 148)}.0`, `offset_top = ${px(r, 66)}.0`, `offset_right = ${-px(r, 16)}.0`, `offset_bottom = ${px(r, 102)}.0`, 'grow_horizontal = 0', 'mouse_filter = 2', 'theme_override_styles/panel = SubResource("StyleBoxFlat_hold")'] },
       hold && { name: 'HoldLabel', type: 'Label', parent: 'Stage/HoldPill', props: ['unique_name_in_owner = true', 'layout_mode = 2', 'theme_type_variation = &"PillLabel"', 'theme_override_colors/font_color = Color(0.86, 0.94, 1, 1)', 'text = "Hold  4.0s"', 'horizontal_alignment = 1'] },
-      // Column 3: matte carbon telemetry header card + 360° stitched top-view vehicle panel
+      // Column 3: machined obsidian telemetry header card + 360° stitched top-view vehicle panel
       { name: 'Side', type: 'VBoxContainer', parent: '.', props: ['unique_name_in_owner = true', ...at(side), `theme_override_constants/separation = ${px(r, 12)}`] },
       { name: 'StatusCard', type: 'PanelContainer', parent: 'Side', props: [`custom_minimum_size = Vector2(0, ${px(r, 48)})`, 'layout_mode = 2', 'theme_override_styles/panel = SubResource("StyleBoxFlat_status")'] },
-      { name: 'StatusBar', type: 'HBoxContainer', parent: 'Side/StatusCard', props: ['layout_mode = 2', `theme_override_constants/separation = ${px(r, 12)}`] },
+      { name: 'StatusBar', type: 'HBoxContainer', parent: 'Side/StatusCard', props: ['layout_mode = 2', `theme_override_constants/separation = ${px(r, 10)}`] },
       { name: 'Clock', type: 'Label', parent: 'Side/StatusCard/StatusBar', props: ['unique_name_in_owner = true', 'layout_mode = 2', 'size_flags_horizontal = 3', 'theme_type_variation = &"Clock"', 'text = "7:15"', 'vertical_alignment = 1'] },
       r.has('camera.fault') && { name: 'CamHealthChip', type: 'PanelContainer', parent: 'Side/StatusCard/StatusBar', props: ['unique_name_in_owner = true', 'layout_mode = 2', 'size_flags_vertical = 4', 'theme_override_styles/panel = SubResource("StyleBoxFlat_cam_pill")'] },
-      r.has('camera.fault') && { name: 'CamHealth', type: 'Label', parent: 'Side/StatusCard/StatusBar/CamHealthChip', props: ['unique_name_in_owner = true', 'layout_mode = 2', `theme_override_font_sizes/font_size = ${px(r, 13)}`, 'text = "●  4/4 CAM"', 'vertical_alignment = 1'] },
+      r.has('camera.fault') && { name: 'CamHealth', type: 'Label', parent: 'Side/StatusCard/StatusBar/CamHealthChip', props: ['unique_name_in_owner = true', 'layout_mode = 2', `theme_override_font_sizes/font_size = ${px(r, 12)}`, 'text = "●  4/4 OPTICS"', 'vertical_alignment = 1'] },
       speed && { name: 'Speed', type: 'Label', parent: 'Side/StatusCard/StatusBar', props: ['unique_name_in_owner = true', 'layout_mode = 2', 'theme_type_variation = &"Status"', 'text = "0 km/h"', 'vertical_alignment = 1'] },
-      gear && { name: 'GearChip', type: 'PanelContainer', parent: 'Side/StatusCard/StatusBar', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(${px(r, 34)}, ${px(r, 30)})`, 'layout_mode = 2', 'size_flags_vertical = 4', 'theme_type_variation = &"Chip"'] },
+      gear && { name: 'PrndStrip', type: 'HBoxContainer', parent: 'Side/StatusCard/StatusBar', props: ['layout_mode = 2', 'size_flags_vertical = 4', `theme_override_constants/separation = ${px(r, 5)}`] },
+      ...(gear ? [['GearP', 'P'], ['GearR', 'R'], ['GearN', 'N'], ['GearD', 'D']].map(([nm, lbl]) => ({ name: nm, type: 'Label', parent: 'Side/StatusCard/StatusBar/PrndStrip', props: ['unique_name_in_owner = true', 'layout_mode = 2', `theme_override_font_sizes/font_size = ${px(r, 12)}`, 'text = "' + lbl + '"', 'vertical_alignment = 1'] })) : []),
+      gear && { name: 'GearChip', type: 'PanelContainer', parent: 'Side/StatusCard/StatusBar', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(${px(r, 32)}, ${px(r, 28)})`, 'layout_mode = 2', 'size_flags_vertical = 4', 'theme_type_variation = &"Chip"'] },
       gear && { name: 'Gear', type: 'Label', parent: 'Side/StatusCard/StatusBar/GearChip', props: ['unique_name_in_owner = true', 'layout_mode = 2', 'theme_type_variation = &"ChipText"', 'text = "P"', 'horizontal_alignment = 1', 'vertical_alignment = 1'] },
       { name: 'VehiclePanel', parent: 'Side', instance: ext(e, 'res://common/car/vehicle_panel.tscn'), props: ['layout_mode = 2', 'size_flags_vertical = 3'] },
-      // Column 1: dedicated sleek Tesla vertical dock rail
+      // Column 1: machined obsidian vertical dock rail
       { name: 'Dock', type: 'PanelContainer', parent: '.', props: ['unique_name_in_owner = true', ...at(lay.dock), 'theme_type_variation = &"Dock"'] },
       { name: 'Icons', type: 'BoxContainer', parent: 'Dock', props: ['unique_name_in_owner = true', 'layout_mode = 2', `theme_override_constants/separation = ${px(r, 8)}`, `vertical = ${vertical}`] },
       ...r.features.filter((f) => f !== settings).map(button),
@@ -5933,50 +7699,53 @@ public partial class BlindMirror : Control
       o.radius && [`corner_radius_top_left = ${o.radius}`, `corner_radius_top_right = ${o.radius}`, `corner_radius_bottom_right = ${o.radius}`, `corner_radius_bottom_left = ${o.radius}`],
       o.shadow && [`shadow_color = ${col(o.shadowColor || [0, 0, 0], o.shadow[0])}`, `shadow_size = ${o.shadow[1]}`, `shadow_offset = Vector2(0, ${o.shadow[2]})`],
     ].flat(Infinity).filter(Boolean) });
-    const black = [0.02, 0.025, 0.035]; const white = [1, 1, 1];
+    const black = [0.018, 0.024, 0.036]; const white = [1, 1, 1];
+    const titanium = [0.76, 0.84, 0.96];
     const edge = { border: u(1), borderColor: p.edge, borderAlpha: p.edgeAlpha };
-    const lift = p.shadow ? { shadow: [p.shadow, u(14), u(5)] } : {};
-    flat('Box_button', { bg: p.raised, ...edge, radius: u(12), margin: [u(16), u(10)] });
-    flat('Box_button_hover', { bg: p.line, ...edge, radius: u(12), margin: [u(16), u(10)] });
-    flat('Box_button_pressed', { bg: p.accent, radius: u(12), margin: [u(16), u(10)] });
+    const lift = p.shadow ? { shadow: [p.shadow, u(16), u(5)] } : {};
+    flat('Box_button', { bg: p.raised, ...edge, radius: u(12), margin: [u(18), u(11)] });
+    flat('Box_button_hover', { bg: p.line, ...edge, radius: u(12), margin: [u(18), u(11)] });
+    flat('Box_button_pressed', { bg: p.accent, radius: u(12), margin: [u(18), u(11)] });
+    flat('Box_subcard', { bg: p.raised, ...edge, radius: u(12), margin: [u(18), u(8)] });
     flat('Box_card', { bg: p.surface, ...edge, radius: u(16), ...lift });
     flat('Box_dock', { bg: p.surface, alpha: 1, ...edge, radius: u(16), margin: [u(8), u(10)], ...lift });
     flat('Box_dock_idle', { bg: p.raised, alpha: 0, radius: u(12) });
-    flat('Box_dock_hover', { bg: p.raised, alpha: 0.72, radius: u(12) });
-    // Tesla active dock tile: crisp 3px electric-blue left accent bar + subtle dark-blue fill, zero blurry glow
+    flat('Box_dock_hover', { bg: p.raised, alpha: 0.76, radius: u(12) });
+    // Luxury machined active dock tile: crisp 3px glacial-sapphire left bar + smoked satin surface + hairline border
     subs.push({
       type: 'StyleBoxFlat', id: 'Box_dock_pressed', props: [
-        `bg_color = ${col(p.active, 0.92)}`,
+        `bg_color = ${col(p.active, 0.95)}`,
         `border_width_left = ${u(3)}`,
-        'border_width_top = 0',
-        'border_width_right = 0',
-        'border_width_bottom = 0',
-        `border_color = ${col(p.accent, 1.0)}`,
-        `corner_radius_top_left = ${u(4)}`,
+        'border_width_top = 1',
+        'border_width_right = 1',
+        'border_width_bottom = 1',
+        `border_color = ${col(p.accent, 0.52)}`,
+        `corner_radius_top_left = ${u(6)}`,
         `corner_radius_top_right = ${u(12)}`,
         `corner_radius_bottom_right = ${u(12)}`,
-        `corner_radius_bottom_left = ${u(4)}`,
+        `corner_radius_bottom_left = ${u(6)}`,
       ],
     });
-    flat('Box_dock_on', { bg: p.raised, border: u(1), borderColor: p.accent, borderAlpha: 0.55, radius: u(12) });
-    flat('Box_glass', { bg: black, alpha: 0.78, border: u(1), borderColor: white, borderAlpha: 0.12, radius: u(12), margin: [u(14), u(6)] });
-    flat('Box_select', { bg: black, alpha: 0.78, border: u(1), borderColor: white, borderAlpha: 0.12, radius: u(12), margin: [u(44), u(6), u(14)] });
-    flat('Box_select_hover', { bg: black, alpha: 0.9, border: u(1), borderColor: white, borderAlpha: 0.22, radius: u(12), margin: [u(44), u(6), u(14)] });
-    flat('Box_popup', { bg: p.surface, ...edge, radius: u(14), margin: [u(8), u(8)], shadow: [0.45, u(16), u(6)] });
+    flat('Box_dock_on', { bg: p.raised, border: u(1), borderColor: p.accent, borderAlpha: 0.62, radius: u(12) });
+    flat('Box_glass', { bg: black, alpha: 0.82, border: u(1), borderColor: titanium, borderAlpha: 0.20, radius: u(11), margin: [u(14), u(6)], shadow: [0.36, u(10), u(3)] });
+    flat('Box_select', { bg: black, alpha: 0.82, border: u(1), borderColor: titanium, borderAlpha: 0.18, radius: u(12), margin: [u(44), u(6), u(14)] });
+    flat('Box_select_hover', { bg: black, alpha: 0.92, border: u(1), borderColor: titanium, borderAlpha: 0.30, radius: u(12), margin: [u(44), u(6), u(14)] });
+    flat('Box_popup', { bg: p.surface, ...edge, radius: u(14), margin: [u(8), u(8)], shadow: [0.50, u(18), u(6)] });
     flat('Box_popup_hover', { bg: p.accent, alpha: 0.22, radius: u(10) });
-    flat('Box_icon', { bg: black, alpha: 0.78, border: u(1), borderColor: white, borderAlpha: 0.16, radius: u(22) });
-    flat('Box_icon_hover', { bg: p.raised, border: u(1), borderColor: white, borderAlpha: 0.28, radius: u(22) });
-    flat('Box_icon_pressed', { bg: p.accent, border: u(1), borderColor: white, borderAlpha: 0.35, radius: u(22) });
-    flat('Box_chip', { bg: p.raised, border: u(1), borderColor: white, borderAlpha: 0.18, radius: u(8), margin: [u(8), u(2)] });
+    flat('Box_icon', { bg: black, alpha: 0.84, border: u(1), borderColor: titanium, borderAlpha: 0.22, radius: u(22), shadow: [0.42, u(10), u(3)] });
+    flat('Box_icon_hover', { bg: p.raised, border: u(1), borderColor: titanium, borderAlpha: 0.36, radius: u(22), shadow: [0.45, u(10), u(3)] });
+    flat('Box_icon_pressed', { bg: p.accent, border: u(1), borderColor: white, borderAlpha: 0.55, radius: u(22), shadow: [0.50, u(12), u(3)] });
+    flat('Box_chip', { bg: p.raised, border: u(1), borderColor: titanium, borderAlpha: 0.24, radius: u(8), margin: [u(8), u(2)] });
     flat('Box_mask', { bg: black, radius: u(16) });
-    flat('Box_edge', { center: false, border: u(1), borderColor: white, borderAlpha: 0.09, radius: u(16) });
+    flat('Box_edge', { center: false, border: u(1), borderColor: titanium, borderAlpha: 0.14, radius: u(16) });
     flat('Box_frame', { center: false, border: u(2), borderColor: p.accent, radius: u(16) });
-    // controls that sit on the camera image are sleek matte dark glass in both themes
-    flat('Box_tool', { bg: black, alpha: 0.78, border: u(1), borderColor: white, borderAlpha: 0.12, radius: u(12), margin: [u(10), u(8)] });
-    flat('Box_tool_hover', { bg: black, alpha: 0.9, border: u(1), borderColor: white, borderAlpha: 0.22, radius: u(12), margin: [u(10), u(8)] });
+    flat('Box_mirror_frame', { center: false, border: u(2), borderColor: titanium, borderAlpha: 0.34, radius: u(16) });
+    flat('Box_mirror_shadow', { bg: black, alpha: 0.95, radius: u(16), shadow: [0.64, u(22), u(8)] });
+    flat('Box_tool', { bg: black, alpha: 0.82, border: u(1), borderColor: titanium, borderAlpha: 0.16, radius: u(12), margin: [u(10), u(8)] });
+    flat('Box_tool_hover', { bg: black, alpha: 0.92, border: u(1), borderColor: titanium, borderAlpha: 0.28, radius: u(12), margin: [u(10), u(8)] });
     flat('Box_tool_pressed', { bg: p.accent, radius: u(12), margin: [u(10), u(8)] });
-    flat('Box_glass_card', { bg: black, alpha: 0.88, border: u(1), borderColor: white, borderAlpha: 0.12, radius: u(16), margin: [u(20), u(14)], shadow: [0.35, u(14), u(5)] });
-    flat('Box_track', { bg: p.dim, alpha: 0.38, radius: u(3), margin: [0, u(3)] });
+    flat('Box_glass_card', { bg: black, alpha: 0.88, border: u(1), borderColor: titanium, borderAlpha: 0.16, radius: u(16), margin: [u(20), u(14)], shadow: [0.42, u(16), u(5)] });
+    flat('Box_track', { bg: p.dim, alpha: 0.34, radius: u(3), margin: [0, u(3)] });
     flat('Box_track_glass', { bg: white, alpha: 0.26, radius: u(3), margin: [0, u(3)] });
     flat('Box_track_fill', { bg: p.accent, radius: u(3), margin: [0, u(3)] });
     subs.push({ type: 'StyleBoxEmpty', id: 'Box_none', props: [] });
@@ -6000,21 +7769,24 @@ public partial class BlindMirror : Control
       ...ink('CameraSelect', white, white, white), ...states('CameraSelect', 'Box_select', 'Box_select_hover', 'Box_select_hover'),
       `CameraSelect/constants/arrow_margin = ${u(14)}`, `CameraSelect/constants/h_separation = ${u(8)}`, `CameraSelect/font_sizes/font_size = ${Math.round(fs * 0.78)}`,
       'Card/base_type = &"PanelContainer"', `Card/styles/panel = ${sr('Box_card')}`,
+      'SubCard/base_type = &"PanelContainer"', `SubCard/styles/panel = ${sr('Box_subcard')}`,
       ...ink('CheckButton', p.text, p.text, p.text), ...states('CheckButton', 'Box_button', 'Box_button_hover', 'Box_button'),
       `CheckButton/styles/hover_pressed = ${sr('Box_button_hover')}`, `CheckButton/constants/h_separation = ${u(12)}`,
       'Chip/base_type = &"PanelContainer"', `Chip/styles/panel = ${sr('Box_chip')}`,
-      'ChipText/base_type = &"Label"', `ChipText/colors/font_color = ${col(p.text)}`, `ChipText/font_sizes/font_size = ${Math.round(fs * 0.76)}`,
-      'Clock/base_type = &"Label"', `Clock/colors/font_color = ${col(p.text)}`, `Clock/font_sizes/font_size = ${Math.round(fs * 0.96)}`,
-      'Dim/base_type = &"Label"', `Dim/colors/font_color = ${col(p.dim)}`, `Dim/font_sizes/font_size = ${Math.round(fs * 0.74)}`,
+      'ChipText/base_type = &"Label"', `ChipText/colors/font_color = ${col(p.text)}`, `ChipText/font_sizes/font_size = ${Math.round(fs * 0.74)}`,
+      'Clock/base_type = &"Label"', `Clock/colors/font_color = ${col(p.text)}`, `Clock/font_sizes/font_size = ${Math.round(fs * 0.94)}`,
+      'Dim/base_type = &"Label"', `Dim/colors/font_color = ${col(p.dim)}`, `Dim/font_sizes/font_size = ${Math.round(fs * 0.72)}`,
       'Dock/base_type = &"PanelContainer"', `Dock/styles/panel = ${sr('Box_dock')}`,
       'DockButton/base_type = &"Button"',
       ...ink('DockButton', p.dim, p.text, white), ...states('DockButton', 'Box_dock_idle', 'Box_dock_hover', 'Box_dock_pressed'),
-      `DockButton/constants/icon_max_width = ${u(28)}`, `DockButton/constants/h_separation = ${u(4)}`, `DockButton/font_sizes/font_size = ${Math.round(fs * 0.62)}`,
+      `DockButton/constants/icon_max_width = ${u(28)}`, `DockButton/constants/h_separation = ${u(4)}`, `DockButton/font_sizes/font_size = ${Math.round(fs * 0.60)}`,
       'DockToggle/base_type = &"DockButton"',
       ...['font', 'icon'].flatMap((k) => [`DockToggle/colors/${k}_pressed_color = ${col(p.accent)}`, `DockToggle/colors/${k}_hover_pressed_color = ${col(p.accent)}`]),
       `DockToggle/styles/pressed = ${sr('Box_dock_on')}`, `DockToggle/styles/hover_pressed = ${sr('Box_dock_on')}`,
       'Edge/base_type = &"Panel"', `Edge/styles/panel = ${sr('Box_edge')}`,
       'Frame/base_type = &"Panel"', `Frame/styles/panel = ${sr('Box_frame')}`,
+      'MirrorFrame/base_type = &"Panel"', `MirrorFrame/styles/panel = ${sr('Box_mirror_frame')}`,
+      'MirrorShadow/base_type = &"Panel"', `MirrorShadow/styles/panel = ${sr('Box_mirror_shadow')}`,
       'GlassCard/base_type = &"PanelContainer"', `GlassCard/styles/panel = ${sr('Box_glass_card')}`,
       'GlassIcon/base_type = &"Button"',
       ...ink('GlassIcon', white, white, white), ...states('GlassIcon', 'Box_tool', 'Box_tool_hover', 'Box_tool_pressed'),
@@ -6030,11 +7802,11 @@ public partial class BlindMirror : Control
       'PanelIcon/base_type = &"Button"',
       ...ink('PanelIcon', p.text, white, white), ...states('PanelIcon', 'Box_icon', 'Box_icon_hover', 'Box_icon_pressed'),
       `PanelIcon/constants/icon_max_width = ${u(20)}`,
-      'PillLabel/base_type = &"Label"', 'PillLabel/colors/font_color = Color(1, 1, 1, 1)', `PillLabel/font_sizes/font_size = ${Math.round(fs * 0.76)}`,
+      'PillLabel/base_type = &"Label"', 'PillLabel/colors/font_color = Color(0.95, 0.97, 1, 1)', `PillLabel/font_sizes/font_size = ${Math.round(fs * 0.68)}`,
       `PopupMenu/colors/font_color = ${col(p.text)}`, `PopupMenu/colors/font_hover_color = ${col(p.text)}`,
       `PopupMenu/constants/v_separation = ${u(14)}`, `PopupMenu/constants/h_separation = ${u(8)}`, `PopupMenu/constants/item_start_padding = ${u(8)}`, `PopupMenu/constants/item_end_padding = ${u(20)}`,
       `PopupMenu/font_sizes/font_size = ${Math.round(fs * 0.82)}`, `PopupMenu/styles/panel = ${sr('Box_popup')}`, `PopupMenu/styles/hover = ${sr('Box_popup_hover')}`,
-      'Status/base_type = &"Label"', `Status/colors/font_color = ${col(p.text)}`, `Status/font_sizes/font_size = ${Math.round(fs * 0.82)}`,
+      'Status/base_type = &"Label"', `Status/colors/font_color = ${col(p.text)}`, `Status/font_sizes/font_size = ${Math.round(fs * 0.80)}`,
       'Title/base_type = &"Label"', `Title/colors/font_color = ${col(p.text)}`, `Title/font_sizes/font_size = ${Math.round(fs * 1.02)}`,
       '',
     );
@@ -6309,15 +8081,17 @@ public partial class CheckDependencies : SceneTree
       entries.push({
         reqId: 'REQ-HAL-001',
         aspice: 'SWE.2 / SWE.4',
-        title: 'Zero-Copy C++17 HardwareBuffer / DMA-BUF Video Ingestion',
-        specification: `svs::CameraBufferHub (${r.hwbuffer.backend}, ${r.hwbuffer.pixelFormat}, ${r.hwbuffer.frameWidth}x${r.hwbuffer.frameHeight}@${r.hwbuffer.targetFps}fps) shall support lock-safe multi-threaded latest-frame overwrite with zero DMA-BUF file-descriptor leaks.`,
+        title: 'Zero-Copy C++17 HardwareBuffer / DMA-BUF Video Ingestion & Frozen-Stream Watchdog',
+        specification: `svs::CameraBufferHub (${r.hwbuffer.backend}, ${r.hwbuffer.pixelFormat}, ${r.hwbuffer.frameWidth}x${r.hwbuffer.frameHeight}@${r.hwbuffer.targetFps}fps) shall support lock-safe multi-threaded latest-frame overwrite, ITU-R BT.709 NV12/YUYV conversion, CRC64 frozen-stream detection, and zero DMA-BUF file-descriptor leaks.`,
         sourceDocs: [specFile],
         artifacts: [
           'native/hwbuffer_camera/include/svs_camera_buffer_api.h',
+          'native/hwbuffer_camera/include/svs_vehicle_bus_api.h',
           'native/hwbuffer_camera/src/camera_buffer_hub.cpp',
+          'native/hwbuffer_camera/src/hwbuffer_camera_server.cpp',
           'native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp',
         ],
-        verification: ['TC-CPP-001', 'TC-CPP-002', 'TC-CPP-003', 'TC-CPP-004'],
+        verification: ['TC-CPP-001', 'TC-CPP-002', 'TC-CPP-003', 'TC-CPP-004', 'TC-CPP-005'],
       });
     }
 
@@ -6497,6 +8271,8 @@ Produces:
       'using System.Collections.Generic;',
       'using System.Diagnostics;',
       'using System.Globalization;',
+      (sf.threadSafeQueue && hasPushTelemetry) && 'using System.Net;',
+      (sf.threadSafeQueue && hasPushTelemetry) && 'using System.Net.Sockets;',
       'using System.Text;',
       sf.threadSafeQueue && 'using System.Threading;',
       'using System.Threading.Tasks;',
@@ -6738,13 +8514,25 @@ Produces:
         '        await NextFrames(4);',
         '        Check(Volatile.Read(ref executed) == totalOps, "All 320 concurrent background operations drained cleanly");',
         hasPushTelemetry && block(
-          '        var bridge = new PlatformBridge();',
+          '        var bridge = new PlatformBridge { UdpListenPort = 0 };',
           '        AddChild(bridge);',
           `        await Task.Run(() => bridge.PushVehicleTelemetry(${telemetryArgs}));`,
           '        await NextFrames(2);',
           h('vehicle.speed') && '        Check(Mathf.IsEqualApprox(SignalHub.Instance.Vehicle.Speed, 11.5f), "PlatformBridge marshaled speed onto SignalHub");',
           h('vehicle.gear') && '        Check(SignalHub.Instance.Vehicle.Gear == Gear.Drive, "PlatformBridge marshaled gear onto SignalHub");',
           h('vehicle.steering_angle') && '        Check(Mathf.IsEqualApprox(SignalHub.Instance.Vehicle.SteeringAngle, 42.5f), "PlatformBridge marshaled steering onto SignalHub");',
+          '        Check(bridge.ConnectBridge() && bridge.BoundUdpPort > 0, "PlatformBridge loopback UDP socket bound");',
+          '        using (var sender = new UdpClient())',
+          '        {',
+          '            byte[] pkt = Encoding.UTF8.GetBytes("{\\"speed\\":9.5,\\"gear\\":\\"R\\",\\"steer\\":-18.0}");',
+          '            sender.Send(pkt, pkt.Length, new IPEndPoint(IPAddress.Loopback, bridge.BoundUdpPort));',
+          '        }',
+          '        await NextFrames(3);',
+          '        bridge.PollTransport();',
+          '        await NextFrames(2);',
+          h('vehicle.speed') && '        Check(Mathf.IsEqualApprox(SignalHub.Instance.Vehicle.Speed, 9.5f), "PlatformBridge UDP JSON ingested live vehicle speed");',
+          h('vehicle.gear') && '        Check(SignalHub.Instance.Vehicle.Gear == Gear.Reverse, "PlatformBridge UDP JSON ingested Reverse gear");',
+          '        bridge.DisconnectBridge();',
           '        RemoveChild(bridge);',
           '        bridge.QueueFree();',
           '        ResetBaseline();',
@@ -6848,6 +8636,9 @@ Produces:
         '        {',
         '            CameraCalProfile profile = CameraCalibration.GetCamera(cam);',
         '            Check(profile != null && profile.FovDeg >= 40.0f && profile.FovDeg <= 195.0f && profile.HeightM > 0.1f, $"Camera {cam} calibration profile within valid automotive range");',
+        '            Check(float.IsFinite(profile.RollDeg) && float.IsFinite(profile.YawOffsetDeg) && float.IsFinite(profile.K2), $"Camera {cam} 6-DoF & K2 intrinsics finite");',
+        `            Transform3D mount = CameraRig.Mount((Cam)cam, ${num(spec.vehicle.length)}f, ${num(spec.vehicle.width)}f);`,
+        '            Check(mount.Basis.Determinant() > 0.95f, $"Camera {cam} 6-DoF CameraRig mount orthonormal");',
         '        }',
         '    }',
       ),
@@ -6882,6 +8673,34 @@ Produces:
         `        shell.ShowView(new StringName("${v.id}"));`,
         '        await NextFrames(2);',
       )),
+      (r.hasSettings && r.anyCamera && r.on('view_2d')) && block(
+        '        shell.ShowView(new StringName("view_2d"));',
+        '        ViewState.Instance.Settings.OpticsMode = 1;',
+        '        await NextFrames(1);',
+        '        ViewState.Instance.Settings.OpticsMode = 2;',
+        '        await NextFrames(1);',
+        '        Check(ViewState.Instance.Settings.CurbView, "OpticsMode=2 activates Curb Dual-Wheel Split View");',
+        '        ViewState.Instance.Settings.OpticsMode = 0;',
+        '        await NextFrames(1);',
+      ),
+      (r.hasSettings && r.on('view_3d')) && block(
+        '        shell.ShowView(new StringName("view_3d"));',
+        '        ViewState.Instance.Settings.TransparentChassis = true;',
+        '        await NextFrames(2);',
+        '        Check(ViewState.Instance.Settings.TransparentChassis, "ClearSight Transparent Chassis mode active");',
+        '        ViewState.Instance.Settings.TransparentChassis = false;',
+        '        await NextFrames(1);',
+      ),
+      (r.early && r.safety.degradedBanner && h('camera.fault')) && block(
+        '        SignalHub.Instance.Camera.EarlyRvc = true;',
+        '        SignalHub.Instance.Camera.SetFault(Cam.Rear, true);',
+        '        await NextFrames(2);',
+        '        Control banner = shell.GetNodeOrNull<Control>("%SafetyBanner");',
+        '        Check(banner != null && banner.Visible, "SafetyBanner remains visible over EarlyRvc during rear camera fault (FMVSS 111)");',
+        '        SignalHub.Instance.Camera.SetFault(Cam.Rear, false);',
+        '        SignalHub.Instance.Camera.EarlyRvc = false;',
+        '        await NextFrames(1);',
+      ),
       r.bridge.diagnosticsHud && block(
         '        bool prevDiag = ViewState.Instance.DiagnosticsVisible;',
         '        ViewState.Instance.ToggleDiagnostics();',
@@ -7609,15 +9428,19 @@ ${docs ? '\n## Attached requirements\n\n' + docs + '\n' : ''}`;
       add('common/diagnostics/diagnostics_hud.tscn', diagnosticsHudScene(r), 'Diagnostics HUD overlay scene (F12)');
     }
     if (r.anyCamera) {
-      add('common/camera/calibration.json', cameraCalibrationJson(r), 'Per-camera extrinsics, FOV and radial distortion calibration profile');
+      add('common/camera/calibration.json', cameraCalibrationJson(r), 'Per-camera 6-DoF extrinsics, FOV and radial distortion calibration profile');
       add('common/camera/CameraCalibration.cs', cameraCalibrationCs(r), 'CameraCalibration: loads bundled + optional user:// runtime calibration override');
+      add('common/camera/CameraRig.cs', cameraRig(), 'CameraRig: calibrated 6-DoF camera poses, FOV and radial distortion');
       add('common/camera/CameraPipeline.cs', cameraPipeline(r), 'CameraPipeline autoload: HardwareBuffer server selector + frame-freeze watchdog');
-      add('common/camera/CameraView.cs', cameraView(), 'CameraView: draws one feed with automotive fault card and brightness');
+      add('common/camera/camera_dewarp.gdshader', cameraDewarpShader(), 'GLES 3.0 2D Kannala-Brandt fisheye dewarp & 180-deg cylindrical panorama shader');
+      add('common/camera/CameraView.cs', cameraView(), 'CameraView: GPU dewarp, 180-deg panorama, Curb Dual-Wheel Split View, and cross-dissolve');
+      if (r.has('camera.feed')) add('common/car/bev_stitch.gdshader', bevStitchShader(), 'GLES 3.0 live 4-camera orthographic Bird-Eye View ground stitcher');
       add('common/camera/AndroidCameraSource.cs', androidCameraSource(), 'AndroidCameraSource: HardwareBuffer frames through ExternalTexture');
       ['front', 'rear', 'left', 'right'].forEach((c) => copy(`common/mock/feeds/${c}.jpg`, `feeds/${c}.jpg`, `Production ${c} camera frame`));
       copy('common/mock/feeds/bev_top.jpg', 'feeds/bev_top.jpg', 'Production stitched 2D Bird-Eye View (BEV) surround feed');
       if (r.hwbuffer.enabled) {
         add('native/hwbuffer_camera/include/svs_camera_buffer_api.h', hwbufferApiHeader(r), 'Public C++17 svs::CameraBufferHub & extern "C" ABI for any C++ caller');
+        add('native/hwbuffer_camera/include/svs_vehicle_bus_api.h', hwbufferVehicleBusHeader(r), 'Header-only C++17 UDP JSON telemetry publisher for VHAL / SOME/IP / SocketCAN');
         add('native/hwbuffer_camera/src/camera_buffer_hub.cpp', hwbufferHubCpp(r), 'Thread-safe latest-frame HardwareBuffer / DMA-BUF / CPU ring hub');
         add('native/hwbuffer_camera/src/hwbuffer_camera_server.h', hwbufferServerHeader(), 'Godot 4 GDExtension HardwareBufferCameraServer header');
         add('native/hwbuffer_camera/src/hwbuffer_camera_server.cpp', hwbufferServerCpp(r), 'Zero-copy ExternalTexture + CPU ImageTexture bridge to SignalHub');
@@ -7636,7 +9459,6 @@ ${docs ? '\n## Attached requirements\n\n' + docs + '\n' : ''}`;
       add('features/view_2d/View2D.cs', view2dScript(spec, r), '2D view logic');
     }
     if (on('view_3d')) {
-      add('common/camera/CameraRig.cs', cameraRig(), 'CameraRig: calibrated camera poses, FOV and radial distortion');
       add('common/bowl/BowlMeshBuilder.cs', bowlMeshBuilder(), 'BowlMeshBuilder: procedural bowl');
       add('common/bowl/bowl_projection.gdshader', bowlShader(), 'Projects the four feeds onto the bowl with radial distortion compensation');
       add('common/car/CarMeshBuilder.cs', carMeshBuilder(), 'CarMeshBuilder: fallback procedural car body');

@@ -528,7 +528,12 @@ export const App: React.FC = () => {
         setSim((s) => ({ ...s, playing: !s.playing }));
       } else {
         const key = d.hmiFlag;
-        setUiState((u) => ({ ...u, flags: { ...u.flags, [key]: u.flags[key] === false } }));
+        const flagDef = gen.resolved.flags.find((fl) => fl.id === key);
+        const defaultOn = flagDef ? flagDef.def !== false : true;
+        setUiState((u) => {
+          const currentOn = key in u.flags ? !!u.flags[key] : defaultOn;
+          return { ...u, flags: { ...u.flags, [key]: !currentOn } };
+        });
       }
     }
   };

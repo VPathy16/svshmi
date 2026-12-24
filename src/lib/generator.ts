@@ -1,4 +1,3 @@
-import '../../builder/assets.js';
 import '../../builder/generator.js';
 import type {
   FeatureDef,
@@ -49,8 +48,41 @@ export interface GeneratorApi {
 
 export const GB: GeneratorApi = (globalThis as unknown as { GB: GeneratorApi }).GB;
 
+let assetsLoadPromise: Promise<Record<string, string>> | null = null;
+const assetListeners = new Set<() => void>();
+
 export function getBundledAssets(): Record<string, string> {
-  return window.GB_ASSETS || {};
+  return (typeof window !== 'undefined' && window.GB_ASSETS) || {};
+}
+
+export function ensureBundledAssetsLoaded(): Promise<Record<string, string>> {
+  if (typeof window !== 'undefined' && window.GB_ASSETS && Object.keys(window.GB_ASSETS).length > 0) {
+    return Promise.resolve(window.GB_ASSETS);
+  }
+  if (!assetsLoadPromise) {
+    assetsLoadPromise = import('./assetsArchive').then(() => {
+      const loaded = getBundledAssets();
+      assetListeners.forEach((cb) => cb());
+      return loaded;
+    });
+  }
+  return assetsLoadPromise;
+}
+
+export function onBundledAssetsLoaded(cb: () => void): () => void {
+  if (typeof window !== 'undefined' && window.GB_ASSETS && Object.keys(window.GB_ASSETS).length > 0) {
+    cb();
+    return () => {};
+  }
+  assetListeners.add(cb);
+  void ensureBundledAssetsLoaded();
+  return () => {
+    assetListeners.delete(cb);
+  };
+}
+
+if (typeof window !== 'undefined') {
+  void ensureBundledAssetsLoaded();
 }
 
 export function pathOrder(a: GeneratedFile, b: GeneratedFile): number {

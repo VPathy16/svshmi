@@ -14,12 +14,12 @@ content_margin_left = 16.0
 content_margin_top = 6.0
 content_margin_right = 12.0
 content_margin_bottom = 6.0
-bg_color = Color(0.043, 0.049, 0.062, 1)
+bg_color = Color(0.045, 0.056, 0.076, 1)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(1, 1, 1, 0.085)
+border_color = Color(0.86, 0.92, 1, 0.115)
 corner_radius_top_left = 14
 corner_radius_top_right = 14
 corner_radius_bottom_right = 14
@@ -30,12 +30,12 @@ content_margin_left = 10.0
 content_margin_top = 4.0
 content_margin_right = 10.0
 content_margin_bottom = 4.0
-bg_color = Color(0.08, 0.22, 0.14, 0.92)
+bg_color = Color(0.04, 0.16, 0.11, 0.94)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.22, 0.72, 0.44, 0.45)
+border_color = Color(0.22, 0.82, 0.50, 0.42)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
@@ -67,7 +67,7 @@ border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.23, 0.51, 0.98, 0.65)
+border_color = Color(0.29, 0.65, 0.98, 0.65)
 corner_radius_top_left = 12
 corner_radius_top_right = 12
 corner_radius_bottom_right = 12
@@ -89,7 +89,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 1)
+color = Color(0.02, 0.026, 0.036, 1)
 
 [node name="ClockTimer" type="Timer" parent="."]
 unique_name_in_owner = true
@@ -126,24 +126,19 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="SafetyBanner" type="PanelContainer" parent="Stage"]
+[node name="SafetyBanner" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 visible = false
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -58.0
-offset_right = -16.0
-offset_bottom = -16.0
-grow_horizontal = 2
-grow_vertical = 0
+z_index = 25
+layout_mode = 0
+offset_left = 144.0
+offset_top = 646.0
+offset_right = 1288.0
+offset_bottom = 688.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_safety")
 
-[node name="SafetyLabel" type="Label" parent="Stage/SafetyBanner"]
+[node name="SafetyLabel" type="Label" parent="SafetyBanner"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -191,7 +186,7 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_status")
 
 [node name="StatusBar" type="HBoxContainer" parent="Side/StatusCard"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="Clock" type="Label" parent="Side/StatusCard/StatusBar"]
 unique_name_in_owner = true
@@ -210,8 +205,8 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_cam_pill")
 [node name="CamHealth" type="Label" parent="Side/StatusCard/StatusBar/CamHealthChip"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "●  4/4 CAM"
+theme_override_font_sizes/font_size = 12
+text = "●  4/4 OPTICS"
 vertical_alignment = 1
 
 [node name="Speed" type="Label" parent="Side/StatusCard/StatusBar"]
@@ -221,9 +216,42 @@ theme_type_variation = &"Status"
 text = "0 km/h"
 vertical_alignment = 1
 
+[node name="PrndStrip" type="HBoxContainer" parent="Side/StatusCard/StatusBar"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 5
+
+[node name="GearP" type="Label" parent="Side/StatusCard/StatusBar/PrndStrip"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "P"
+vertical_alignment = 1
+
+[node name="GearR" type="Label" parent="Side/StatusCard/StatusBar/PrndStrip"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "R"
+vertical_alignment = 1
+
+[node name="GearN" type="Label" parent="Side/StatusCard/StatusBar/PrndStrip"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "N"
+vertical_alignment = 1
+
+[node name="GearD" type="Label" parent="Side/StatusCard/StatusBar/PrndStrip"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "D"
+vertical_alignment = 1
+
 [node name="GearChip" type="PanelContainer" parent="Side/StatusCard/StatusBar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(34, 30)
+custom_minimum_size = Vector2(32, 28)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"Chip"
@@ -312,7 +340,7 @@ mouse_filter = 2
 custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
 mouse_filter = 2
-color = Color(0.145, 0.16, 0.192, 1)
+color = Color(0.145, 0.176, 0.228, 1)
 
 [node name="SettingsButton" type="Button" parent="Dock/Icons"]
 custom_minimum_size = Vector2(84, 82)
@@ -341,7 +369,7 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="Icon" type="TextureRect" parent="Standby/Column"]
-modulate = Color(0.56, 0.6, 0.67, 1)
+modulate = Color(0.555, 0.61, 0.69, 1)
 custom_minimum_size = Vector2(60, 60)
 layout_mode = 2
 size_flags_horizontal = 4

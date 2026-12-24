@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://features/view_3d/View3D.cs" id="1"]
 [ext_resource type="Texture2D" path="res://common/env/studio_ibl.jpg" id="2"]
@@ -11,27 +11,32 @@ sky_material = SubResource("SkyMaterial_studio")
 
 [sub_resource type="Environment" id="Environment_world"]
 background_mode = 1
-background_color = Color(0, 0, 0, 1)
+background_color = Color(0.02, 0.026, 0.038, 1)
 sky = SubResource("Sky_studio")
 ambient_light_source = 3
-ambient_light_sky_contribution = 1.0
-ambient_light_energy = 1.1
+ambient_light_sky_contribution = 0.85
+ambient_light_color = Color(0.76, 0.82, 0.92, 1)
+ambient_light_energy = 0.44
 reflected_light_source = 2
 tonemap_mode = 3
-tonemap_exposure = 1.0
+tonemap_exposure = 0.96
 glow_enabled = true
-glow_intensity = 0.35
-glow_bloom = 0.08
-glow_hdr_threshold = 1.1
+glow_intensity = 0.42
+glow_bloom = 0.10
+glow_hdr_threshold = 1.05
 
 [sub_resource type="StandardMaterial3D" id="Material_paint"]
 vertex_color_use_as_albedo = true
-metallic = 0.5
-roughness = 0.34
+metallic = 0.82
+metallic_specular = 0.88
+roughness = 0.20
+clearcoat_enabled = true
+clearcoat = 1.0
+clearcoat_roughness = 0.05
 
 [sub_resource type="StandardMaterial3D" id="Material_tyre"]
-albedo_color = Color(0.05, 0.05, 0.06, 1)
-roughness = 0.9
+albedo_color = Color(0.042, 0.046, 0.054, 1)
+roughness = 0.86
 
 [sub_resource type="CylinderMesh" id="Mesh_wheel"]
 material = SubResource("Material_tyre")
@@ -39,6 +44,38 @@ top_radius = 0.34
 bottom_radius = 0.34
 height = 0.24
 radial_segments = 24
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_chassis_btn"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.045, 0.06, 0.088, 0.84)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.84, 0.90, 0.98, 0.22)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_chassis_hover"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.08, 0.11, 0.16, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.50, 0.78, 1.0, 0.45)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [node name="View3D" type="Control"]
 layout_mode = 3
@@ -83,22 +120,32 @@ render_target_update_mode = 4
 environment = SubResource("Environment_world")
 
 [node name="Sun" type="DirectionalLight3D" parent="Card/ViewportContainer/Viewport/World"]
-transform = Transform3D(0.82904, -0.4524, 0.32869, 0, 0.58779, 0.80902, -0.55919, -0.67071, 0.4873, 0, 7, 0)
-light_energy = 1.05
-light_specular = 0.35
+transform = Transform3D(0.80902, -0.43681, 0.39331, 0, 0.66913, 0.74314, -0.58779, -0.60122, 0.54134, 0, 7, 0)
+light_color = Color(1, 0.975, 0.93, 1)
+light_energy = 0.86
+light_specular = 0.95
 shadow_enabled = true
-shadow_blur = 2.4
+shadow_blur = 2.6
 
 [node name="RimLight" type="DirectionalLight3D" parent="Card/ViewportContainer/Viewport/World"]
-transform = Transform3D(-0.78801, 0.32625, -0.52211, 0, 0.84805, 0.52992, 0.61566, 0.41758, -0.66827, 0, 5, 0)
-light_color = Color(0.84, 0.91, 1, 1)
-light_energy = 0.45
-light_specular = 0.25
+transform = Transform3D(-0.78801, 0.28904, -0.5436, 0, 0.88295, 0.46947, 0.61566, 0.36995, -0.69577, 0, 5, 0)
+light_color = Color(0.72, 0.85, 1, 1)
+light_energy = 0.64
+light_specular = 0.85
+
+[node name="FillLight" type="DirectionalLight3D" parent="Card/ViewportContainer/Viewport/World"]
+transform = Transform3D(-0.37461, -0.28652, 0.8818, 0, 0.95106, 0.30902, -0.92718, 0.11576, -0.35627, 0, 3.5, 0)
+light_color = Color(0.92, 0.90, 0.86, 1)
+light_energy = 0.26
+light_specular = 0.55
 
 [node name="Bowl" type="MeshInstance3D" parent="Card/ViewportContainer/Viewport/World"]
 unique_name_in_owner = true
 
 [node name="Guidelines3D" type="MeshInstance3D" parent="Card/ViewportContainer/Viewport/World"]
+unique_name_in_owner = true
+
+[node name="Proximity3D" type="MeshInstance3D" parent="Card/ViewportContainer/Viewport/World"]
 unique_name_in_owner = true
 
 [node name="Car" type="Node3D" parent="Card/ViewportContainer/Viewport/World"]
@@ -174,4 +221,28 @@ theme_type_variation = &"GlassPill"
 [node name="Label" type="Label" parent="Safe/Chrome/HintPill"]
 layout_mode = 2
 theme_type_variation = &"PillLabel"
-text = "Drag to orbit"
+text = "360° 3D ORBIT  ·  DRAG TO ROTATE"
+
+[node name="ChassisBtn" type="Button" parent="Safe/Chrome"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -16.0
+offset_top = -16.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.88, 0.92, 0.98, 0.94)
+theme_override_colors/font_hover_color = Color(0.96, 0.98, 1.0, 1.0)
+theme_override_styles/normal = SubResource("StyleBoxFlat_chassis_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_chassis_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_chassis_hover")
+text = "CHASSIS  ·  SOLID"

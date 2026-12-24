@@ -28,68 +28,110 @@ mouse_filter = 2
 [node name="Card" type="PanelContainer" parent="Safe/Chrome"]
 layout_mode = 1
 anchors_preset = -1
-anchor_left = 0.22
-anchor_right = 0.78
+anchor_left = 0.14
+anchor_right = 0.86
 anchor_bottom = 1.0
-offset_top = 16.0
-offset_bottom = -16.0
+offset_top = 8.0
+offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_type_variation = &"Card"
 
 [node name="Margin" type="MarginContainer" parent="Safe/Chrome/Card"]
 layout_mode = 2
-theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 28
-theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 28
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 18
 
-[node name="List" type="VBoxContainer" parent="Safe/Chrome/Card/Margin"]
-unique_name_in_owner = true
+[node name="Body" type="VBoxContainer" parent="Safe/Chrome/Card/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
-[node name="Title" type="Label" parent="Safe/Chrome/Card/Margin/List"]
+[node name="Eyebrow" type="Label" parent="Safe/Chrome/Card/Margin/Body"]
+layout_mode = 2
+theme_type_variation = &"Dim"
+theme_override_font_sizes/font_size = 11
+text = "SURROUND OPTICS  ·  DRIVER ASSISTANCE"
+
+[node name="Title" type="Label" parent="Safe/Chrome/Card/Margin/Body"]
 layout_mode = 2
 theme_type_variation = &"Title"
-text = "Settings"
+text = "Display & Guidance Settings"
 
-[node name="StaticGuidelines" type="CheckButton" parent="Safe/Chrome/Card/Margin/List"]
+[node name="Rule" type="ColorRect" parent="Safe/Chrome/Card/Margin/Body"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(0.86, 0.92, 1, 0.115)
+
+[node name="Scroll" type="ScrollContainer" parent="Safe/Chrome/Card/Margin/Body"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="List" type="VBoxContainer" parent="Safe/Chrome/Card/Margin/Body/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="StaticGuidelines" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
 layout_mode = 2
 text = "Static guidelines"
 metadata/flag = &"static_guidelines"
 
-[node name="DynamicGuidelines" type="CheckButton" parent="Safe/Chrome/Card/Margin/List"]
+[node name="DynamicGuidelines" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
 layout_mode = 2
 text = "Dynamic guidelines"
 metadata/flag = &"dynamic_guidelines"
 
-[node name="TopViewGuidelines" type="CheckButton" parent="Safe/Chrome/Card/Margin/List"]
+[node name="TopViewGuidelines" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
 layout_mode = 2
 text = "Top view guideline"
 metadata/flag = &"top_view_guidelines"
 
-[node name="Guidelines3d" type="CheckButton" parent="Safe/Chrome/Card/Margin/List"]
+[node name="Guidelines3d" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
 layout_mode = 2
 text = "3D guideline"
 metadata/flag = &"guidelines_3d"
 
-[node name="BrightnessRow" type="HBoxContainer" parent="Safe/Chrome/Card/Margin/List"]
+[node name="CurbView" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
 layout_mode = 2
-theme_override_constants/separation = 18
+text = "Curb dual-wheel split view"
+metadata/flag = &"curb_view"
 
-[node name="Lead" type="Control" parent="Safe/Chrome/Card/Margin/List/BrightnessRow"]
-custom_minimum_size = Vector2(2, 0)
+[node name="TransparentChassis" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
 layout_mode = 2
+text = "Transparent chassis (3D)"
+metadata/flag = &"transparent_chassis"
 
-[node name="Label" type="Label" parent="Safe/Chrome/Card/Margin/List/BrightnessRow"]
+[node name="LiveBevStitch" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
+layout_mode = 2
+text = "Live 4-cam top-view stitch"
+metadata/flag = &"live_bev_stitch"
+
+[node name="BrightnessCard" type="PanelContainer" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
+layout_mode = 2
+theme_type_variation = &"SubCard"
+
+[node name="BrightnessRow" type="HBoxContainer" parent="Safe/Chrome/Card/Margin/Body/Scroll/List/BrightnessCard"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Label" type="Label" parent="Safe/Chrome/Card/Margin/Body/Scroll/List/BrightnessCard/BrightnessRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Camera brightness"
+text = "Optical exposure & brightness"
 
-[node name="Brightness" type="HSlider" parent="Safe/Chrome/Card/Margin/List/BrightnessRow"]
+[node name="BrightnessVal" type="Label" parent="Safe/Chrome/Card/Margin/Body/Scroll/List/BrightnessCard/BrightnessRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(260, 48)
+layout_mode = 2
+theme_type_variation = &"Dim"
+text = "100%"
+
+[node name="Brightness" type="HSlider" parent="Safe/Chrome/Card/Margin/Body/Scroll/List/BrightnessCard/BrightnessRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 32)
 layout_mode = 2
 size_flags_vertical = 4
 tooltip_text = "Camera brightness"
@@ -98,11 +140,7 @@ max_value = 1.4
 step = 0.05
 value = 1.0
 
-[node name="Trail" type="Control" parent="Safe/Chrome/Card/Margin/List/BrightnessRow"]
-custom_minimum_size = Vector2(6, 0)
-layout_mode = 2
-
-[node name="MockData" type="CheckButton" parent="Safe/Chrome/Card/Margin/List"]
+[node name="MockData" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Mock data"
+text = "Simulated vehicle telemetry"

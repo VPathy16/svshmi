@@ -55,6 +55,9 @@ if(GODOT_CPP_DIR AND EXISTS "${GODOT_CPP_DIR}/CMakeLists.txt")
         src/register_types.cpp
     )
     target_link_libraries(svs_hwbuffer_gdext PRIVATE svs_hwbuffer_core godot::cpp)
+    if(UNIX)
+        target_link_libraries(svs_hwbuffer_gdext PRIVATE ${CMAKE_DL_LIBS})
+    endif()
     set_target_properties(svs_hwbuffer_gdext PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"

@@ -10,7 +10,7 @@
   },
   "summary": {
     "requirementCount": 15,
-    "automatedTestCaseCount": 18,
+    "automatedTestCaseCount": 19,
     "coveragePercent": 100
   },
   "requirements": [
@@ -156,21 +156,24 @@
     {
       "reqId": "REQ-HAL-001",
       "aspice": "SWE.2 / SWE.4",
-      "title": "Zero-Copy C++17 HardwareBuffer / DMA-BUF Video Ingestion",
-      "specification": "svs::CameraBufferHub (dual_hal, NV12, 1280x800@30fps) shall support lock-safe multi-threaded latest-frame overwrite with zero DMA-BUF file-descriptor leaks.",
+      "title": "Zero-Copy C++17 HardwareBuffer / DMA-BUF Video Ingestion & Frozen-Stream Watchdog",
+      "specification": "svs::CameraBufferHub (dual_hal, NV12, 1280x800@30fps) shall support lock-safe multi-threaded latest-frame overwrite, ITU-R BT.709 NV12/YUYV conversion, CRC64 frozen-stream detection, and zero DMA-BUF file-descriptor leaks.",
       "sourceDocs": [
         "SurroundView_Demo.spec.json"
       ],
       "artifacts": [
         "native/hwbuffer_camera/include/svs_camera_buffer_api.h",
+        "native/hwbuffer_camera/include/svs_vehicle_bus_api.h",
         "native/hwbuffer_camera/src/camera_buffer_hub.cpp",
+        "native/hwbuffer_camera/src/hwbuffer_camera_server.cpp",
         "native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp"
       ],
       "verification": [
         "TC-CPP-001",
         "TC-CPP-002",
         "TC-CPP-003",
-        "TC-CPP-004"
+        "TC-CPP-004",
+        "TC-CPP-005"
       ]
     },
     {

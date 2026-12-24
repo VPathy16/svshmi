@@ -20,11 +20,11 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 9500,
     rollupOptions: {
       output: {
         manualChunks: {
-          three: ['three'],
+          three: ['three', 'three/examples/jsm/loaders/GLTFLoader.js'],
           jszip: ['jszip'],
           react: ['react', 'react-dom'],
         },

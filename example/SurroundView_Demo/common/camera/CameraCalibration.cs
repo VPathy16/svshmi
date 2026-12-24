@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 
-/// <summary>Extrinsic and intrinsic calibration profile for a single surround camera.</summary>
+/// <summary>6-DoF extrinsic and Kannala-Brandt fisheye intrinsic calibration profile for a surround camera.</summary>
 public sealed class CameraCalProfile
 {
     public float HeightM { get; set; }
@@ -10,8 +10,24 @@ public sealed class CameraCalProfile
     public float OutsetM { get; set; }
     public float AheadM { get; set; }
     public float K1 { get; set; }
+    public float K2 { get; set; }
+    public float RollDeg { get; set; }
+    public float YawOffsetDeg { get; set; }
+    public float PrincipalX { get; set; }
+    public float PrincipalY { get; set; }
 
-    public CameraCalProfile(float heightM, float pitchDeg, float fovDeg, float outsetM, float aheadM, float k1)
+    public CameraCalProfile(
+        float heightM,
+        float pitchDeg,
+        float fovDeg,
+        float outsetM,
+        float aheadM,
+        float k1,
+        float k2 = 0.0f,
+        float rollDeg = 0.0f,
+        float yawOffsetDeg = 0.0f,
+        float principalX = 0.0f,
+        float principalY = 0.0f)
     {
         HeightM = heightM;
         PitchDeg = pitchDeg;
@@ -19,6 +35,11 @@ public sealed class CameraCalProfile
         OutsetM = outsetM;
         AheadM = aheadM;
         K1 = k1;
+        K2 = k2;
+        RollDeg = rollDeg;
+        YawOffsetDeg = yawOffsetDeg;
+        PrincipalX = principalX;
+        PrincipalY = principalY;
     }
 }
 
@@ -38,10 +59,10 @@ public static class CameraCalibration
 
     public static Dictionary<string, CameraCalProfile> Defaults() => new()
     {
-        ["front"] = new CameraCalProfile(0.88f, 26.0f, 138.0f, 0.06f, 0.0f, 0.0f),
-        ["rear"] = new CameraCalProfile(0.88f, 26.0f, 138.0f, 0.06f, 0.0f, 0.0f),
-        ["left"] = new CameraCalProfile(1.05f, 36.0f, 142.0f, 0.1f, 0.0f, 0.0f),
-        ["right"] = new CameraCalProfile(1.05f, 36.0f, 142.0f, 0.1f, 0.0f, 0.0f),
+        ["front"] = new CameraCalProfile(0.88f, 26.0f, 138.0f, 0.06f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f),
+        ["rear"] = new CameraCalProfile(0.88f, 26.0f, 138.0f, 0.06f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f),
+        ["left"] = new CameraCalProfile(1.05f, 36.0f, 142.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f),
+        ["right"] = new CameraCalProfile(1.05f, 36.0f, 142.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f),
     };
 
     public static CameraCalProfile GetCamera(Cam cam) => GetCamera((int)cam);
@@ -79,6 +100,11 @@ public static class CameraCalibration
             if (TryFloat(d, "outset_m", out float outset)) p.OutsetM = outset;
             if (TryFloat(d, "ahead_m", out float ahead)) p.AheadM = ahead;
             if (TryFloat(d, "k1", out float k1)) p.K1 = k1;
+            if (TryFloat(d, "k2", out float k2)) p.K2 = k2;
+            if (TryFloat(d, "roll_deg", out float roll)) p.RollDeg = roll;
+            if (TryFloat(d, "yaw_offset_deg", out float yawOff)) p.YawOffsetDeg = yawOff;
+            if (TryFloat(d, "cx", out float cx)) p.PrincipalX = cx;
+            if (TryFloat(d, "cy", out float cy)) p.PrincipalY = cy;
         }
     }
 

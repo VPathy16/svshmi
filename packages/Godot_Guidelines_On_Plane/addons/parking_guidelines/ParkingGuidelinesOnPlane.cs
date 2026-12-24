@@ -17,6 +17,7 @@ public partial class ParkingGuidelinesOnPlane : MeshInstance3D
     private bool _showDynamic = true;
     private bool _showPlane = true;
     private bool _showGrid = true;
+    private float _luxuryGlow = 0.85f;
 
     private bool _fisheyeEnabled;
     private float _fisheyeEquidistant = 0.65f;
@@ -34,15 +35,15 @@ public partial class ParkingGuidelinesOnPlane : MeshInstance3D
     private float _steeringRatio = 15.0f;
     private float _guidelineLengthM = 3.0f;
     private float _originOffsetZM = 1.4f;
-    private float _railWidthM = 0.085f;
+    private float _railWidthM = 0.082f;
     private Vector2 _planeSize = new(10.0f, 10.0f);
     private int _planeSubdivisions = 64;
 
-    private Color _planeColor = new(0.075f, 0.088f, 0.112f, 0.94f);
-    private Color _nearZoneColor = new(0.96f, 0.30f, 0.28f, 0.96f);
-    private Color _midZoneColor = new(0.98f, 0.74f, 0.22f, 0.96f);
-    private Color _farZoneColor = new(0.28f, 0.86f, 0.56f, 0.96f);
-    private Color _dynamicPathColor = new(0.23f, 0.56f, 1.00f, 1.00f);
+    private Color _planeColor = new(0.035f, 0.044f, 0.062f, 0.95f);
+    private Color _nearZoneColor = new(0.98f, 0.28f, 0.30f, 0.96f);
+    private Color _midZoneColor = new(0.96f, 0.75f, 0.26f, 0.96f);
+    private Color _farZoneColor = new(0.22f, 0.88f, 0.58f, 0.96f);
+    private Color _dynamicPathColor = new(0.29f, 0.66f, 0.99f, 1.00f);
 
     private ShaderMaterial _shaderMaterial;
     private PlaneMesh _planeMesh;
@@ -88,6 +89,13 @@ public partial class ParkingGuidelinesOnPlane : MeshInstance3D
     {
         get => _showGrid;
         set { _showGrid = value; SyncUniforms(); }
+    }
+
+    [Export(PropertyHint.Range, "0.0,1.5,0.05")]
+    public float LuxuryGlow
+    {
+        get => _luxuryGlow;
+        set { _luxuryGlow = Mathf.Clamp(value, 0.0f, 1.5f); SyncUniforms(); }
     }
 
     [ExportGroup("Fisheye Distortion (Untouched Image Plane)")]
@@ -295,6 +303,7 @@ public partial class ParkingGuidelinesOnPlane : MeshInstance3D
         _shaderMaterial.SetShaderParameter("show_dynamic_guidelines", _showDynamic);
         _shaderMaterial.SetShaderParameter("show_ground_plane", _showPlane);
         _shaderMaterial.SetShaderParameter("show_meter_grid", _showGrid);
+        _shaderMaterial.SetShaderParameter("luxury_glow", _luxuryGlow);
 
         _shaderMaterial.SetShaderParameter("fisheye_enabled", _fisheyeEnabled);
         _shaderMaterial.SetShaderParameter("fisheye_equidistant", _fisheyeEquidistant);

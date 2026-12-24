@@ -7,9 +7,11 @@
  *   TC-CPP-002: 4-camera multi-threaded producer/consumer stress (20,000 frames) & drop accounting
  *   TC-CPP-003: Zero file-descriptor leak verification across 2,000 DMA-BUF overwrites
  *   TC-CPP-004: Fault dirty-flag propagation & atomic OpenGL ExternalTexture registry
+ *   TC-CPP-005: ITU-R BT.709 NV12/YUYV conversion, frozen-frame CRC64 watchdog & vehicle bus JSON
  */
 
 #include "svs_camera_buffer_api.h"
+#include "svs_vehicle_bus_api.h"
 
 #include <atomic>
 #include <cstdint>
@@ -203,6 +205,47 @@ void test_fault_and_gl_texture_registry() {
     hub.reset();
 }
 
+void test_nv12_yuyv_bt709_and_frozen_crc64_watchdog() {
+    auto& hub = svs::CameraBufferHub::instance();
+    hub.reset();
+
+    // 1. ITU-R BT.709 NV12 conversion (2x2 white Y=235, U=128, V=128 -> RGBA 255,255,255,255)
+    const uint8_t nv12_white[6] = {235, 235, 235, 235, 128, 128};
+    std::vector<uint8_t> rgba;
+    require_true(svs::convert_nv12_to_rgba8(nv12_white, sizeof(nv12_white), 2, 2, 2, rgba), "NV12 2x2 converts cleanly");
+    require_true(rgba.size() == 16 && rgba[0] == 255 && rgba[1] == 255 && rgba[2] == 255 && rgba[3] == 255, "NV12 BT.709 white accurate");
+    require_true(!svs::convert_nv12_to_rgba8(nv12_white, 3, 2, 2, 2, rgba), "NV12 rejects truncated buffer");
+
+    // 2. ITU-R BT.709 YUYV conversion (2x1 black Y0=16, U=128, Y1=235, V=128)
+    const uint8_t yuyv_pair[4] = {16, 128, 235, 128};
+    require_true(svs::convert_yuyv_to_rgba8(yuyv_pair, sizeof(yuyv_pair), 2, 1, 4, rgba), "YUYV 2x1 converts cleanly");
+    require_true(rgba.size() == 8 && rgba[0] == 0 && rgba[1] == 0 && rgba[2] == 0 && rgba[4] == 255 && rgba[5] == 255 && rgba[6] == 255, "YUYV black+white pair accurate");
+
+    // 3. Frozen-frame strided CRC64 watchdog (ISO 26262 / FMVSS 111)
+    hub.set_freeze_threshold(4U);
+    require_true(hub.get_freeze_threshold() == 4U, "freeze threshold configured");
+    std::vector<uint8_t> static_frame(64 * 64 * 4, 0x5AU);
+    for (uint32_t f = 0; f < 4U; ++f) {
+        require_true(hub.push_cpu_frame(svs::CameraId::Rear, static_frame.data(), static_frame.size(), 64, 64, 256, svs::PixelFormat::RGBA8888, (f + 1U) * 33000000ULL), "push frozen frame");
+    }
+    bool faulted = false;
+    std::string reason;
+    require_true(hub.consume_fault_update(svs::CameraId::Rear, faulted, reason), "frozen stream triggers fault dirty");
+    require_true(faulted && reason.find("Frozen camera stream") != std::string::npos, "frozen stream raises CRC64 fault");
+
+    // Changing frame content clears frozen-stream fault automatically
+    static_frame[1024] = 0xE1U;
+    require_true(hub.push_cpu_frame(svs::CameraId::Rear, static_frame.data(), static_frame.size(), 64, 64, 256, svs::PixelFormat::RGBA8888, 5ULL * 33000000ULL), "push live varied frame");
+    require_true(hub.consume_fault_update(svs::CameraId::Rear, faulted, reason), "live frame clears frozen fault");
+    require_true(!faulted, "frozen fault cleared on live frame");
+
+    // 4. Vehicle bus JSON formatter sanity check
+    const std::string bus_json = svs::VehicleBusUdpPublisher::format_json(11.5f, 'R', -18.25f, "L");
+    require_true(bus_json.find("\"gear\":\"R\"") != std::string::npos && bus_json.find("\"turn\":\"L\"") != std::string::npos, "VehicleBusUdpPublisher JSON format valid");
+
+    hub.reset();
+}
+
 } // namespace
 
 int main() {
@@ -210,7 +253,8 @@ int main() {
     test_multithreaded_stress_and_accounting();
     test_zero_fd_leak_on_dmabuf_overwrites();
     test_fault_and_gl_texture_registry();
+    test_nv12_yuyv_bt709_and_frozen_crc64_watchdog();
 
-    std::cout << "SVS_HWBUFFER_TESTS: PASS suites=4 assertions=" << g_assertions << " frames=20000 fd_leaks=0" << std::endl;
+    std::cout << "SVS_HWBUFFER_TESTS: PASS suites=5 assertions=" << g_assertions << " frames=20000 fd_leaks=0" << std::endl;
     return 0;
 }

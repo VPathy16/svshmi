@@ -1,17 +1,25 @@
 using Godot;
 
 /// <summary>
-/// Draws one camera feed from SignalHub.Instance.Camera, filling the control, with an
-/// automotive high-contrast fault state and runtime brightness control.
+/// Draws one camera feed from SignalHub.Instance.Camera (or Dual-Wheel Curb Split View when enabled),
+/// with GLES 3.0 lens dewarp / 180-deg panorama support, smooth cross-dissolve, and high-contrast fault cards.
 /// </summary>
 [GlobalClass]
 public partial class CameraView : Control
 {
+    private const string DewarpShaderPath = "res://common/camera/camera_dewarp.gdshader";
     private static readonly string[] Names = { "Front", "Rear", "Left", "Right" };
 
     private Cam _cam = Cam.Front;
+    private Cam _prevCam = Cam.Front;
+    private float _crossFade = 1.0f;
     private bool _mirrored;
+    private bool _allowOpticsModes;
     private Vector2 _focus = new(0.5f, 0.5f);
+    private ShaderMaterial _dewarpMat;
+    private StyleBoxFlat _badgeBox;
+    private readonly Vector2[] _triPts = new Vector2[3];
+    private readonly Vector2[] _triLoop = new Vector2[4];
 
     /// <summary>Camera shown by this view.</summary>
     [Export]
@@ -20,6 +28,18 @@ public partial class CameraView : Control
         get => _cam;
         set
         {
+            if (_cam == value) return;
+            if (IsInsideTree() && IsVisibleInTree())
+            {
+                _prevCam = _cam;
+                _crossFade = 0.0f;
+                SetProcess(true);
+            }
+            else
+            {
+                _prevCam = value;
+                _crossFade = 1.0f;
+            }
             _cam = value;
             QueueRedraw();
         }
@@ -33,6 +53,18 @@ public partial class CameraView : Control
         set
         {
             _mirrored = value;
+            QueueRedraw();
+        }
+    }
+
+    /// <summary>Enables 2D Panorama 180-deg and Curb Dual-Wheel Split View modes from ViewSettings.OpticsMode.</summary>
+    [Export]
+    public bool AllowOpticsModes
+    {
+        get => _allowOpticsModes;
+        set
+        {
+            _allowOpticsModes = value;
             QueueRedraw();
         }
     }
@@ -51,6 +83,18 @@ public partial class CameraView : Control
 
     public override void _Ready()
     {
+        _prevCam = _cam;
+        SetProcess(false);
+        _badgeBox = new StyleBoxFlat
+        {
+            BgColor = new Color(0.03f, 0.04f, 0.06f, 0.84f),
+            BorderColor = new Color(0.76f, 0.86f, 0.98f, 0.24f),
+        };
+        _badgeBox.SetBorderWidthAll(1);
+        _badgeBox.SetCornerRadiusAll(8);
+        if (ResourceLoader.Exists(DewarpShaderPath) && GD.Load<Shader>(DewarpShaderPath) is Shader sh)
+            _dewarpMat = new ShaderMaterial { Shader = sh };
+
         SignalHub.Instance.Camera.FeedChanged += OnFeedChanged;
         SignalHub.Instance.Camera.FaultChanged += OnFaultChanged;
         if (ViewState.Instance?.Settings != null)
@@ -70,71 +114,215 @@ public partial class CameraView : Control
         Resized -= QueueRedraw;
     }
 
+    public override void _Process(double delta)
+    {
+        if (_crossFade >= 1.0f)
+        {
+            SetProcess(false);
+            return;
+        }
+        _crossFade = Mathf.Min(1.0f, _crossFade + (float)(delta / 0.16));
+        QueueRedraw();
+        if (_crossFade >= 1.0f) SetProcess(false);
+    }
+
     private void OnFeedChanged(Cam index, Texture2D _value)
     {
-        if (index == _cam) QueueRedraw();
+        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
+        if (index == _cam || index == _prevCam || (mode == 2 && (index == Cam.Left || index == Cam.Right)))
+            QueueRedraw();
     }
 
     private void OnFaultChanged(Cam index, bool _value)
     {
-        if (index == _cam) QueueRedraw();
+        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
+        if (index == _cam || (mode == 2 && (index == Cam.Left || index == Cam.Right)))
+            QueueRedraw();
     }
 
     public override void _Draw()
     {
+        Material = null;
         var area = new Rect2(Vector2.Zero, Size);
-        DrawRect(area, new Color(0.05f, 0.06f, 0.075f));
+        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
+        if (mode == 2)
+        {
+            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
+            DrawCurbSplit(area);
+            return;
+        }
+
         var camera = SignalHub.Instance.Camera;
         Texture2D texture = camera.GetFeed(_cam);
         if (camera.GetFault(_cam))
-            DrawFaultCard($"{Names[(int)_cam]} camera unavailable", "Check surroundings directly", new Color(0.95f, 0.34f, 0.32f));
-        else if (texture == null)
-            DrawFaultCard($"{Names[(int)_cam]} camera: no video signal", "Waiting for camera stream", new Color(0.9f, 0.68f, 0.24f));
-        else
-            DrawCover(texture, area);
+        {
+            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
+            DrawFaultCard(area, $"{Names[(int)_cam]} camera unavailable", "Check surroundings directly", new Color(0.95f, 0.34f, 0.32f));
+            return;
+        }
+        if (texture == null)
+        {
+            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
+            DrawFaultCard(area, $"{Names[(int)_cam]} camera: no video signal", "Waiting for camera stream", new Color(0.9f, 0.68f, 0.24f));
+            return;
+        }
+
+        if (_crossFade < 0.995f && _prevCam != _cam && !camera.GetFault(_prevCam))
+        {
+            Texture2D prevTex = camera.GetFeed(_prevCam);
+            if (prevTex != null)
+                DrawFeedRegion(prevTex, _prevCam, area, _focus, 1.0f, mode);
+        }
+        DrawFeedRegion(texture, _cam, area, _focus, _crossFade, mode);
     }
 
-    private void DrawCover(Texture2D texture, Rect2 area)
+    private void DrawCurbSplit(Rect2 area)
+    {
+        Material = null;
+        float mid = Mathf.Floor(area.Size.X * 0.5f);
+        var leftRect = new Rect2(0.0f, 0.0f, mid - 2.0f, area.Size.Y);
+        var rightRect = new Rect2(mid + 2.0f, 0.0f, area.Size.X - mid - 2.0f, area.Size.Y);
+        var camera = SignalHub.Instance.Camera;
+
+        DrawCurbPane(camera, Cam.Left, leftRect, new Vector2(0.56f, 0.78f), "LEFT WHEEL  ·  CURB", true);
+        DrawCurbPane(camera, Cam.Right, rightRect, new Vector2(0.44f, 0.78f), "RIGHT WHEEL  ·  CURB", false);
+
+        // Machined brushed-titanium center divider pillar
+        DrawRect(new Rect2(mid - 2.0f, 0.0f, 4.0f, area.Size.Y), new Color(0.02f, 0.025f, 0.035f, 0.96f));
+        DrawLine(new Vector2(mid - 2.0f, 0.0f), new Vector2(mid - 2.0f, area.Size.Y), new Color(0.72f, 0.84f, 0.98f, 0.28f), 1.0f);
+        DrawLine(new Vector2(mid + 2.0f, 0.0f), new Vector2(mid + 2.0f, area.Size.Y), new Color(0.72f, 0.84f, 0.98f, 0.28f), 1.0f);
+    }
+
+    private void DrawCurbPane(CameraSignals camera, Cam sideCam, Rect2 pane, Vector2 focus, string badge, bool isLeft)
+    {
+        Texture2D tex = camera.GetFeed(sideCam);
+        if (camera.GetFault(sideCam))
+        {
+            DrawFaultCard(pane, $"{Names[(int)sideCam]} curb camera fault", "Check wheel clearance", new Color(0.95f, 0.34f, 0.32f));
+            return;
+        }
+        if (tex == null)
+        {
+            DrawFaultCard(pane, $"{Names[(int)sideCam]} camera waiting", "No video stream", new Color(0.9f, 0.68f, 0.24f));
+            return;
+        }
+        DrawCoverDirect(tex, pane, focus, 1.0f);
+
+        // Laser-etched rim-saver curb clearance gauge lines (0.15 m Ruby / 0.30 m Amber / 0.50 m Emerald)
+        float baseY = pane.Position.Y + pane.Size.Y * 0.82f;
+        float topY = pane.Position.Y + pane.Size.Y * 0.44f;
+        float edgeX = isLeft ? pane.Position.X + pane.Size.X * 0.74f : pane.Position.X + pane.Size.X * 0.26f;
+        float dir = isLeft ? -1.0f : 1.0f;
+        Color[] gaugeCols = { new(1.0f, 0.26f, 0.30f, 0.92f), new(1.0f, 0.74f, 0.18f, 0.88f), new(0.18f, 0.90f, 0.56f, 0.84f) };
+        float[] offsets = { 0.0f, pane.Size.X * 0.14f, pane.Size.X * 0.28f };
+        for (int i = 0; i < 3; i++)
+        {
+            float x0 = edgeX + dir * offsets[i];
+            float x1 = x0 + dir * pane.Size.X * 0.04f;
+            DrawLine(new Vector2(x0, baseY), new Vector2(x1, topY), new Color(0.01f, 0.02f, 0.03f, 0.45f), 5.0f, true);
+            DrawLine(new Vector2(x0, baseY), new Vector2(x1, topY), gaugeCols[i], 2.4f, true);
+        }
+
+        Font font = GetThemeDefaultFont();
+        int fsize = Mathf.Max(11, (int)(pane.Size.Y * 0.022f));
+        Vector2 dim = font.GetStringSize(badge, HorizontalAlignment.Left, -1, fsize);
+        var pad = new Vector2(10.0f, 5.0f);
+        var bRect = new Rect2(pane.Position + new Vector2(14.0f, 14.0f), dim + pad * 2.0f);
+        DrawStyleBox(_badgeBox, bRect);
+        DrawString(font, bRect.Position + new Vector2(pad.X, pad.Y + fsize * 0.82f), badge, HorizontalAlignment.Left, -1, fsize, new Color(0.92f, 0.96f, 1.0f, 0.95f));
+    }
+
+    private void DrawFeedRegion(Texture2D texture, Cam cam, Rect2 area, Vector2 focus, float alpha, int opticMode)
+    {
+        CameraCalProfile cal = CameraCalibration.GetCamera(cam);
+        bool needsShader = _dewarpMat != null && (opticMode == 1
+            || Mathf.Abs(cal.K1) > 0.0005f
+            || Mathf.Abs(cal.K2) > 0.0005f
+            || Mathf.Abs(cal.RollDeg) > 0.01f
+            || Mathf.Abs(cal.PrincipalX) > 0.0005f
+            || Mathf.Abs(cal.PrincipalY) > 0.0005f);
+
+        if (!needsShader)
+        {
+            Material = null;
+            DrawCoverDirect(texture, area, focus, alpha);
+            return;
+        }
+
+        Vector2 texSz = texture.GetSize();
+        if (texSz.X <= 0.0f || texSz.Y <= 0.0f) return;
+        float zoom = Mathf.Max(area.Size.X / texSz.X, area.Size.Y / texSz.Y);
+        Vector2 srcSz = area.Size / zoom;
+        Vector2 srcPos = (texSz - srcSz) * focus;
+        Vector2 uvPos = srcPos / texSz;
+        Vector2 uvSize = srcSz / texSz;
+        if (opticMode == 1)
+        {
+            uvPos.X = 0.0f;
+            uvSize.X = 1.0f;
+            uvPos.Y = Mathf.Clamp(uvPos.Y * 0.65f, 0.0f, 0.25f);
+            uvSize.Y = Mathf.Clamp(1.0f - uvPos.Y * 2.0f, 0.5f, 1.0f);
+        }
+        float level = ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f;
+
+        _dewarpMat.SetShaderParameter("source_uv_pos", uvPos);
+        _dewarpMat.SetShaderParameter("source_uv_size", uvSize);
+        _dewarpMat.SetShaderParameter("k1", -cal.K1);
+        _dewarpMat.SetShaderParameter("k2", -cal.K2);
+        _dewarpMat.SetShaderParameter("principal_offset", new Vector2(cal.PrincipalX, cal.PrincipalY));
+        _dewarpMat.SetShaderParameter("roll_rad", Mathf.DegToRad(-cal.RollDeg));
+        _dewarpMat.SetShaderParameter("optic_mode", opticMode);
+        _dewarpMat.SetShaderParameter("brightness", level);
+        _dewarpMat.SetShaderParameter("mirrored", _mirrored ? 1.0f : 0.0f);
+        _dewarpMat.SetShaderParameter("alpha_mul", alpha);
+        Material = _dewarpMat;
+        DrawTextureRect(texture, area, false, new Color(1.0f, 1.0f, 1.0f, alpha));
+    }
+
+    private void DrawCoverDirect(Texture2D texture, Rect2 area, Vector2 focus, float alpha)
     {
         Vector2 textureSize = texture.GetSize();
         if (textureSize.X <= 0.0f || textureSize.Y <= 0.0f) return;
         float zoom = Mathf.Max(area.Size.X / textureSize.X, area.Size.Y / textureSize.Y);
         Vector2 sourceSize = area.Size / zoom;
-        var source = new Rect2((textureSize - sourceSize) * _focus, sourceSize);
+        var source = new Rect2((textureSize - sourceSize) * focus, sourceSize);
         if (_mirrored)
-            DrawSetTransform(new Vector2(area.Size.X, 0.0f), 0.0f, new Vector2(-1.0f, 1.0f));
+            DrawSetTransform(new Vector2(area.Position.X * 2.0f + area.Size.X, 0.0f), 0.0f, new Vector2(-1.0f, 1.0f));
         float level = ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f;
-        DrawTextureRectRegion(texture, area, source, new Color(level, level, level));
-        DrawSetTransform(Vector2.Zero, 0.0f, Vector2.One);
+        DrawTextureRectRegion(texture, area, source, new Color(level, level, level, alpha));
+        if (_mirrored)
+            DrawSetTransform(Vector2.Zero, 0.0f, Vector2.One);
     }
 
-    private void DrawFaultCard(string title, string subtitle, Color accent)
+    private void DrawFaultCard(Rect2 area, string title, string subtitle, Color accent)
     {
+        Material = null;
         Font font = GetThemeDefaultFont();
-        int titleSize = Mathf.Max(13, Mathf.Min(GetThemeDefaultFontSize(), (int)(Size.Y * 0.14f)));
+        int titleSize = Mathf.Max(13, Mathf.Min(GetThemeDefaultFontSize(), (int)(area.Size.Y * 0.14f)));
         int subSize = Mathf.Max(11, (int)(titleSize * 0.72f));
         Vector2 tDim = font.GetStringSize(title, HorizontalAlignment.Left, -1, titleSize);
-        if (tDim.X > Size.X * 0.9f) return;
-        Vector2 center = Size * 0.5f;
-        float triR = Mathf.Clamp(Size.Y * 0.07f, 10.0f, 22.0f);
-        if (Size.Y >= 110.0f)
+        if (tDim.X > area.Size.X * 0.92f) return;
+        Vector2 center = area.Position + area.Size * 0.5f;
+        float triR = Mathf.Clamp(area.Size.Y * 0.07f, 10.0f, 22.0f);
+        if (area.Size.Y >= 110.0f)
         {
             float topY = center.Y - titleSize * 1.4f;
-            Vector2[] pts =
-            {
-                new(center.X, topY - triR),
-                new(center.X - triR * 1.05f, topY + triR * 0.8f),
-                new(center.X + triR * 1.05f, topY + triR * 0.8f),
-            };
-            DrawColoredPolygon(pts, new Color(accent, 0.2f));
-            DrawPolyline(new[] { pts[0], pts[1], pts[2], pts[0] }, accent, 2.0f, true);
+            _triPts[0] = new Vector2(center.X, topY - triR);
+            _triPts[1] = new Vector2(center.X - triR * 1.05f, topY + triR * 0.8f);
+            _triPts[2] = new Vector2(center.X + triR * 1.05f, topY + triR * 0.8f);
+            _triLoop[0] = _triPts[0];
+            _triLoop[1] = _triPts[1];
+            _triLoop[2] = _triPts[2];
+            _triLoop[3] = _triPts[0];
+            DrawColoredPolygon(_triPts, new Color(accent, 0.2f));
+            DrawPolyline(_triLoop, accent, 2.0f, true);
         }
         var tOrigin = new Vector2(center.X - tDim.X * 0.5f, center.Y + font.GetAscent(titleSize) * 0.35f);
         DrawString(font, tOrigin, title, HorizontalAlignment.Left, -1, titleSize, new Color(0.97f, 0.95f, 0.95f));
-        if (Size.Y >= 110.0f)
+        if (area.Size.Y >= 110.0f)
         {
             Vector2 sDim = font.GetStringSize(subtitle, HorizontalAlignment.Left, -1, subSize);
-            if (sDim.X <= Size.X * 0.9f)
+            if (sDim.X <= area.Size.X * 0.92f)
             {
                 var sOrigin = new Vector2(center.X - sDim.X * 0.5f, tOrigin.Y + subSize * 1.45f);
                 DrawString(font, sOrigin, subtitle, HorizontalAlignment.Left, -1, subSize, new Color(0.68f, 0.73f, 0.8f));

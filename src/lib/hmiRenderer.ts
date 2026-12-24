@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { GB, getBundledAssets } from './generator';
+import { projectGroundToUv } from './calibrationSolver';
+import { GB, getBundledAssets, onBundledAssetsLoaded } from './generator';
 import type {
   CameraId,
   LiveVideoSourceKind,
@@ -14,12 +15,18 @@ import type {
 export const CAMS: CameraId[] = ['front', 'rear', 'left', 'right'];
 export const CAM_LABEL = ['Front', 'Rear', 'Left', 'Right'];
 
-const RED = [1, 0.33, 0.33];
-const AMBER = [1, 0.76, 0.26];
-const GREEN = [0.3, 0.86, 0.56];
-const PATH = [0.35, 0.62, 1];
+export function isFlagOn(flags: Record<string, boolean>, r: ResolvedSpec, id: string): boolean {
+  if (id in flags) return !!flags[id];
+  const def = r.flags.find((f) => f.id === id);
+  return def ? def.def !== false : true;
+}
+
+const RED = [0.98, 0.28, 0.30];
+const AMBER = [0.96, 0.75, 0.26];
+const GREEN = [0.22, 0.88, 0.58];
+const PATH = [0.29, 0.655, 0.985];
 const BANDS = [0.4, 0.68, 0.96, 1.24];
-const BAND_WIDTH = 0.17;
+const BAND_WIDTH = 0.15;
 const ARC = 0.96;
 const MARGIN = 2.1;
 const RING = 1.72;
@@ -43,6 +50,7 @@ const glyph = (svg: string): string =>
 
 interface LoadedImg extends HTMLImageElement {
   ready?: boolean;
+  hydratedKey?: string;
 }
 
 interface LiveVideoSlot {
@@ -68,10 +76,37 @@ function makeLoadedImg(src: string): LoadedImg {
   return img;
 }
 
-const feeds: LoadedImg[] = CAMS.map((name) => {
-  const data = getBundledAssets()[`feeds/${name}.jpg`];
-  return makeLoadedImg(data ? 'data:image/jpeg;base64,' + data : '');
-});
+const feeds: LoadedImg[] = CAMS.map(() => makeLoadedImg(''));
+const bevFeed: LoadedImg = makeLoadedImg('');
+const suvCarImg: LoadedImg = makeLoadedImg('');
+
+function hydrateStaticImages(): void {
+  const assets = getBundledAssets();
+  CAMS.forEach((name, idx) => {
+    const key = `feeds/${name}.jpg`;
+    const b64 = assets[key];
+    if (b64 && feeds[idx].hydratedKey !== key) {
+      feeds[idx].hydratedKey = key;
+      feeds[idx].src = 'data:image/jpeg;base64,' + b64;
+    }
+  });
+  const bevB64 = assets['feeds/bev_top.jpg'];
+  if (bevB64 && bevFeed.hydratedKey !== 'feeds/bev_top.jpg') {
+    bevFeed.hydratedKey = 'feeds/bev_top.jpg';
+    bevFeed.src = 'data:image/jpeg;base64,' + bevB64;
+  }
+  const suvB64 = assets['vehicle/car_top_suv.png'];
+  if (suvB64 && suvCarImg.hydratedKey !== 'vehicle/car_top_suv.png') {
+    suvCarImg.hydratedKey = 'vehicle/car_top_suv.png';
+    suvCarImg.src = 'data:image/png;base64,' + suvB64;
+  }
+}
+
+export function getCameraFeedImage(cam: number): HTMLImageElement | null {
+  hydrateStaticImages();
+  const img = feeds[cam];
+  return img && img.ready && img.naturalWidth > 0 ? img : null;
+}
 
 const liveVideos: Array<LiveVideoSlot | null> = [null, null, null, null];
 
@@ -139,15 +174,9 @@ export function getLiveVideoInfo(cam: number): { kind: LiveVideoSourceKind; labe
   return slot ? { kind: slot.kind, label: slot.label } : { kind: 'mock', label: 'Mock still' };
 }
 
-const bevData = getBundledAssets()['feeds/bev_top.jpg'];
-const bevFeed: LoadedImg = makeLoadedImg(bevData ? 'data:image/jpeg;base64,' + bevData : '');
-
-const suvData = getBundledAssets()['vehicle/car_top_suv.png'];
-const suvCarImg: LoadedImg | null = suvData ? makeLoadedImg('data:image/png;base64,' + suvData) : null;
-
 const carArt: Record<string, LoadedImg> = {};
 function getCarImage(appearance: string): LoadedImg {
-  if (suvCarImg) return suvCarImg;
+  if (suvCarImg.ready && suvCarImg.naturalHeight > 0) return suvCarImg;
   if (!carArt[appearance]) {
     carArt[appearance] = makeLoadedImg(
       'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(GB.carTopSvg(appearance))
@@ -169,6 +198,57 @@ function fitCanvas(cv: HTMLCanvasElement): { g: CanvasRenderingContext2D; w: num
   return { g, w, h };
 }
 
+function resolveFeedSource(cam: number): { drawSource: CanvasImageSource | null; naturalW: number; naturalH: number } {
+  const live = liveVideos[cam];
+  const src = feeds[cam];
+  if (live && live.video.readyState >= 2 && live.video.videoWidth > 0 && live.video.videoHeight > 0) {
+    return { drawSource: live.video, naturalW: live.video.videoWidth, naturalH: live.video.videoHeight };
+  }
+  if (src?.ready && src.naturalWidth > 0 && src.naturalHeight > 0) {
+    return { drawSource: src, naturalW: src.naturalWidth, naturalH: src.naturalHeight };
+  }
+  return { drawSource: null, naturalW: 0, naturalH: 0 };
+}
+
+function drawFaultRegion(
+  g: CanvasRenderingContext2D,
+  cam: number,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  fontSize: number
+): void {
+  const titleSize = Math.max(12, Math.min(fontSize, h * 0.14));
+  const subSize = Math.max(10, Math.round(titleSize * 0.72));
+  const cx = x0 + w * 0.5;
+  const cy = y0 + h * 0.5;
+  if (h >= 110) {
+    const rad = Math.min(20, Math.max(10, h * 0.065));
+    const topY = cy - titleSize * 1.35;
+    g.beginPath();
+    g.moveTo(cx, topY - rad);
+    g.lineTo(cx - rad * 1.08, topY + rad * 0.8);
+    g.lineTo(cx + rad * 1.08, topY + rad * 0.8);
+    g.closePath();
+    g.fillStyle = 'rgba(242, 86, 82, 0.22)';
+    g.fill();
+    g.strokeStyle = 'rgb(242, 86, 82)';
+    g.lineWidth = Math.max(2, rad * 0.12);
+    g.stroke();
+  }
+  g.fillStyle = '#f8f2f2';
+  g.font = `700 ${titleSize}px Manrope, system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(`${CAM_LABEL[cam]} camera unavailable`, cx, cy);
+  if (h >= 110) {
+    g.fillStyle = '#adb8c7';
+    g.font = `500 ${subSize}px Manrope, system-ui, sans-serif`;
+    g.fillText('Check surroundings directly', cx, cy + subSize * 1.5);
+  }
+}
+
 function drawFeed(
   cv: HTMLCanvasElement,
   cam: number,
@@ -177,56 +257,14 @@ function drawFeed(
   const { g, w, h } = fitCanvas(cv);
   g.fillStyle = '#0d0f13';
   g.fillRect(0, 0, w, h);
-  const live = liveVideos[cam];
-  const src = feeds[cam];
   cv.style.filter = opt.fault || !opt.brightness || opt.brightness === 1 ? '' : `brightness(${opt.brightness})`;
 
   if (opt.fault) {
-    const titleSize = Math.max(13, Math.min(opt.fontSize, h * 0.14));
-    const subSize = Math.max(11, Math.round(titleSize * 0.72));
-    const cx = w * 0.5;
-    const cy = h * 0.5;
-    if (h >= 110) {
-      const r = Math.min(22, Math.max(10, h * 0.07));
-      const topY = cy - titleSize * 1.35;
-      g.beginPath();
-      g.moveTo(cx, topY - r);
-      g.lineTo(cx - r * 1.08, topY + r * 0.8);
-      g.lineTo(cx + r * 1.08, topY + r * 0.8);
-      g.closePath();
-      g.fillStyle = 'rgba(242, 86, 82, 0.22)';
-      g.fill();
-      g.strokeStyle = 'rgb(242, 86, 82)';
-      g.lineWidth = Math.max(2, r * 0.12);
-      g.stroke();
-    }
-    g.fillStyle = '#f8f2f2';
-    g.font = `700 ${titleSize}px Manrope, system-ui, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(`${CAM_LABEL[cam]} camera unavailable`, cx, cy);
-    if (h >= 110) {
-      g.fillStyle = '#adb8c7';
-      g.font = `500 ${subSize}px Manrope, system-ui, sans-serif`;
-      g.fillText('Check surroundings directly', cx, cy + subSize * 1.5);
-    }
+    drawFaultRegion(g, cam, 0, 0, w, h, opt.fontSize);
     return;
   }
 
-  let drawSource: CanvasImageSource | null = null;
-  let naturalW = 0;
-  let naturalH = 0;
-
-  if (live && live.video.readyState >= 2 && live.video.videoWidth > 0 && live.video.videoHeight > 0) {
-    drawSource = live.video;
-    naturalW = live.video.videoWidth;
-    naturalH = live.video.videoHeight;
-  } else if (src?.ready) {
-    drawSource = src;
-    naturalW = src.naturalWidth;
-    naturalH = src.naturalHeight;
-  }
-
+  const { drawSource, naturalW, naturalH } = resolveFeedSource(cam);
   if (!drawSource || !naturalW || !naturalH) return;
   const zoom = Math.max(w / naturalW, h / naturalH);
   const sw = w / zoom;
@@ -250,6 +288,140 @@ function drawFeed(
   g.restore();
 }
 
+function drawCurbSplitFeed(
+  cv: HTMLCanvasElement,
+  sim: SimState,
+  opt: { fontSize: number; brightness: number }
+): void {
+  const { g, w, h } = fitCanvas(cv);
+  g.fillStyle = '#090c11';
+  g.fillRect(0, 0, w, h);
+  cv.style.filter = !opt.brightness || opt.brightness === 1 ? '' : `brightness(${opt.brightness})`;
+
+  const halfW = Math.floor(w * 0.5);
+  const sides: Array<{ cam: number; x0: number; pw: number; label: string; clearanceM: number; rightSide: boolean }> = [
+    {
+      cam: 2,
+      x0: 0,
+      pw: halfW,
+      label: 'LEFT WHEEL  \u00B7  CURB',
+      clearanceM: Math.max(0.12, Math.min(1.2, 0.34 + 0.22 * Math.sin(sim.t * 0.85 + 0.4))),
+      rightSide: false,
+    },
+    {
+      cam: 3,
+      x0: halfW,
+      pw: w - halfW,
+      label: 'RIGHT WHEEL  \u00B7  CURB',
+      clearanceM: Math.max(0.12, Math.min(1.2, 0.38 + 0.22 * Math.cos(sim.t * 0.85 + 1.1))),
+      rightSide: true,
+    },
+  ];
+
+  sides.forEach(({ cam, x0, pw, label, clearanceM, rightSide }) => {
+    g.save();
+    g.beginPath();
+    g.rect(x0, 0, pw, h);
+    g.clip();
+
+    if (sim.faults[cam]) {
+      drawFaultRegion(g, cam, x0, 0, pw, h, opt.fontSize * 0.85);
+    } else {
+      const { drawSource, naturalW, naturalH } = resolveFeedSource(cam);
+      if (drawSource && naturalW && naturalH) {
+        const cropW = naturalW * 0.62;
+        const cropH = naturalH * 0.78;
+        const sx = rightSide ? naturalW * 0.24 : naturalW * 0.14;
+        const sy = naturalH * 0.18;
+        g.drawImage(drawSource, sx, sy, cropW, cropH, x0, 0, pw, h);
+      }
+      // Subtle rim-saver curbside guide line + clearance gauge
+      const col = clearanceM < 0.25 ? RED : clearanceM < 0.45 ? AMBER : GREEN;
+      const lineX = rightSide ? x0 + pw * 0.22 : x0 + pw * 0.78;
+      g.strokeStyle = rgb(col, 0.86);
+      g.lineWidth = Math.max(2.4, h * 0.0055);
+      g.setLineDash([10, 7]);
+      g.beginPath();
+      g.moveTo(lineX, h * 0.28);
+      g.lineTo(rightSide ? lineX + pw * 0.08 : lineX - pw * 0.08, h * 0.92);
+      g.stroke();
+      g.setLineDash([]);
+
+      // Top-corner smoked glass label + clearance readout
+      const fsPill = Math.max(10, Math.round(h * 0.023));
+      const padX = Math.max(9, Math.round(fsPill * 0.65));
+      const pillH = Math.round(fsPill * 2.0);
+      const text = `${label}   ${Math.round(clearanceM * 100)} CM`;
+      g.font = `700 ${fsPill}px Manrope, system-ui, sans-serif`;
+      const pillW = Math.round(g.measureText(text).width + padX * 2);
+      const px = x0 + Math.round(h * 0.024);
+      const py = Math.round(h * 0.024);
+      g.fillStyle = 'rgba(8, 11, 17, 0.84)';
+      g.strokeStyle = rgb(col, 0.55);
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.roundRect(px, py, pillW, pillH, 8);
+      g.fill();
+      g.stroke();
+      g.fillStyle = 'rgba(238, 245, 255, 0.96)';
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillText(text, px + padX, py + pillH * 0.5 + 0.5);
+    }
+    g.restore();
+  });
+
+  // Machined titanium center divider bar
+  const grad = g.createLinearGradient(halfW - 2, 0, halfW + 2, h);
+  grad.addColorStop(0, 'rgba(182, 208, 244, 0.16)');
+  grad.addColorStop(0.5, 'rgba(218, 234, 255, 0.68)');
+  grad.addColorStop(1, 'rgba(182, 208, 244, 0.16)');
+  g.fillStyle = 'rgba(4, 6, 10, 0.88)';
+  g.fillRect(halfW - 3, 0, 6, h);
+  g.fillStyle = grad;
+  g.fillRect(halfW - 1, 0, 2, h);
+}
+
+function drawEarlyReticle(cv: HTMLCanvasElement): void {
+  const w = cv.width;
+  const h = cv.height;
+  if (w < 40 || h < 40) return;
+  const g = cv.getContext('2d');
+  if (!g) return;
+  const tiers: Array<[number, number, number[]]> = [
+    [0.86, 0.30, RED],
+    [0.72, 0.24, AMBER],
+    [0.60, 0.19, GREEN],
+  ];
+  g.save();
+  g.lineCap = 'round';
+  g.lineWidth = Math.max(2.6, h * 0.0055);
+  for (let i = 0; i < tiers.length; i++) {
+    const [yFrac, halfSpan, col] = tiers[i];
+    const y = h * yFrac;
+    const xl = w * (0.5 - halfSpan);
+    const xr = w * (0.5 + halfSpan);
+    g.strokeStyle = rgb(col, 0.9);
+    g.beginPath();
+    g.moveTo(xl, y);
+    g.lineTo(xl + w * 0.055, y);
+    g.moveTo(xr - w * 0.055, y);
+    g.lineTo(xr, y);
+    g.stroke();
+    if (i < tiers.length - 1) {
+      const [nyFrac, nHalf] = tiers[i + 1];
+      const ny = h * nyFrac;
+      g.beginPath();
+      g.moveTo(xl, y);
+      g.lineTo(w * (0.5 - nHalf), ny);
+      g.moveTo(xr, y);
+      g.lineTo(w * (0.5 + nHalf), ny);
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+
 function pathPoint(wheel: number, offset: number, travelled: number, wheelbase: number): [number, number] {
   if (Math.abs(wheel) < 0.004) return [offset, travelled];
   const radius = wheelbase / Math.tan(wheel);
@@ -268,84 +440,174 @@ function drawGuidelines(
   const { g, w, h } = fitCanvas(cv);
   const camKey: CameraId = CAMS[camIndex] || 'front';
   const cal = r.calibration[camKey];
-  const pitch = (cal.pitch * Math.PI) / 180;
   const near = 0.5;
   const far = 3.0;
-  const fov = Math.min(175, Math.max(40, cal.fov));
-  const focal = (Math.max(w, h * GB.CAMERA.aspect) * 0.5) / Math.tan((fov * Math.PI) / 360);
+  const aspect = w / Math.max(1, h);
   const project = (x: number, y: number): [number, number] => {
-    const depth = Math.max(0.05, y * Math.cos(pitch) + cal.height * Math.sin(pitch));
-    const down = cal.height * Math.cos(pitch) - y * Math.sin(pitch);
-    return [w * 0.5 + (focal * x) / depth, h * 0.5 + (focal * down) / depth];
+    const uv = projectGroundToUv(x, y, cal, aspect);
+    return [uv.u * w, uv.v * h];
   };
   const half = spec.vehicle.width / 2;
+  const showStatic = spec.view2d.staticGuidelines && isFlagOn(flags, r, 'static_guidelines');
+  const showDyn = spec.view2d.dynamicGuidelines && isFlagOn(flags, r, 'dynamic_guidelines');
+  const wheel = ((sim.steering / 15) * Math.PI) / 180;
 
-  if (spec.view2d.staticGuidelines && flags.static_guidelines !== false) {
-    const width = Math.max(3, h * 0.009);
-    const fontSize = Math.max(12, Math.round(h * 0.034));
+  const strokeLuxury = (
+    p: [number, number],
+    q: [number, number],
+    color: number[],
+    width: number,
+    alpha = 1
+  ): void => {
+    g.setLineDash([]);
+    g.lineCap = 'round';
+    g.strokeStyle = `rgba(4, 7, 13, ${0.44 * alpha})`;
+    g.lineWidth = width * 2.15;
+    g.beginPath();
+    g.moveTo(p[0], p[1]);
+    g.lineTo(q[0], q[1]);
+    g.stroke();
+
+    g.strokeStyle = rgb(color, 0.24 * alpha);
+    g.lineWidth = width * 1.75;
+    g.beginPath();
+    g.moveTo(p[0], p[1]);
+    g.lineTo(q[0], q[1]);
+    g.stroke();
+
+    g.strokeStyle = rgb(color, 0.96 * alpha);
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(p[0], p[1]);
+    g.lineTo(q[0], q[1]);
+    g.stroke();
+
+    const core = color.map((c) => c * 0.3 + 0.7);
+    g.strokeStyle = rgb(core, 0.88 * alpha);
+    g.lineWidth = Math.max(1.2, width * 0.3);
+    g.beginPath();
+    g.moveTo(p[0], p[1]);
+    g.lineTo(q[0], q[1]);
+    g.stroke();
+  };
+
+  // 1. Dynamic Ackermann translucent glass carpet + centerline pulse ticks (beneath rails)
+  if (showDyn) {
+    const dynHalf = showStatic ? half * 0.94 : half;
+    const steps = 28;
+    for (let step = 0; step < steps; step++) {
+      const t0 = step / steps;
+      const t1 = (step + 1) / steps;
+      const d0 = near + (far - near) * t0;
+      const d1 = near + (far - near) * t1;
+      const l0 = project(...pathPoint(wheel, -dynHalf, d0, spec.vehicle.wheelbase));
+      const r0 = project(...pathPoint(wheel, dynHalf, d0, spec.vehicle.wheelbase));
+      const r1 = project(...pathPoint(wheel, dynHalf, d1, spec.vehicle.wheelbase));
+      const l1 = project(...pathPoint(wheel, -dynHalf, d1, spec.vehicle.wheelbase));
+      const aMid = 0.24 + (0.03 - 0.24) * ((t0 + t1) * 0.5);
+      g.fillStyle = rgb(PATH, aMid);
+      g.beginPath();
+      g.moveTo(l0[0], l0[1]);
+      g.lineTo(r0[0], r0[1]);
+      g.lineTo(r1[0], r1[1]);
+      g.lineTo(l1[0], l1[1]);
+      g.closePath();
+      g.fill();
+
+      if (step % 4 === 1) {
+        const c0 = project(...pathPoint(wheel, 0, d0, spec.vehicle.wheelbase));
+        const c1 = project(...pathPoint(wheel, 0, d1, spec.vehicle.wheelbase));
+        g.setLineDash([]);
+        g.lineCap = 'round';
+        g.strokeStyle = `rgba(214, 242, 255, ${0.55 - 0.43 * t0})`;
+        g.lineWidth = Math.max(2, h * 0.004);
+        g.beginPath();
+        g.moveTo(c0[0], c0[1]);
+        g.lineTo(c1[0], c1[1]);
+        g.stroke();
+      }
+    }
+  }
+
+  // 2. Static laser-etched rails + smoked-glass distance callout pills
+  if (showStatic) {
+    const width = Math.max(3.2, h * 0.0085);
+    const fontSize = Math.max(11, Math.round(h * 0.026));
     const bands: Array<[number, number, number[]]> = [
       [near, 1, RED],
       [1, 2, AMBER],
       [2, far, GREEN],
     ];
     bands.forEach(([a, b, color]) => {
-      g.setLineDash([]);
-      g.lineCap = 'round';
-      g.strokeStyle = rgb(color);
-      g.lineWidth = width;
       [-1, 1].forEach((side) => {
-        const p = project(side * half, a);
-        const q = project(side * half, b);
-        g.beginPath();
-        g.moveTo(p[0], p[1]);
-        g.lineTo(q[0], q[1]);
-        g.stroke();
+        const segs = 6;
+        for (let s = 0; s < segs; s++) {
+          const d0 = a + ((b - a) * s) / segs;
+          const d1 = a + ((b - a) * (s + 1)) / segs;
+          strokeLuxury(project(side * half, d0), project(side * half, d1), color, width);
+        }
       });
       const l = project(-half, b);
       const rightPt = project(half, b);
       g.lineCap = 'butt';
-      g.strokeStyle = 'rgba(255,255,255,0.9)';
-      g.lineWidth = Math.max(2, width * 0.34);
-      g.setLineDash([width * 1.6, width * 1.6]);
+      g.setLineDash([width * 1.6, width * 1.5]);
+      g.strokeStyle = 'rgba(4, 8, 14, 0.44)';
+      g.lineWidth = Math.max(2.6, width * 0.72);
+      g.beginPath();
+      g.moveTo(l[0], l[1]);
+      g.lineTo(rightPt[0], rightPt[1]);
+      g.stroke();
+
+      g.strokeStyle = 'rgba(240, 247, 255, 0.84)';
+      g.lineWidth = Math.max(1.8, width * 0.36);
       g.beginPath();
       g.moveTo(l[0], l[1]);
       g.lineTo(rightPt[0], rightPt[1]);
       g.stroke();
 
       if (spec.view2d.distanceLabels) {
-        const label = `${b} m`;
+        const label = `${b.toFixed(1)} m`;
         g.setLineDash([]);
         g.font = `700 ${fontSize}px Manrope, system-ui, sans-serif`;
+        const tw = g.measureText(label).width;
+        const padX = Math.max(6, fontSize * 0.45);
+        const padY = Math.max(3, fontSize * 0.24);
+        const px0 = rightPt[0] + width * 2.1;
+        const py0 = rightPt[1] - fontSize * 0.5 - padY;
+        const pw = tw + padX * 2;
+        const ph = fontSize + padY * 2;
+        g.fillStyle = 'rgba(9, 12, 18, 0.78)';
+        g.strokeStyle = 'rgba(220, 235, 255, 0.22)';
+        g.lineWidth = 1;
+        g.beginPath();
+        g.roundRect(px0, py0, pw, ph, 6);
+        g.fill();
+        g.stroke();
+        g.fillStyle = 'rgba(242, 247, 255, 0.96)';
         g.textAlign = 'left';
         g.textBaseline = 'middle';
-        g.lineWidth = 4;
-        g.strokeStyle = 'rgba(0, 0, 0, 0.65)';
-        g.strokeText(label, rightPt[0] + width * 1.8, rightPt[1]);
-        g.fillStyle = '#ffffff';
-        g.fillText(label, rightPt[0] + width * 1.8, rightPt[1]);
+        g.fillText(label, px0 + padX, rightPt[1] + 0.5);
       }
     });
   }
 
-  if (spec.view2d.dynamicGuidelines && flags.dynamic_guidelines !== false) {
-    const wheel = ((sim.steering / 15) * Math.PI) / 180;
-    g.setLineDash([]);
-    g.lineCap = 'round';
-    g.lineWidth = Math.max(2, h * 0.007);
+  // 3. Dynamic dual-core laser-etched trajectory rails & end-cap
+  if (showDyn) {
+    const dynHalf = showStatic ? half * 0.94 : half;
+    const width = Math.max(2.8, h * 0.0078);
+    const steps = 28;
     [-1, 1].forEach((side) => {
-      let prev = project(...pathPoint(wheel, side * half, near, spec.vehicle.wheelbase));
-      for (let step = 1; step <= 24; step++) {
-        const p = project(
-          ...pathPoint(wheel, side * half, near + ((far - near) * step) / 24, spec.vehicle.wheelbase)
-        );
-        g.strokeStyle = rgb(PATH, 1 - (0.8 * step) / 24);
-        g.beginPath();
-        g.moveTo(prev[0], prev[1]);
-        g.lineTo(p[0], p[1]);
-        g.stroke();
+      let prev = project(...pathPoint(wheel, side * dynHalf, near, spec.vehicle.wheelbase));
+      for (let step = 1; step <= steps; step++) {
+        const t = step / steps;
+        const p = project(...pathPoint(wheel, side * dynHalf, near + (far - near) * t, spec.vehicle.wheelbase));
+        strokeLuxury(prev, p, PATH, width * (1 - 0.32 * t), 1 - 0.64 * t);
         prev = p;
       }
     });
+    const farL = project(...pathPoint(wheel, -dynHalf, far, spec.vehicle.wheelbase));
+    const farR = project(...pathPoint(wheel, dynHalf, far, spec.vehicle.wheelbase));
+    strokeLuxury(farL, farR, PATH, width * 0.55, 0.52);
   }
 }
 
@@ -388,6 +650,7 @@ function drawTop(cv: HTMLCanvasElement, spec: SvsSpec, sim: SimState, ui: Previe
   const { g, w, h } = fitCanvas(cv);
   const car = spec.vehicle;
   const p = r.palette;
+  const isDay = spec.layout.appearance === 'day';
   const unit = topScale(w, h, car);
   const hx = car.width / 2;
   const hy = car.length / 2;
@@ -404,7 +667,7 @@ function drawTop(cv: HTMLCanvasElement, spec: SvsSpec, sim: SimState, ui: Previe
     const sw = w / zoom;
     const sh = h / zoom;
     g.drawImage(bevFeed, (bevFeed.naturalWidth - sw) * 0.5, (bevFeed.naturalHeight - sh) * 0.5, sw, sh, 0, 0, w, h);
-    g.fillStyle = spec.layout.appearance === 'day' ? 'rgba(10,13,18,0.18)' : 'rgba(10,13,18,0.32)';
+    g.fillStyle = isDay ? 'rgba(8,11,16,0.14)' : 'rgba(6,8,13,0.26)';
     g.fillRect(0, 0, w, h);
   }
 
@@ -490,15 +753,27 @@ function drawTop(cv: HTMLCanvasElement, spec: SvsSpec, sim: SimState, ui: Previe
       [hx, -0.2],
     ][cam];
     const facing = [-Math.PI / 2, Math.PI / 2, Math.PI, 0][cam];
-    const fan = g.createRadialGradient(X(origin[0]), Y(origin[1]), 0, X(origin[0]), Y(origin[1]), MARGIN * unit);
-    fan.addColorStop(0, rgb(p.accent, 0.34));
+    const ox = X(origin[0]);
+    const oy = Y(origin[1]);
+    const rad = MARGIN * unit;
+    const fan = g.createRadialGradient(ox, oy, 0, ox, oy, rad);
+    fan.addColorStop(0, rgb(p.accent, 0.38));
     fan.addColorStop(1, rgb(p.accent, 0));
     g.fillStyle = fan;
     g.beginPath();
-    g.moveTo(X(origin[0]), Y(origin[1]));
-    g.arc(X(origin[0]), Y(origin[1]), MARGIN * unit, facing - 1, facing + 1);
+    g.moveTo(ox, oy);
+    g.arc(ox, oy, rad, facing - 0.96, facing + 0.96);
     g.closePath();
     g.fill();
+
+    g.strokeStyle = rgb(p.accent, 0.28);
+    g.lineWidth = 1.4;
+    [-0.96, 0.96].forEach((da) => {
+      g.beginPath();
+      g.moveTo(ox, oy);
+      g.lineTo(ox + Math.cos(facing + da) * rad, oy + Math.sin(facing + da) * rad);
+      g.stroke();
+    });
   }
 
   const sonic = r.has('sensor.ultrasonic_distance');
@@ -511,19 +786,31 @@ function drawTop(cv: HTMLCanvasElement, spec: SvsSpec, sim: SimState, ui: Previe
       [hx - 0.25, 0],
     ];
     const facings = [-Math.PI / 2, Math.PI / 2, Math.PI, 0];
+    const trackFill = isDay ? 'rgba(13, 20, 36, 0.085)' : 'rgba(225, 240, 255, 0.068)';
+    const trackRim = isDay ? 'rgba(13, 20, 36, 0.14)' : 'rgba(225, 240, 255, 0.13)';
     const light = (cx: number, cy: number, band: number, from: number, to: number) => {
       if (band < 0) return;
+      const rPx = (0.25 + BANDS[band]) * unit;
+      const wPx = BAND_WIDTH * unit;
+      const a0 = Math.min(from, to);
+      const a1 = Math.max(from, to);
       [
-        [3, 0.1],
-        [1.9, 0.2],
-        [1, 1],
+        [2.8, 0.12],
+        [1.65, 0.26],
+        [0.95, 0.94],
       ].forEach(([k, alpha]) => {
         g.strokeStyle = rgb(LEVELS[band], alpha);
-        g.lineWidth = BAND_WIDTH * unit * k;
+        g.lineWidth = wPx * k;
         g.beginPath();
-        g.arc(cx, cy, (0.25 + BANDS[band]) * unit, Math.min(from, to), Math.max(from, to));
+        g.arc(cx, cy, rPx, a0, a1);
         g.stroke();
       });
+      const lead = LEVELS[band].map((c) => c * 0.35 + 0.65);
+      g.strokeStyle = rgb(lead, 0.96);
+      g.lineWidth = Math.max(1.5, wPx * 0.22);
+      g.beginPath();
+      g.arc(cx, cy, rPx - wPx * 0.36, a0, a1);
+      g.stroke();
     };
     g.lineCap = 'butt';
     for (let side = 0; side < 4; side++) {
@@ -533,10 +820,18 @@ function drawTop(cv: HTMLCanvasElement, spec: SvsSpec, sim: SimState, ui: Previe
       const from = facings[side] - ARC;
       const to = facings[side] + ARC;
       BANDS.forEach((d) => {
-        g.strokeStyle = rgb(p.line);
-        g.lineWidth = BAND_WIDTH * unit;
+        const rPx = (0.25 + d) * unit;
+        const wPx = BAND_WIDTH * unit;
+        g.strokeStyle = trackFill;
+        g.lineWidth = wPx;
         g.beginPath();
-        g.arc(cx, cy, (0.25 + d) * unit, from, to);
+        g.arc(cx, cy, rPx, from, to);
+        g.stroke();
+
+        g.strokeStyle = trackRim;
+        g.lineWidth = 1;
+        g.beginPath();
+        g.arc(cx, cy, rPx - wPx * 0.46, from, to);
         g.stroke();
       });
       if (traffic) light(cx, cy, within(TRAFFIC_LIMITS, mockTraffic(sim.t, side)), from, to);
@@ -545,44 +840,70 @@ function drawTop(cv: HTMLCanvasElement, spec: SvsSpec, sim: SimState, ui: Previe
         const slice = (ARC * 2) / per;
         const turn = side === 0 ? 1 : -1;
         for (let slot = 0; slot < per; slot++) {
-          const start = facings[side] + (slot * slice - ARC) * turn;
-          light(cx, cy, within(PARKING_LIMITS, mockDistance(sim.t, side * per + slot)), start, start + slice * turn);
+          const gap = 0.022 * turn;
+          const start = facings[side] + (slot * slice - ARC) * turn + gap;
+          const end = start + slice * turn - gap * 2;
+          light(cx, cy, within(PARKING_LIMITS, mockDistance(sim.t, side * per + slot)), start, end);
         }
       }
     }
   }
 
-  if (spec.view2d.topViewGuidelines && r.has('vehicle.steering_angle') && ui.flags.top_view_guidelines !== false) {
+  if (spec.view2d.topViewGuidelines && r.has('vehicle.steering_angle') && isFlagOn(ui.flags, r, 'top_view_guidelines')) {
     const mode = angles ? (reverse ? 1 : -1) : cam === 0 ? -1 : cam === 1 ? 1 : 0;
     if (mode !== 0 && !faulted(mode > 0 ? 1 : 0)) {
       const wheel = ((sim.steering / 15) * Math.PI) / 180;
-      g.lineWidth = 3;
+      const count = 15;
+      const leftPts: Array<[number, number]> = [];
+      const rightPts: Array<[number, number]> = [];
+      for (let step = 0; step <= count; step++) {
+        const dist = (MARGIN * 0.84 * step) / count;
+        const pl = pathPoint(wheel, -hx, dist, car.wheelbase);
+        const pr = pathPoint(wheel, hx, dist, car.wheelbase);
+        leftPts.push([X(pl[0]), Y(mode * (hy + pl[1]))]);
+        rightPts.push([X(pr[0]), Y(mode * (hy + pr[1]))]);
+      }
+      for (let step = 0; step < count; step++) {
+        const aMid = 0.22 * (1 - step / count);
+        g.fillStyle = rgb(PATH, aMid);
+        g.beginPath();
+        g.moveTo(leftPts[step][0], leftPts[step][1]);
+        g.lineTo(rightPts[step][0], rightPts[step][1]);
+        g.lineTo(rightPts[step + 1][0], rightPts[step + 1][1]);
+        g.lineTo(leftPts[step + 1][0], leftPts[step + 1][1]);
+        g.closePath();
+        g.fill();
+      }
       g.lineCap = 'round';
-      [-1, 1].forEach((side) => {
-        let prev: [number, number] | null = null;
-        for (let step = 0; step <= 14; step++) {
-          const pt = pathPoint(wheel, side * hx, (MARGIN * 0.8 * step) / 14, car.wheelbase);
-          const q: [number, number] = [X(pt[0]), Y(mode * (hy + pt[1]))];
-          if (prev) {
-            g.strokeStyle = rgb(PATH, 1 - (0.8 * (step - 1)) / 14);
-            g.beginPath();
-            g.moveTo(prev[0], prev[1]);
-            g.lineTo(q[0], q[1]);
-            g.stroke();
-          }
-          prev = q;
+      const corePath = PATH.map((c) => c * 0.68 + 0.32);
+      [leftPts, rightPts].forEach((pts) => {
+        for (let step = 0; step < count; step++) {
+          const fade = 1 - (0.78 * step) / count;
+          g.strokeStyle = rgb(PATH, 0.25 * fade);
+          g.lineWidth = 5.5;
+          g.beginPath();
+          g.moveTo(pts[step][0], pts[step][1]);
+          g.lineTo(pts[step + 1][0], pts[step + 1][1]);
+          g.stroke();
+
+          g.strokeStyle = rgb(corePath, fade);
+          g.lineWidth = 2.6;
+          g.beginPath();
+          g.moveTo(pts[step][0], pts[step][1]);
+          g.lineTo(pts[step + 1][0], pts[step + 1][1]);
+          g.stroke();
         }
       });
     }
   }
 
-  const art = getCarImage(spec.layout.appearance === 'day' ? 'day' : 'night');
+  const art = getCarImage(isDay ? 'day' : 'night');
   if (art.ready && art.naturalHeight > 0) {
     const drawH = hy * 2.18 * unit;
     const drawW = drawH * (art.naturalWidth / art.naturalHeight);
     g.save();
-    g.shadowColor = 'rgba(0, 0, 0, 0.55)';
-    g.shadowBlur = 14;
+    g.shadowColor = 'rgba(0, 0, 0, 0.68)';
+    g.shadowBlur = 18;
     g.shadowOffsetY = 5;
     g.drawImage(art, w * 0.5 - drawW * 0.5, h * 0.5 - drawH * 0.5, drawW, drawH);
     g.restore();
@@ -605,7 +926,7 @@ function drawTop(cv: HTMLCanvasElement, spec: SvsSpec, sim: SimState, ui: Previe
   }
 }
 
-/* ---- Bundled Three.js 3D Bowl Engine (matches v5.0.0 radial distortion shader) ---- */
+/* ---- Bundled Three.js 3D Bowl Engine (6-DoF optics, ClearSight Transparent Chassis & 3D PDC Curtains) ---- */
 interface ThreeCtx {
   tried: boolean;
   ok: boolean;
@@ -619,14 +940,20 @@ interface ThreeCtx {
   bowlMaterial?: THREE.ShaderMaterial;
   dom?: HTMLCanvasElement;
   guide?: THREE.Mesh | null;
+  prox?: THREE.Mesh | null;
   carGlbTemplate?: THREE.Object3D | null;
   carGlbBox?: THREE.Box3 | null;
   carGlbLoading?: boolean;
   studioEnvTex?: THREE.Texture | null;
+  studioEnvLoading?: boolean;
   wheelFL?: THREE.Object3D | null;
   wheelFR?: THREE.Object3D | null;
+  wheelRL?: THREE.Object3D | null;
+  wheelRR?: THREE.Object3D | null;
   indLMats?: THREE.MeshStandardMaterial[];
   indRMats?: THREE.MeshStandardMaterial[];
+  tailMats?: THREE.MeshStandardMaterial[];
+  ghostMats?: Array<{ mat: THREE.Material; isGlass: boolean }>;
 }
 
 const three: ThreeCtx = { tried: false, ok: false, key: '' };
@@ -649,6 +976,7 @@ uniform vec3 camUp[4];
 uniform vec3 camForward[4];
 uniform vec2 camLens[4];
 uniform float camDistortion[4];
+uniform float camK2[4];
 uniform float camLive[4];
 uniform vec2 carHalf;
 uniform vec3 blindColor;
@@ -656,31 +984,39 @@ uniform vec3 fadeColor;
 uniform float fadeFrom;
 uniform float fadeTo;
 uniform float brightness;
+uniform float transparentChassis;
+uniform float odometryScroll;
 varying vec3 carPoint;
 
-vec4 tapRaw(sampler2D feed, vec3 origin, vec3 right, vec3 up, vec3 forward, vec2 lens, float distK1, vec3 point) {
+vec4 tapRaw(sampler2D feed, vec3 origin, vec3 right, vec3 up, vec3 forward, vec2 lens, float distK1, float distK2, vec3 point) {
   vec3 ray = point - origin;
   float depth = dot(ray, forward);
-  if (depth <= 0.05) return vec4(0.0);
+  vec2 fwdXz = forward.xz;
+  float horizDepth = dot(ray.xz, fwdXz / max(0.001, length(fwdXz)));
+  if (depth <= 0.05 || horizDepth <= 0.02) return vec4(0.0);
   vec2 plane = vec2(dot(ray, right), dot(ray, up)) / (depth * lens);
-  float r2 = dot(plane, plane);
-  plane *= 1.0 + distK1 * min(r2, 2.5);
+  float r2 = min(dot(plane, plane), 2.5);
+  plane *= 1.0 + distK1 * r2 + distK2 * r2 * r2;
   float inside = min(1.0 - abs(plane.x), 1.0 - abs(plane.y));
-  float frameW = smoothstep(0.0, 0.07, inside);
+  float frameW = smoothstep(0.0, 0.16, inside) * smoothstep(0.02, 0.24, horizDepth);
   if (frameW <= 0.0) return vec4(0.0);
-  float viewW = pow(clamp(depth / length(ray), 0.0, 1.0), 1.5);
+  float viewW = pow(clamp(depth / length(ray), 0.0, 1.0), 1.25);
   return vec4(texture2D(feed, plane * 0.5 + 0.5).rgb, frameW * viewW);
 }
 
-vec4 tapClamped(sampler2D feed, vec3 origin, vec3 right, vec3 up, vec3 forward, vec2 lens, float distK1, float live, vec3 point) {
+vec4 tapClamped(sampler2D feed, vec3 origin, vec3 right, vec3 up, vec3 forward, vec2 lens, float distK1, float distK2, float live, vec3 point) {
   vec3 ray = point - origin;
-  float depth = dot(ray, forward);
-  if (depth <= 0.05) return vec4(0.0);
+  vec2 fwdXz = forward.xz;
+  float horizDepth = dot(ray.xz, fwdXz / max(0.001, length(fwdXz)));
+  float depth = max(0.12, dot(ray, forward));
   vec2 plane = vec2(dot(ray, right), dot(ray, up)) / (depth * lens);
-  float r2 = dot(plane, plane);
-  plane *= 1.0 + distK1 * min(r2, 2.5);
-  vec2 clamped = clamp(plane, vec2(-0.995), vec2(0.995));
-  return vec4(texture2D(feed, clamped * 0.5 + 0.5).rgb, live);
+  float r2 = min(dot(plane, plane), 2.5);
+  plane *= 1.0 + distK1 * r2 + distK2 * r2 * r2;
+  float maxY = mix(-0.42, 0.992, smoothstep(0.05, 0.45, point.y));
+  vec2 clamped = vec2(clamp(plane.x, -0.992, 0.992), clamp(plane.y, -0.992, maxY));
+  float outX = max(0.0, abs(plane.x) - 0.96);
+  float fwdW = smoothstep(-0.08, 0.26, horizDepth) * exp(-3.2 * outX);
+  return vec4(texture2D(feed, clamped * 0.5 + 0.5).rgb, live * fwdW);
 }
 
 int quarterIndex(vec3 point) {
@@ -705,39 +1041,40 @@ void main() {
   float d2 = -carPoint.x - carHalf.x;
   float d3 =  carPoint.x - carHalf.x;
   float dMax = max(max(d0, d1), max(d2, d3));
-  float seamW = 0.30 + 0.06 * max(0.0, length(carPoint.xz) - 2.5);
+  float seamW = 0.46 + 0.14 * max(0.0, length(carPoint.xz) - 2.0);
 
-  float s0 = smoothstep(-seamW, 0.0, d0 - dMax) + 0.005;
-  float s1 = smoothstep(-seamW, 0.0, d1 - dMax) + 0.005;
-  float s2 = smoothstep(-seamW, 0.0, d2 - dMax) + 0.005;
-  float s3 = smoothstep(-seamW, 0.0, d3 - dMax) + 0.005;
+  float s0 = smoothstep(-seamW, 0.0, d0 - dMax) + 0.002;
+  float s1 = smoothstep(-seamW, 0.0, d1 - dMax) + 0.002;
+  float s2 = smoothstep(-seamW, 0.0, d2 - dMax) + 0.002;
+  float s3 = smoothstep(-seamW, 0.0, d3 - dMax) + 0.002;
 
-  vec4 t0 = tapRaw(feedFront, camOrigin[0], camRight[0], camUp[0], camForward[0], camLens[0], camDistortion[0], carPoint);
-  vec4 t1 = tapRaw(feedRear,  camOrigin[1], camRight[1], camUp[1], camForward[1], camLens[1], camDistortion[1], carPoint);
-  vec4 t2 = tapRaw(feedLeft,  camOrigin[2], camRight[2], camUp[2], camForward[2], camLens[2], camDistortion[2], carPoint);
-  vec4 t3 = tapRaw(feedRight, camOrigin[3], camRight[3], camUp[3], camForward[3], camLens[3], camDistortion[3], carPoint);
+  vec4 t0 = tapRaw(feedFront, camOrigin[0], camRight[0], camUp[0], camForward[0], camLens[0], camDistortion[0], camK2[0], carPoint);
+  vec4 t1 = tapRaw(feedRear,  camOrigin[1], camRight[1], camUp[1], camForward[1], camLens[1], camDistortion[1], camK2[1], carPoint);
+  vec4 t2 = tapRaw(feedLeft,  camOrigin[2], camRight[2], camUp[2], camForward[2], camLens[2], camDistortion[2], camK2[2], carPoint);
+  vec4 t3 = tapRaw(feedRight, camOrigin[3], camRight[3], camUp[3], camForward[3], camLens[3], camDistortion[3], camK2[3], carPoint);
 
   float w0 = t0.a * camLive[0] * s0;
   float w1 = t1.a * camLive[1] * s1;
   float w2 = t2.a * camLive[2] * s2;
   float w3 = t3.a * camLive[3] * s3;
   float wSum = w0 + w1 + w2 + w3;
-  vec3 color;
-  if (wSum > 0.0001) {
-    color = (t0.rgb * w0 + t1.rgb * w1 + t2.rgb * w2 + t3.rgb * w3) / wSum * brightness;
-  } else {
-    vec4 c0 = tapClamped(feedFront, camOrigin[0], camRight[0], camUp[0], camForward[0], camLens[0], camDistortion[0], camLive[0], carPoint) * s0;
-    vec4 c1 = tapClamped(feedRear,  camOrigin[1], camRight[1], camUp[1], camForward[1], camLens[1], camDistortion[1], camLive[1], carPoint) * s1;
-    vec4 c2 = tapClamped(feedLeft,  camOrigin[2], camRight[2], camUp[2], camForward[2], camLens[2], camDistortion[2], camLive[2], carPoint) * s2;
-    vec4 c3 = tapClamped(feedRight, camOrigin[3], camRight[3], camUp[3], camForward[3], camLens[3], camDistortion[3], camLive[3], carPoint) * s3;
-    float cSum = c0.a + c1.a + c2.a + c3.a;
-    color = cSum > 0.0001 ? (c0.rgb * c0.a + c1.rgb * c1.a + c2.rgb * c2.a + c3.rgb * c3.a) / cSum * brightness * 0.28 : blindColor;
-  }
+
+  vec4 c0 = tapClamped(feedFront, camOrigin[0], camRight[0], camUp[0], camForward[0], camLens[0], camDistortion[0], camK2[0], camLive[0], carPoint) * s0;
+  vec4 c1 = tapClamped(feedRear,  camOrigin[1], camRight[1], camUp[1], camForward[1], camLens[1], camDistortion[1], camK2[1], camLive[1], carPoint) * s1;
+  vec4 c2 = tapClamped(feedLeft,  camOrigin[2], camRight[2], camUp[2], camForward[2], camLens[2], camDistortion[2], camK2[2], camLive[2], carPoint) * s2;
+  vec4 c3 = tapClamped(feedRight, camOrigin[3], camRight[3], camUp[3], camForward[3], camLens[3], camDistortion[3], camK2[3], camLive[3], carPoint) * s3;
+  float cSum = c0.a + c1.a + c2.a + c3.a;
+  vec3 clampedCol = cSum > 0.0001
+    ? mix(blindColor, (c0.rgb * c0.a + c1.rgb * c1.a + c2.rgb * c2.a + c3.rgb * c3.a) / cSum * brightness, 0.45)
+    : blindColor;
+  vec3 rawCol = wSum > 0.0001
+    ? (t0.rgb * w0 + t1.rgb * w1 + t2.rgb * w2 + t3.rgb * w3) / wSum * brightness
+    : clampedCol;
+  vec3 color = mix(clampedCol, rawCol, smoothstep(0.0, 0.18, wSum));
 
   int q = quarterIndex(carPoint);
   if (camLiveAt(q) < 0.5) {
     color = blindColor;
-    // Second-largest sector distance for sleek crimson fault boundary seam
     float dSec = -1e6;
     if (q != 0) dSec = max(dSec, d0);
     if (q != 1) dSec = max(dSec, d1);
@@ -745,21 +1082,42 @@ void main() {
     if (q != 3) dSec = max(dSec, d3);
     int neighbor = (q != 0 && d0 >= dSec) ? 0 : ((q != 1 && d1 >= dSec) ? 1 : ((q != 2 && d2 >= dSec) ? 2 : 3));
     if (camLiveAt(neighbor) >= 0.5) {
-      float seamEdge = smoothstep(0.09, 0.0, abs(dMax - dSec));
-      color = mix(color, vec3(0.88, 0.22, 0.22), seamEdge * 0.85);
+      float seamEdge = smoothstep(0.10, 0.0, abs(dMax - dSec));
+      color = mix(color, vec3(0.92, 0.26, 0.26), seamEdge * 0.88);
     }
   }
 
-  // Soft superellipse underbody ambient-occlusion contact shadow hugging the Model 3 footprint
-  vec2 nd = carPoint.xz / (carHalf * vec2(1.04, 1.01));
-  float footprint = pow(abs(nd.x), 3.0) + pow(abs(nd.y), 3.0);
-  float floorMask = 1.0 - smoothstep(0.04, 0.25, carPoint.y);
-  float ao = mix(0.14, 1.0, smoothstep(0.45, 1.38, footprint));
-  color *= mix(1.0, ao, floorMask);
-  float coreMask = smoothstep(0.75, 0.35, footprint) * floorMask;
-  color = mix(color, vec3(0.015, 0.018, 0.022), coreMask);
+  // True normalized superellipse stadium chassis plinth + ClearSight Transparent Chassis underbody view
+  float floorMask = 1.0 - smoothstep(0.04, 0.24, carPoint.y);
+  vec2 nd = max(abs(carPoint.xz) / (carHalf * vec2(1.12, 1.07)), vec2(0.0001));
+  float superR = pow(pow(nd.x, 3.6) + pow(nd.y, 3.6), 1.0 / 3.6);
 
-  gl_FragColor = vec4(mix(color, fadeColor, smoothstep(fadeFrom, fadeTo, carPoint.y)), 1.0);
+  vec2 tireD = (abs(carPoint.xz) - vec2(carHalf.x * 0.84, carHalf.y * 0.62)) / vec2(0.24, 0.42);
+  float tireAo = mix(0.28, 1.0, smoothstep(0.35, 1.35, length(tireD)));
+  float chassisAo = mix(mix(0.18, 0.68, transparentChassis), 1.0, smoothstep(0.94, 1.46, superR));
+  color *= mix(1.0, min(chassisAo, tireAo), floorMask);
+
+  float plinthMask = smoothstep(1.02, 0.94, superR) * floorMask;
+  float sheen = 0.5 + 0.5 * cos(nd.x * 2.4);
+  vec3 solidPlinth = mix(vec3(0.013, 0.016, 0.022), vec3(0.026, 0.033, 0.046), sheen * 0.55);
+
+  float grain = fract(sin(dot(floor((carPoint.xz + vec2(0.0, odometryScroll)) * 38.0), vec2(12.9898, 78.233))) * 43758.5453);
+  vec3 underbodyCol = mix(color * 0.92, vec3(0.11, 0.13, 0.16) + grain * 0.035, 0.36);
+  float trackLine = exp(-pow((abs(carPoint.x) - carHalf.x * 0.82) / 0.045, 2.0));
+  float axleLine = exp(-pow((abs(carPoint.z) - carHalf.y * 0.62) / 0.035, 2.0)) * step(abs(carPoint.x), carHalf.x * 0.86);
+  float centerSpine = exp(-pow(abs(carPoint.x) / 0.028, 2.0)) * step(abs(carPoint.z), carHalf.y * 0.62);
+  underbodyCol = mix(underbodyCol, vec3(0.30, 0.68, 0.98), clamp(trackLine * 0.58 + (axleLine + centerSpine) * 0.38, 0.0, 0.78));
+
+  vec3 plinthCol = mix(solidPlinth, underbodyCol, transparentChassis);
+  color = mix(color, plinthCol, plinthMask);
+
+  float rim = exp(-pow((superR - 1.005) / 0.022, 2.0)) * floorMask;
+  color = mix(color, mix(vec3(0.48, 0.64, 0.86), vec3(0.34, 0.76, 1.0), transparentChassis), rim * mix(0.28, 0.56, transparentChassis));
+
+  float wallT = smoothstep(fadeFrom * 0.65, fadeTo, carPoint.y);
+  float horizonBand = sin(clamp((carPoint.y - fadeFrom * 0.45) / max(0.2, fadeTo - fadeFrom * 0.45), 0.0, 1.0) * 3.14159);
+  vec3 horizonTint = fadeColor + vec3(0.018, 0.026, 0.040) * horizonBand;
+  gl_FragColor = vec4(mix(color, horizonTint, wallT), 1.0);
 }`;
 
 function cameraMount(cam: number, car: SvsSpec['vehicle'], r: ResolvedSpec) {
@@ -772,20 +1130,37 @@ function cameraMount(cam: number, car: SvsSpec['vehicle'], r: ResolvedSpec) {
     [[-hw - cal.outset, cal.height, -(cal.ahead ?? 0)], 90],
     [[hw + cal.outset, cal.height, -(cal.ahead ?? 0)], -90],
   ];
-  const [origin, yawDeg] = origins[cam];
-  const yaw = (yawDeg * Math.PI) / 180;
+  const [origin, baseYawDeg] = origins[cam];
+  const yaw = ((baseYawDeg + (cal.yawOffset || 0)) * Math.PI) / 180;
   const pitch = (cal.pitch * Math.PI) / 180;
+  const roll = ((cal.roll || 0) * Math.PI) / 180;
   const sy = Math.sin(yaw);
   const cy = Math.cos(yaw);
   const sp = Math.sin(pitch);
   const cp = Math.cos(pitch);
+  const right0 = [cy, 0, -sy];
+  const up0 = [-sp * sy, cp, -sp * cy];
+  const forward = [-cp * sy, -sp, -cp * cy];
+  const cr = Math.cos(roll);
+  const sr = Math.sin(roll);
+  const right = [
+    right0[0] * cr + up0[0] * sr,
+    right0[1] * cr + up0[1] * sr,
+    right0[2] * cr + up0[2] * sr,
+  ];
+  const up = [
+    -right0[0] * sr + up0[0] * cr,
+    -right0[1] * sr + up0[1] * cr,
+    -right0[2] * sr + up0[2] * cr,
+  ];
   return {
     origin,
-    right: [cy, 0, -sy],
-    up: [-sp * sy, cp, -sp * cy],
-    forward: [-cp * sy, -sp, -cp * cy],
+    right,
+    up,
+    forward,
     fov: cal.fov,
     distortion: cal.distortion || 0,
+    k2: cal.k2 || 0,
   };
 }
 
@@ -865,6 +1240,74 @@ function buildCarGeometry(length: number, width: number, paint: number[]): THREE
   return geo;
 }
 
+function hydrateThreeAssets(): void {
+  if (!three.ok || !three.renderer || !three.scene) return;
+  const assets = getBundledAssets();
+
+  const iblB64 = assets['env/studio_ibl.jpg'];
+  if (iblB64 && !three.studioEnvTex && !three.studioEnvLoading) {
+    three.studioEnvLoading = true;
+    const iblImg = new Image();
+    iblImg.onload = () => {
+      try {
+        const equirect = new THREE.Texture(iblImg);
+        equirect.colorSpace = THREE.SRGBColorSpace;
+        equirect.mapping = THREE.EquirectangularReflectionMapping;
+        equirect.needsUpdate = true;
+        const pmrem = new THREE.PMREMGenerator(three.renderer!);
+        pmrem.compileEquirectangularShader();
+        three.studioEnvTex = pmrem.fromEquirectangular(equirect).texture;
+        three.scene!.environment = three.studioEnvTex;
+        equirect.dispose();
+        pmrem.dispose();
+        three.studioEnvLoading = false;
+        readyCallback?.();
+      } catch {
+        three.studioEnvLoading = false;
+      }
+    };
+    iblImg.onerror = () => {
+      three.studioEnvLoading = false;
+    };
+    iblImg.src = 'data:image/jpeg;base64,' + iblB64;
+  }
+
+  const glbB64 = assets['vehicle/car_suv.glb'];
+  if (glbB64 && !three.carGlbLoading && !three.carGlbTemplate) {
+    three.carGlbLoading = true;
+    try {
+      const bin = atob(glbB64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const loader = new GLTFLoader();
+      loader.parse(
+        bytes.buffer,
+        '',
+        (gltf) => {
+          const root = gltf.scene;
+          root.updateMatrixWorld(true);
+          three.carGlbBox = new THREE.Box3().setFromObject(root);
+          three.carGlbTemplate = root;
+          three.carGlbLoading = false;
+          three.key = '';
+          readyCallback?.();
+        },
+        () => {
+          three.carGlbLoading = false;
+        }
+      );
+    } catch {
+      three.carGlbLoading = false;
+    }
+  }
+}
+
+onBundledAssetsLoaded(() => {
+  hydrateStaticImages();
+  hydrateThreeAssets();
+  readyCallback?.();
+});
+
 function init3d(): boolean {
   if (three.tried) return three.ok;
   three.tried = true;
@@ -872,43 +1315,22 @@ function init3d(): boolean {
     three.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
     three.renderer.setPixelRatio(1);
     three.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    three.renderer.toneMappingExposure = 1.0;
+    three.renderer.toneMappingExposure = 0.96;
     three.scene = new THREE.Scene();
-    three.scene.background = new THREE.Color(0x000000);
+    three.scene.background = new THREE.Color(0x05070a);
     three.camera = new THREE.PerspectiveCamera(38, 2, 0.1, 200);
-    three.scene.add(new THREE.AmbientLight(0xebf4ff, 0.45));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.05);
-    sun.position.set(3.5, 8.5, 4.5);
+    three.scene.add(new THREE.AmbientLight(0xc2d1eb, 0.42));
+    const sun = new THREE.DirectionalLight(0xfff8ed, 0.92);
+    sun.position.set(3.8, 8.2, 4.2);
     three.scene.add(sun);
-    const rim = new THREE.DirectionalLight(0xd6e8ff, 0.45);
-    rim.position.set(-4.5, 5.0, -5.0);
+    const rim = new THREE.DirectionalLight(0xb8d9ff, 0.66);
+    rim.position.set(-4.6, 5.2, -5.2);
     three.scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xebe6dc, 0.28);
+    fill.position.set(4.2, 2.2, -3.5);
+    three.scene.add(fill);
     three.group = new THREE.Group();
     three.scene.add(three.group);
-
-    // Load studio softbox IBL equirectangular reflections via PMREMGenerator
-    const iblB64 = getBundledAssets()['env/studio_ibl.jpg'];
-    if (iblB64) {
-      const iblImg = new Image();
-      iblImg.onload = () => {
-        try {
-          const equirect = new THREE.Texture(iblImg);
-          equirect.colorSpace = THREE.SRGBColorSpace;
-          equirect.mapping = THREE.EquirectangularReflectionMapping;
-          equirect.needsUpdate = true;
-          const pmrem = new THREE.PMREMGenerator(three.renderer!);
-          pmrem.compileEquirectangularShader();
-          three.studioEnvTex = pmrem.fromEquirectangular(equirect).texture;
-          three.scene!.environment = three.studioEnvTex;
-          equirect.dispose();
-          pmrem.dispose();
-          readyCallback?.();
-        } catch {
-          // ignore IBL fallback
-        }
-      };
-      iblImg.src = 'data:image/jpeg;base64,' + iblB64;
-    }
 
     three.textures = feeds.map((img) => {
       const t = new THREE.Texture(img) as THREE.Texture & { primed?: boolean };
@@ -930,13 +1352,16 @@ function init3d(): boolean {
       camForward: { value: vec(3) },
       camLens: { value: vec(2) },
       camDistortion: { value: [0, 0, 0, 0] },
+      camK2: { value: [0, 0, 0, 0] },
       camLive: { value: [1, 1, 1, 1] },
       carHalf: { value: new THREE.Vector2(0.95, 2.3) },
-      blindColor: { value: new THREE.Color(0.025, 0.028, 0.036) },
-      fadeColor: { value: new THREE.Color(0, 0, 0) },
+      blindColor: { value: new THREE.Color(0.018, 0.022, 0.030) },
+      fadeColor: { value: new THREE.Color(0.020, 0.026, 0.038) },
       fadeFrom: { value: 1.4 },
       fadeTo: { value: 3.2 },
       brightness: { value: 1 },
+      transparentChassis: { value: 0 },
+      odometryScroll: { value: 0 },
     };
     three.bowlMaterial = new THREE.ShaderMaterial({
       uniforms: three.uniforms,
@@ -947,35 +1372,7 @@ function init3d(): boolean {
     three.dom = three.renderer.domElement;
     three.dom.className = 'hmi-gl';
     three.ok = true;
-
-    const glbB64 = getBundledAssets()['vehicle/car_suv.glb'];
-    if (glbB64 && !three.carGlbLoading && !three.carGlbTemplate) {
-      three.carGlbLoading = true;
-      try {
-        const bin = atob(glbB64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const loader = new GLTFLoader();
-        loader.parse(
-          bytes.buffer,
-          '',
-          (gltf) => {
-            const root = gltf.scene;
-            root.updateMatrixWorld(true);
-            three.carGlbBox = new THREE.Box3().setFromObject(root);
-            three.carGlbTemplate = root;
-            three.carGlbLoading = false;
-            three.key = '';
-            readyCallback?.();
-          },
-          () => {
-            three.carGlbLoading = false;
-          }
-        );
-      } catch {
-        three.carGlbLoading = false;
-      }
-    }
+    hydrateThreeAssets();
   } catch {
     three.ok = false;
   }
@@ -985,12 +1382,18 @@ function init3d(): boolean {
 function tuneThreeCar(root: THREE.Object3D, isDay: boolean): void {
   three.wheelFL = null;
   three.wheelFR = null;
+  three.wheelRL = null;
+  three.wheelRR = null;
   three.indLMats = [];
   three.indRMats = [];
+  three.tailMats = [];
+  three.ghostMats = [];
   root.traverse((obj) => {
     const nm = obj.name.toLowerCase();
     if (nm === 'wheel_fl') three.wheelFL = obj;
     else if (nm === 'wheel_fr') three.wheelFR = obj;
+    else if (nm === 'wheel_rl') three.wheelRL = obj;
+    else if (nm === 'wheel_rr') three.wheelRR = obj;
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -999,59 +1402,64 @@ function tuneThreeCar(root: THREE.Object3D, isDay: boolean): void {
       const lower = (m.name || '').toLowerCase();
       const std = m as THREE.MeshStandardMaterial;
       if (lower.includes('paint')) {
-        return new THREE.MeshPhysicalMaterial({
+        const phys = new THREE.MeshPhysicalMaterial({
           name: m.name,
-          color: isDay ? new THREE.Color(0.18, 0.2, 0.23) : new THREE.Color(0.92, 0.93, 0.95),
-          metalness: isDay ? 0.72 : 0.32,
-          roughness: 0.16,
+          color: isDay ? new THREE.Color(0.15, 0.17, 0.21) : new THREE.Color(0.56, 0.59, 0.65),
+          metalness: isDay ? 0.86 : 0.82,
+          roughness: 0.19,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.04,
-          envMapIntensity: 1.25,
+          clearcoatRoughness: 0.05,
+          envMapIntensity: 1.15,
           side: THREE.DoubleSide,
         });
+        three.ghostMats!.push({ mat: phys, isGlass: false });
+        return phys;
       }
       if (lower.includes('window') || lower.includes('glass')) {
-        return new THREE.MeshPhysicalMaterial({
+        const glass = new THREE.MeshPhysicalMaterial({
           name: m.name,
-          color: new THREE.Color(0.025, 0.032, 0.048),
-          metalness: 0.25,
+          color: new THREE.Color(0.016, 0.022, 0.035),
+          metalness: 0.48,
           roughness: 0.04,
           clearcoat: 1.0,
           clearcoatRoughness: 0.02,
           transparent: true,
-          opacity: 0.88,
-          envMapIntensity: 1.4,
+          opacity: 0.93,
+          envMapIntensity: 1.45,
           side: THREE.DoubleSide,
         });
+        three.ghostMats!.push({ mat: glass, isGlass: true });
+        return glass;
       }
       if (lower.includes('tire')) {
         const c = std.clone();
-        c.color = new THREE.Color(0.055, 0.06, 0.068);
-        c.metalness = 0.04;
-        c.roughness = 0.88;
+        c.color = new THREE.Color(0.048, 0.052, 0.058);
+        c.metalness = 0.05;
+        c.roughness = 0.84;
         return c;
       }
       if (lower.includes('rim') || lower.includes('ln7')) {
         const c = std.clone();
-        c.color = lower.includes('sub01') ? new THREE.Color(0.14, 0.15, 0.17) : new THREE.Color(0.48, 0.5, 0.54);
-        c.metalness = 0.88;
-        c.roughness = 0.24;
+        c.color = lower.includes('sub01') ? new THREE.Color(0.11, 0.12, 0.14) : new THREE.Color(0.62, 0.66, 0.72);
+        c.metalness = 0.92;
+        c.roughness = 0.18;
         return c;
       }
       if (lower.includes('head_lamp')) {
         const c = std.clone();
         c.color = new THREE.Color(0.95, 0.98, 1.0);
-        c.roughness = 0.12;
-        c.emissive = new THREE.Color(0.94, 0.97, 1.0);
-        c.emissiveIntensity = 1.5;
+        c.roughness = 0.10;
+        c.emissive = new THREE.Color(0.92, 0.96, 1.0);
+        c.emissiveIntensity = 1.65;
         return c;
       }
       if (lower.includes('tail_lamp')) {
         const c = std.clone();
         c.color = new THREE.Color(0.75, 0.05, 0.06);
-        c.roughness = 0.12;
-        c.emissive = new THREE.Color(0.98, 0.07, 0.08);
-        c.emissiveIntensity = 1.25;
+        c.roughness = 0.10;
+        c.emissive = new THREE.Color(0.98, 0.06, 0.08);
+        c.emissiveIntensity = 1.35;
+        three.tailMats!.push(c);
         return c;
       }
       if (lower.includes('indicator_l')) {
@@ -1072,7 +1480,11 @@ function tuneThreeCar(root: THREE.Object3D, isDay: boolean): void {
         three.indRMats!.push(c);
         return c;
       }
-      return std;
+      const other = std.clone();
+      if (!lower.includes('tire') && !lower.includes('rim') && !lower.includes('wheel')) {
+        three.ghostMats!.push({ mat: other, isGlass: false });
+      }
+      return other;
     });
     mesh.material = Array.isArray(mesh.material) ? nextMats : nextMats[0];
   });
@@ -1135,6 +1547,7 @@ function build3d(spec: SvsSpec, r: ResolvedSpec): void {
     (u.camForward.value as THREE.Vector3[])[cam].set(m.forward[0], m.forward[1], m.forward[2]);
     (u.camLens.value as THREE.Vector2[])[cam].set(tanX, tanX / GB.CAMERA.aspect);
     (u.camDistortion.value as number[])[cam] = m.distortion;
+    (u.camK2.value as number[])[cam] = m.k2;
   }
   (u.carHalf.value as THREE.Vector2).set(car.width / 2, car.length / 2);
   (u.fadeColor.value as THREE.Color).setRGB(palette.world[0], palette.world[1], palette.world[2]);
@@ -1158,12 +1571,14 @@ function build3d(spec: SvsSpec, r: ResolvedSpec): void {
     }
     grp.add(holder);
   } else {
-    grp.add(
-      new THREE.Mesh(
-        buildCarGeometry(car.length, car.width, palette.paint),
-        new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.34, side: THREE.DoubleSide })
-      )
-    );
+    const fallbackMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      metalness: 0.5,
+      roughness: 0.34,
+      side: THREE.DoubleSide,
+    });
+    three.ghostMats = [{ mat: fallbackMat, isGlass: false }];
+    grp.add(new THREE.Mesh(buildCarGeometry(car.length, car.width, palette.paint), fallbackMat));
     const tyre = new THREE.MeshStandardMaterial({ color: 0x0d0d0f, roughness: 0.9 });
     [
       [-1, -1],
@@ -1184,7 +1599,7 @@ function build3d(spec: SvsSpec, r: ResolvedSpec): void {
         new THREE.MeshBasicMaterial({
           vertexColors: true,
           transparent: true,
-          opacity: 0.92,
+          opacity: 1.0,
           depthWrite: false,
           side: THREE.DoubleSide,
         })
@@ -1194,6 +1609,118 @@ function build3d(spec: SvsSpec, r: ResolvedSpec): void {
     three.guide.renderOrder = 2;
     grp.add(three.guide);
   }
+
+  three.prox = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 1.0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  three.prox.renderOrder = 3;
+  grp.add(three.prox);
+}
+
+function proximity3dGeometry(spec: SvsSpec, sim: SimState, r: ResolvedSpec): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const halfW = spec.vehicle.width * 0.5;
+  const halfL = spec.vehicle.length * 0.5;
+
+  const quad = (a: number[], b: number[], c: number[], d: number[], ca: number[], cb: number[] = ca) => {
+    const pts = [a, b, c, a, c, d];
+    const cols = [ca, ca, cb, ca, cb, cb];
+    pts.forEach((pt, idx) => {
+      const rgba = cols[idx];
+      pos.push(pt[0], pt[1], pt[2]);
+      col.push(rgba[0], rgba[1], rgba[2], rgba[3]);
+    });
+  };
+
+  if (r.has('sensor.ultrasonic_distance')) {
+    const per = 6;
+    const arcHalf = 0.88;
+    const slice = (arcHalf * 2) / per;
+    const superBodyR = (a: number) => {
+      const nx = Math.max(1e-4, Math.abs(Math.cos(a)) / (halfW * 1.05));
+      const nz = Math.max(1e-4, Math.abs(Math.sin(a)) / (halfL * 1.03));
+      return 1 / Math.pow(Math.pow(nx, 3.6) + Math.pow(nz, 3.6), 1 / 3.6);
+    };
+
+    for (let side = 0; side < 2; side++) {
+      if (r.has('camera.fault') && sim.faults[side]) continue;
+      const centerAngle = side === 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+      const turn = side === 0 ? 1 : -1;
+      for (let slot = 0; slot < per; slot++) {
+        const dist = mockDistance(sim.t, side * per + slot);
+        if (dist >= 1.48) continue;
+        const c3 = dist < 0.55 ? RED : dist < 0.85 ? AMBER : GREEN;
+        const urgency = Math.max(0.2, Math.min(1, 1 - (dist - 0.3) / 1.25));
+        const hTop = 0.18 + 0.28 * urgency;
+        const yBase = 0.024;
+        const aStart = centerAngle + (slot * slice - arcHalf) * turn + 0.022 * turn;
+        const aEnd = aStart + slice * turn - 0.044 * turn;
+        const segs = 5;
+        for (let s = 0; s < segs; s++) {
+          const t0 = s / segs;
+          const t1 = (s + 1) / segs;
+          const a0 = aStart + (aEnd - aStart) * t0;
+          const a1 = aStart + (aEnd - aStart) * t1;
+          const r0 = superBodyR(a0) + 0.06 + dist * 0.58;
+          const r1 = superBodyR(a1) + 0.06 + dist * 0.58;
+          const x0 = Math.cos(a0) * r0;
+          const z0 = Math.sin(a0) * r0;
+          const x1 = Math.cos(a1) * r1;
+          const z1 = Math.sin(a1) * r1;
+
+          // Translucent vertical light-curtain wall (fades upward)
+          quad(
+            [x0, yBase, z0],
+            [x1, yBase, z1],
+            [x1, hTop, z1],
+            [x0, hTop, z0],
+            [c3[0], c3[1], c3[2], 0.42 * urgency],
+            [c3[0], c3[1], c3[2], 0.03]
+          );
+          // Crisp ground contact laser ribbon
+          const rIn0 = r0 - 0.055;
+          const rIn1 = r1 - 0.055;
+          quad(
+            [Math.cos(a0) * rIn0, yBase + 0.004, Math.sin(a0) * rIn0],
+            [Math.cos(a1) * rIn1, yBase + 0.004, Math.sin(a1) * rIn1],
+            [x1, yBase + 0.004, z1],
+            [x0, yBase + 0.004, z0],
+            [Math.min(1, c3[0] * 0.5 + 0.5), Math.min(1, c3[1] * 0.5 + 0.5), Math.min(1, c3[2] * 0.5 + 0.5), 0.9]
+          );
+        }
+      }
+    }
+  }
+
+  if (r.has('body.door_open') && (sim.doorOpen || (sim.playing && sim.t >= 27 && sim.t < 29.5))) {
+    const hx = -halfW;
+    const hz = -halfL * 0.22;
+    const doorLen = 0.86;
+    const segs = 10;
+    for (let s = 0; s < segs; s++) {
+      const a0 = Math.PI * 0.5 + (0.68 * s) / segs;
+      const a1 = Math.PI * 0.5 + (0.68 * (s + 1)) / segs;
+      const x0 = hx - Math.sin(a0 - Math.PI * 0.5) * doorLen;
+      const z0 = hz + Math.cos(a0 - Math.PI * 0.5) * doorLen;
+      const x1 = hx - Math.sin(a1 - Math.PI * 0.5) * doorLen;
+      const z1 = hz + Math.cos(a1 - Math.PI * 0.5) * doorLen;
+      quad([hx, 0.03, hz], [x0, 0.03, z0], [x1, 0.03, z1], [hx, 0.03, hz], [RED[0], RED[1], RED[2], 0.34]);
+      quad([x0, 0.03, z0], [x1, 0.03, z1], [x1, 0.34, z1], [x0, 0.34, z0], [RED[0], RED[1], RED[2], 0.52], [RED[0], RED[1], RED[2], 0.04]);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  return geo;
 }
 
 function guideGeometry(spec: SvsSpec, sim: SimState, r: ResolvedSpec): THREE.BufferGeometry {
@@ -1205,10 +1732,10 @@ function guideGeometry(spec: SvsSpec, sim: SimState, r: ResolvedSpec): THREE.Buf
   const bumper = car.length / 2 + 0.08;
   const maxFlat = Math.max(0.8, v.bowlRadius - bumper - 0.12);
   const reach = Math.min(Math.max(1.2, Math.min(2.1, v.bowlRadius - car.length * 0.5 - 0.35)), maxFlat);
-  const yStatic = 0.032;
-  const yDyn = 0.044;
-  const steps = 28;
-  const acc = GB.THEMES.night.accent;
+  const yCarpet = 0.020;
+  const yStatic = 0.030;
+  const yDyn = 0.042;
+  const steps = 32;
   const pos: number[] = [];
   const col: number[] = [];
 
@@ -1219,53 +1746,109 @@ function guideGeometry(spec: SvsSpec, sim: SimState, r: ResolvedSpec): THREE.Buf
     return [-radius + (radius + offset) * Math.cos(swept), (radius + offset) * Math.sin(swept)];
   };
 
-  const quad = (a: number[], b: number[], c: number[], d: number[], rgb3: number[]) => {
-    [a, b, c, a, c, d].forEach((pt) => {
+  const quad4 = (a: number[], b: number[], c: number[], d: number[], cNear: number[], cFar: number[] = cNear) => {
+    const pts = [a, b, c, a, c, d];
+    const cols = [cNear, cNear, cFar, cNear, cFar, cFar];
+    pts.forEach((pt, idx) => {
+      const rgba = cols[idx];
       pos.push(pt[0], pt[1], pt[2]);
-      col.push(rgb3[0], rgb3[1], rgb3[2]);
+      col.push(rgba[0], rgba[1], rgba[2], rgba[3]);
     });
   };
 
-  const strip = (from: number[], to: number[], width: number, rgb3: number[]) => {
+  const strip4 = (from: number[], to: number[], width: number, rgbaNear: number[], rgbaFar: number[] = rgbaNear) => {
     const dx = to[0] - from[0];
     const dz = to[2] - from[2];
     const len = Math.hypot(dx, dz) || 1;
     const ax = ((-dz / len) * width) / 2;
     const az = ((dx / len) * width) / 2;
-    quad(
+    quad4(
       [from[0] - ax, from[1], from[2] - az],
       [from[0] + ax, from[1], from[2] + az],
       [to[0] + ax, to[1], to[2] + az],
       [to[0] - ax, to[1], to[2] - az],
-      rgb3
+      rgbaNear,
+      rgbaFar
     );
   };
 
-  // 1. Straight flat Red / Amber / Green static distance guidelines + dashed white crossbars
+  const luxuryRail = (from: number[], to: number[], width: number, rgb3: number[], alphaScale = 1.0) => {
+    // 1. Optical bloom halo
+    strip4(
+      [from[0], from[1] - 0.002, from[2]],
+      [to[0], to[1] - 0.002, to[2]],
+      width * 2.25,
+      [rgb3[0], rgb3[1], rgb3[2], 0.24 * alphaScale]
+    );
+    // 2. Saturated jewel rail body
+    strip4(from, to, width, [rgb3[0], rgb3[1], rgb3[2], 0.92 * alphaScale]);
+    // 3. Laser-etched ice-white specular spine
+    const hi = [
+      Math.min(1, rgb3[0] * 0.35 + 0.65),
+      Math.min(1, rgb3[1] * 0.35 + 0.65),
+      Math.min(1, rgb3[2] * 0.35 + 0.65),
+      0.90 * alphaScale,
+    ];
+    strip4([from[0], from[1] + 0.002, from[2]], [to[0], to[1] + 0.002, to[2]], width * 0.32, hi);
+  };
+
+  // 0. Translucent gradient Ackermann trajectory carpet + centerline pulse ticks
+  const carpetCol = [0.24, 0.62, 0.98];
+  for (let s = 0; s < steps; s++) {
+    const t0 = s / steps;
+    const t1 = (s + 1) / steps;
+    const pl0 = path3d(-half, reach * t0);
+    const pr0 = path3d(half, reach * t0);
+    const pl1 = path3d(-half, reach * t1);
+    const pr1 = path3d(half, reach * t1);
+    const a0 = 0.24 * Math.pow(1 - t0, 1.35);
+    const a1 = 0.24 * Math.pow(1 - t1, 1.35);
+    quad4(
+      [pl0[0], yCarpet, direction * (bumper + pl0[1])],
+      [pr0[0], yCarpet, direction * (bumper + pr0[1])],
+      [pr1[0], yCarpet, direction * (bumper + pr1[1])],
+      [pl1[0], yCarpet, direction * (bumper + pl1[1])],
+      [carpetCol[0], carpetCol[1], carpetCol[2], a0],
+      [carpetCol[0], carpetCol[1], carpetCol[2], a1]
+    );
+    if (s % 4 === 1 && s < steps - 2) {
+      const pc0 = path3d(0, reach * t0);
+      const pc1 = path3d(0, reach * Math.min(1, t0 + 0.045));
+      strip4(
+        [pc0[0], yCarpet + 0.003, direction * (bumper + pc0[1])],
+        [pc1[0], yCarpet + 0.003, direction * (bumper + pc1[1])],
+        0.036,
+        [0.68, 0.88, 1.0, 0.42 * (1 - t0)]
+      );
+    }
+  }
+
+  // 1. Straight laser-etched Red / Amber / Emerald static distance rails + crisp crossbars
   const d1 = reach * 0.34;
   const d2 = reach * 0.67;
   const d3 = reach;
   const bands: Array<[number, number, number[]]> = [
-    [0, d1, [0.96, 0.3, 0.28]],
-    [d1, d2, [0.98, 0.74, 0.22]],
-    [d2, d3, [0.28, 0.86, 0.56]],
+    [0, d1, [1.0, 0.24, 0.29]],
+    [d1, d2, [1.0, 0.72, 0.16]],
+    [d2, d3, [0.16, 0.9, 0.56]],
   ];
-  bands.forEach(([aD, bD, rgb3]) => {
+  bands.forEach(([aD, bD, rgb3], bi) => {
     const az = direction * (bumper + aD);
     const bz = direction * (bumper + bD);
-    strip([-half, yStatic, az], [-half, yStatic, bz], 0.095, rgb3);
-    strip([half, yStatic, az], [half, yStatic, bz], 0.095, rgb3);
-    const dashes = 7;
+    const fade = 1 - bi * 0.08;
+    luxuryRail([-half, yStatic, az], [-half, yStatic, bz], 0.072, rgb3, fade);
+    luxuryRail([half, yStatic, az], [half, yStatic, bz], 0.072, rgb3, fade);
+    const dashes = 9;
     for (let i = 0; i < dashes; i++) {
-      const t0 = i / dashes;
-      const t1 = (i + 0.56) / dashes;
+      const t0 = (i + 0.12) / dashes;
+      const t1 = (i + 0.72) / dashes;
       const x0 = -half + half * 2 * t0;
       const x1 = -half + half * 2 * t1;
-      strip([x0, yStatic, bz], [x1, yStatic, bz], 0.045, [0.9, 0.94, 1]);
+      luxuryRail([x0, yStatic, bz], [x1, yStatic, bz], 0.038, rgb3, fade * 0.88);
     }
   });
 
-  // 2. Curved flat electric-blue dynamic steering trajectory rails
+  // 2. Curved laser-etched glacial-sapphire dynamic steering trajectory rails
   const leftPts: Array<[number, number, number]> = [];
   const rightPts: Array<[number, number, number]> = [];
   for (let s = 0; s <= steps; s++) {
@@ -1275,16 +1858,17 @@ function guideGeometry(spec: SvsSpec, sim: SimState, r: ResolvedSpec): THREE.Buf
     leftPts.push([pl[0], yDyn, direction * (bumper + pl[1])]);
     rightPts.push([pr[0], yDyn, direction * (bumper + pr[1])]);
   }
-  const dynCol = [acc[0], acc[1], acc[2]];
+  const dynCol = [0.3, 0.69, 1.0];
   for (let s = 0; s < steps; s++) {
-    strip(leftPts[s], leftPts[s + 1], 0.08, dynCol);
-    strip(rightPts[s], rightPts[s + 1], 0.08, dynCol);
+    const fade = 1 - 0.28 * (s / steps);
+    luxuryRail(leftPts[s], leftPts[s + 1], 0.068, dynCol, fade);
+    luxuryRail(rightPts[s], rightPts[s + 1], 0.068, dynCol, fade);
   }
-  strip(leftPts[steps], rightPts[steps], 0.06, dynCol);
+  luxuryRail(leftPts[steps], rightPts[steps], 0.048, dynCol, 0.76);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
   return geo;
 }
 
@@ -1316,10 +1900,46 @@ function render3d(
     }
     (three.uniforms!.camLive.value as number[])[cam] = img.ready && !sim.faults[cam] ? 1 : 0;
   });
+
+  const transparentOn = isFlagOn(flags, r, 'transparent_chassis');
+  const dirSign = sim.gear === 'REVERSE' ? 1 : -1;
   three.uniforms!.brightness.value = brightness || 1;
+  three.uniforms!.transparentChassis.value = transparentOn ? 1 : 0;
+  three.uniforms!.odometryScroll.value = sim.t * Math.max(0.2, sim.speed * 0.08) * dirSign;
+
+  three.ghostMats?.forEach(({ mat, isGlass }) => {
+    const m = mat as THREE.MeshStandardMaterial;
+    if (transparentOn) {
+      m.transparent = true;
+      m.opacity = isGlass ? 0.14 : 0.24;
+      m.depthWrite = false;
+    } else {
+      m.transparent = isGlass;
+      m.opacity = isGlass ? 0.93 : 1.0;
+      m.depthWrite = !isGlass;
+    }
+  });
+
   const steerRad = (Math.max(-34, Math.min(34, sim.steering / 15)) * Math.PI) / 180;
-  if (three.wheelFL) three.wheelFL.rotation.y = steerRad;
-  if (three.wheelFR) three.wheelFR.rotation.y = steerRad;
+  const spinAngle = sim.playing ? sim.t * (sim.speed / 3.6 / 0.35) * dirSign : 0;
+  if (three.wheelFL) {
+    three.wheelFL.rotation.order = 'YXZ';
+    three.wheelFL.rotation.y = steerRad;
+    three.wheelFL.rotation.x = spinAngle;
+  }
+  if (three.wheelFR) {
+    three.wheelFR.rotation.order = 'YXZ';
+    three.wheelFR.rotation.y = steerRad;
+    three.wheelFR.rotation.x = spinAngle;
+  }
+  if (three.wheelRL) three.wheelRL.rotation.x = spinAngle;
+  if (three.wheelRR) three.wheelRR.rotation.x = spinAngle;
+
+  const brakingOrRev = sim.gear === 'REVERSE' || sim.speed < 2;
+  three.tailMats?.forEach((m) => {
+    m.emissiveIntensity = brakingOrRev ? 2.6 : 1.25;
+  });
+
   const blinkLit = (performance.now() % 660) < 360;
   const leftOn = blinkLit && sim.indicator === 'LEFT';
   const rightOn = blinkLit && sim.indicator === 'RIGHT';
@@ -1334,7 +1954,11 @@ function render3d(
   if (three.guide) {
     three.guide.geometry.dispose();
     three.guide.geometry = guideGeometry(spec, sim, r);
-    three.guide.visible = flags.guidelines_3d !== false;
+    three.guide.visible = isFlagOn(flags, r, 'guidelines_3d');
+  }
+  if (three.prox) {
+    three.prox.geometry.dispose();
+    three.prox.geometry = proximity3dGeometry(spec, sim, r);
   }
   const d = spec.view3d.bowlRadius * 1.95 * (orbit.zoom || 1);
   const e = (orbit.elevation * Math.PI) / 180;
@@ -1362,6 +1986,7 @@ export function buildHmiDom(
   ui: PreviewUiState,
   overlays: OverlayOptions
 ): void {
+  hydrateStaticImages();
   const H = spec.project.height;
   const u = H / 720;
   const p = r.palette;
@@ -1383,23 +2008,28 @@ export function buildHmiDom(
   if (view === 'view_2d') {
     body =
       '<div class="hmi-view hmi-2d"><div class="hmi-feed"><canvas data-cv="feed"></canvas><canvas data-cv="guides"></canvas></div></div>';
-    chrome = r.has('sensor.ultrasonic_distance') ? '<div class="hmi-pill tr" data-el="nearest"></div>' : '';
+    chrome =
+      (r.has('sensor.ultrasonic_distance') ? '<div class="hmi-pill tr" data-el="nearest"></div>' : '') +
+      '<button type="button" class="hmi-pill bl action" data-hmi-flag="curb_view" data-el="optics-pill"></button>';
   } else if (view === 'view_3d') {
     body = '<div class="hmi-view hmi-3d" data-el="gl"></div>';
-    chrome = '<div class="hmi-pill bl">Drag to orbit \u2022 Scroll to zoom</div>';
+    chrome =
+      '<div class="hmi-pill bl">360\u00B0 3D ORBIT  \u00B7  DRAG TO ROTATE</div>' +
+      '<button type="button" class="hmi-pill br action" data-hmi-flag="transparent_chassis" data-el="chassis-pill"></button>';
   } else if (view === 'settings') {
     const row = (id: string, label: string, on: boolean) =>
       `<button type="button" class="hmi-row" data-hmi-flag="${id}" aria-pressed="${on}"><span>${esc(label)}</span><i></i></button>`;
+    const pct = Math.round((ui.brightness || 1) * 100);
     const bright = r.anyCamera
-      ? `<label class="hmi-slide"><span>Camera brightness</span><input type="range" data-hmi-brightness min="0.6" max="1.4" step="0.05" value="${ui.brightness || 1}" aria-label="Camera brightness"></label>`
+      ? `<label class="hmi-subcard"><span>Camera brightness</span><input type="range" data-hmi-brightness min="0.6" max="1.4" step="0.05" value="${ui.brightness || 1}" aria-label="Camera brightness"><b class="hmi-bright-val" data-el="bright-val">${pct}%</b></label>`
       : '';
-    chrome = `<div class="hmi-panel"><div class="hmi-title">Settings</div>${r.flags
-      .map((f) => row(f.id, f.label, ui.flags[f.id] !== false))
-      .join('')}${bright}${row('mock', 'Mock data', false)}</div>`;
+    chrome = `<div class="hmi-panel"><div class="hmi-eyebrow">SURROUND OPTICS  \u00B7  DRIVER ASSISTANCE</div><div class="hmi-title">Display &amp; Guidance Settings</div><div class="hmi-panel-rule"></div><div class="hmi-settings-scroll">${r.flags
+      .map((f) => row(f.id, f.label, isFlagOn(ui.flags, r, f.id)))
+      .join('')}${bright}${row('mock', 'Simulated vehicle telemetry', false)}</div></div>`;
   }
 
   const band = r.on('around_mirror')
-    ? `<div class="hmi-band" data-pos="${spec.mirrors.aroundPosition}" style="left:${r.aroundBand.left * 100}%;right:${(1 - r.aroundBand.right) * 100}%" ${ui.visible.around_mirror ? '' : 'hidden'}><canvas data-cv="around"></canvas><div class="hmi-pill tl">Around view mirror</div></div>`
+    ? `<div class="hmi-band" data-pos="${spec.mirrors.aroundPosition}" style="left:${r.aroundBand.left * 100}%;right:${(1 - r.aroundBand.right) * 100}%" ${ui.visible.around_mirror ? '' : 'hidden'}><canvas data-cv="around"></canvas><div class="hmi-pill tl">REAR WIDE MIRROR</div></div>`
     : '';
   const blind = r.on('blind_mirror')
     ? `<div class="hmi-blind" data-el="blind" ${ui.visible.blind_mirror ? '' : 'hidden'}><canvas data-cv="blind"></canvas><div class="hmi-pill tl" data-el="blind-title"></div></div>`
@@ -1421,9 +2051,11 @@ export function buildHmiDom(
   const panel = `<div class="hmi-card"><canvas data-cv="top"></canvas>${ring.join('')}</div>`;
   const status =
     `<div class="hmi-status"><span class="hmi-clock" data-el="clock"></span><span class="hmi-grow"></span>` +
-    (r.has('camera.fault') ? '<span class="hmi-cam-health" data-el="cam-health">●  4/4 CAM</span>' : '') +
+    (r.has('camera.fault') ? '<span class="hmi-cam-health" data-el="cam-health">\u25CF  4/4 OPTICS</span>' : '') +
     (r.has('vehicle.speed') ? '<span data-el="speed"></span>' : '') +
-    (r.has('vehicle.gear') ? '<span class="hmi-chip" data-el="gear"></span>' : '') +
+    (r.has('vehicle.gear')
+      ? '<span class="hmi-prnd" data-el="prnd"><i data-g="PARK">P</i><i data-g="REVERSE">R</i><i data-g="NEUTRAL">N</i><i data-g="DRIVE">D</i></span><span class="hmi-chip" data-el="gear"></span>'
+      : '') +
     `</div>`;
   const side = lay.side;
   const colors = (['bg', 'surface', 'raised', 'line', 'text', 'dim', 'accent', 'active'] as const)
@@ -1433,7 +2065,6 @@ export function buildHmiDom(
   screen.innerHTML =
     `<div class="hmi" data-bar="${spec.layout.iconBar}" data-theme="${spec.layout.appearance === 'day' ? 'day' : 'night'}" style="--u:${u}px;--fs:${Math.round(H / 30)}px;--aspect:${r.viewAspect};${colors};--edge:${rgb(p.edge, p.edgeAlpha)};--glow:${rgb(p.accent, 0.26)};--glass:${rgb(p.surface, 0.86)}">` +
     `<div class="hmi-stage" style="${box(lay.stage)}">${body}<div class="hmi-safe" style="inset:${lay.safe.top}px ${lay.safe.right}px ${lay.safe.bottom}px ${lay.safe.left}px">${chrome}${band}${blind}${overlays.showSafeAreas ? '<div class="hmi-overlay-safe"></div>' : ''}</div>` +
-    (r.safety.degradedBanner ? '<div class="hmi-safety-banner" data-el="safety-banner" hidden></div>' : '') +
     (r.behavior.reverseHoldSec > 0 ? '<div class="hmi-hold-pill" data-el="hold-pill" hidden></div>' : '') +
     `</div>` +
     `<div class="hmi-side" style="${box(side)}">${status}${panel}</div>${dock}` +
@@ -1441,6 +2072,7 @@ export function buildHmiDom(
     (r.early
       ? `<div class="hmi-early" data-el="early" data-fit="${r.behavior.fill ? 'fill' : 'whole'}" hidden><div><canvas data-cv="early"></canvas></div></div>`
       : '') +
+    (r.safety.degradedBanner ? '<div class="hmi-safety-banner" data-el="safety-banner" hidden></div>' : '') +
     (overlays.showDiagHud ? '<div class="hmi-diag-hud" data-el="diag-hud"></div>' : '') +
     (overlays.showPixelGrid ? '<div class="hmi-overlay-grid"></div>' : '') +
     `</div>`;
@@ -1453,6 +2085,7 @@ export function paintHmiDom(
   ui: PreviewUiState,
   sim: SimState
 ): void {
+  hydrateStaticImages();
   const fs = Math.round(spec.project.height / 30);
   const q = <T extends HTMLElement = HTMLElement>(sel: string) => screen.querySelector<T>(sel);
   const el = <T extends HTMLElement = HTMLElement>(name: string) => q<T>(`[data-el="${name}"]`);
@@ -1473,11 +2106,21 @@ export function paintHmiDom(
     if (openBtn) openBtn.disabled = !ui.canOpen;
   }
 
+  const safetyBanner = el('safety-banner');
+  if (safetyBanner) {
+    const bannerVisible = (shown || earlyOn) && ui.degraded;
+    safetyBanner.hidden = !bannerVisible;
+    if (bannerVisible) {
+      safetyBanner.textContent = `DEGRADED: ${ui.degradedReason} \u2014 Check surroundings directly`;
+    }
+  }
+
   if (early) {
     early.hidden = !earlyOn;
     const earlyCv = q<HTMLCanvasElement>('canvas[data-cv="early"]');
     if (earlyOn && earlyCv) {
       drawFeed(earlyCv, 1, { fontSize: fs, focusY: 0.75, fault: !!sim.faults[1], brightness: ui.brightness });
+      if (!sim.faults[1]) drawEarlyReticle(earlyCv);
     }
   }
 
@@ -1497,14 +2140,6 @@ export function paintHmiDom(
   }
 
   if (!shown) return;
-
-  const safetyBanner = el('safety-banner');
-  if (safetyBanner) {
-    safetyBanner.hidden = !ui.degraded;
-    if (ui.degraded) {
-      safetyBanner.textContent = `DEGRADED: ${ui.degradedReason} \u2014 Check surroundings directly`;
-    }
-  }
 
   const holdPill = el('hold-pill');
   if (holdPill) {
@@ -1533,6 +2168,26 @@ export function paintHmiDom(
     }
   });
 
+  screen.querySelectorAll<HTMLElement>('[data-hmi-flag]').forEach((b) => {
+    const key = b.dataset.hmiFlag || '';
+    const on = key === 'mock' ? sim.playing : isFlagOn(ui.flags, r, key);
+    b.setAttribute('aria-pressed', String(on));
+  });
+
+  const opticsPill = el('optics-pill');
+  if (opticsPill) {
+    const curbOn = isFlagOn(ui.flags, r, 'curb_view');
+    opticsPill.textContent = curbOn ? 'OPTICS  \u00B7  CURB WHEELS' : 'OPTICS  \u00B7  NORMAL';
+  }
+  const chassisPill = el('chassis-pill');
+  if (chassisPill) {
+    const transOn = isFlagOn(ui.flags, r, 'transparent_chassis');
+    chassisPill.textContent = transOn ? 'CHASSIS  \u00B7  TRANSPARENT' : 'CHASSIS  \u00B7  SOLID';
+  }
+
+  const brightVal = el('bright-val');
+  if (brightVal) brightVal.textContent = `${Math.round((ui.brightness || 1) * 100)}%`;
+
   const now = new Date();
   const clockEl = el('clock');
   if (clockEl) clockEl.textContent = `${now.getHours() % 12 || 12}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -1541,10 +2196,16 @@ export function paintHmiDom(
     const ok = sim.faults.filter((f) => !f).length;
     const hasFault = ok < 4;
     camHealthEl.dataset.fault = String(hasFault);
-    camHealthEl.textContent = hasFault ? `\u25B2  ${ok}/4 FAULT` : `\u25CF  4/4 CAM`;
+    camHealthEl.textContent = hasFault ? `\u25B2  ${ok}/4 FAULT` : `\u25CF  4/4 OPTICS`;
   }
   const speedEl = el('speed');
   if (speedEl) speedEl.textContent = `${Math.round(sim.speed)} km/h`;
+  const prndEl = el('prnd');
+  if (prndEl) {
+    prndEl.querySelectorAll<HTMLElement>('i[data-g]').forEach((item) => {
+      item.dataset.active = String(item.dataset.g === sim.gear);
+    });
+  }
   const gearEl = el('gear');
   if (gearEl) {
     gearEl.textContent = { PARK: 'P', REVERSE: 'R', NEUTRAL: 'N', DRIVE: 'D' }[sim.gear] || 'P';
@@ -1554,10 +2215,15 @@ export function paintHmiDom(
   const cv = (name: string) => q<HTMLCanvasElement>(`canvas[data-cv="${name}"]`);
   const feedCv = cv('feed');
   if (feedCv) {
-    drawFeed(feedCv, ui.cam, { fontSize: fs, fault: !!sim.faults[ui.cam], brightness: ui.brightness });
+    const curbOn = isFlagOn(ui.flags, r, 'curb_view');
+    if (curbOn) {
+      drawCurbSplitFeed(feedCv, sim, { fontSize: fs, brightness: ui.brightness });
+    } else {
+      drawFeed(feedCv, ui.cam, { fontSize: fs, fault: !!sim.faults[ui.cam], brightness: ui.brightness });
+    }
     const guidesCv = cv('guides');
     if (guidesCv) {
-      const show = ui.cam <= 1 && !sim.faults[ui.cam] && (spec.view2d.staticGuidelines || spec.view2d.dynamicGuidelines);
+      const show = !curbOn && ui.cam <= 1 && !sim.faults[ui.cam] && (spec.view2d.staticGuidelines || spec.view2d.dynamicGuidelines);
       guidesCv.style.display = show ? '' : 'none';
       if (show) drawGuidelines(guidesCv, spec, r, sim, ui.flags, ui.cam);
     }
@@ -1565,7 +2231,7 @@ export function paintHmiDom(
     if (pill) {
       const d = nearestObstacle(sim);
       pill.hidden = d > 1.5;
-      pill.textContent = `Obstacle  ${d.toFixed(1)} m`;
+      pill.textContent = `OBSTACLE  ${d.toFixed(1)} M`;
     }
   }
 
@@ -1592,7 +2258,7 @@ export function paintHmiDom(
     const side = ui.blindRight ? 3 : 2;
     drawFeed(blindCv, side, { fontSize: fs, focusY: 0.3, fault: !!sim.faults[side], brightness: ui.brightness });
     const titleEl = el('blind-title');
-    if (titleEl) titleEl.textContent = ui.blindRight ? 'Right blind spot' : 'Left blind spot';
+    if (titleEl) titleEl.textContent = ui.blindRight ? 'BLIND SPOT  \u00B7  RIGHT' : 'BLIND SPOT  \u00B7  LEFT';
   }
 
   const gl = el('gl');

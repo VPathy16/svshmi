@@ -1,5 +1,6 @@
 #include "svs_camera_buffer_api.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -18,10 +19,28 @@ namespace svs {
 namespace {
 
 constexpr size_t kCamCount = static_cast<size_t>(CameraId::Count);
+constexpr const char* kFrozenCrcReason = "Frozen camera stream (identical frame CRC64)";
+constexpr const char* kFrozenTsReason = "Frozen camera stream (stagnant hardware timestamp)";
 
 inline bool valid_cam(CameraId cam) {
     const int32_t idx = static_cast<int32_t>(cam);
     return idx >= 0 && idx < static_cast<int32_t>(CameraId::Count);
+}
+
+inline uint8_t clamp_u8(int v) {
+    return static_cast<uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v));
+}
+
+inline void bt709_yuv_to_rgba(uint8_t y_val, uint8_t u_val, uint8_t v_val, uint8_t* dst) {
+    int c = static_cast<int>(y_val) - 16;
+    if (c < 0) c = 0;
+    const int d = static_cast<int>(u_val) - 128;
+    const int e = static_cast<int>(v_val) - 128;
+    const int y_scaled = 298 * c + 128;
+    dst[0] = clamp_u8((y_scaled + 459 * e) >> 8);
+    dst[1] = clamp_u8((y_scaled - 55 * d - 136 * e) >> 8);
+    dst[2] = clamp_u8((y_scaled + 541 * d) >> 8);
+    dst[3] = 255U;
 }
 
 inline void release_native_handle(FrameDescriptor& frame) {
@@ -51,10 +70,127 @@ struct CameraSlot {
     std::atomic<uint32_t> gl_tex_id{0};
 };
 
+inline void update_freeze_watchdog(CameraSlot& slot, bool is_identical, uint32_t limit, const char* reason) {
+    if (is_identical) {
+        slot.stats.frozen_repeats++;
+    } else {
+        slot.stats.frozen_repeats = 0;
+    }
+    if (limit == 0U) return;
+    if (slot.stats.frozen_repeats + 1U >= limit) {
+        if (!slot.stats.faulted) {
+            slot.stats.faulted = true;
+            slot.stats.fault_reason = reason;
+            slot.fault_dirty = true;
+        }
+    } else if (slot.stats.frozen_repeats == 0U && slot.stats.faulted &&
+               (slot.stats.fault_reason == kFrozenCrcReason || slot.stats.fault_reason == kFrozenTsReason)) {
+        slot.stats.faulted = false;
+        slot.stats.fault_reason.clear();
+        slot.fault_dirty = true;
+    }
+}
+
 } // namespace
+
+bool convert_nv12_to_rgba8(
+    const uint8_t* nv12,
+    size_t size_bytes,
+    uint32_t width,
+    uint32_t height,
+    uint32_t stride,
+    std::vector<uint8_t>& out_rgba
+) {
+    if (nv12 == nullptr || width < 2U || height < 2U || (width & 1U) != 0U || (height & 1U) != 0U) {
+        return false;
+    }
+    const uint32_t row_stride = stride >= width ? stride : width;
+    const size_t y_plane_bytes = static_cast<size_t>(row_stride) * height;
+    const size_t uv_plane_bytes = static_cast<size_t>(row_stride) * (height / 2U);
+    if (size_bytes < y_plane_bytes + uv_plane_bytes) {
+        return false;
+    }
+    out_rgba.resize(static_cast<size_t>(width) * height * 4U);
+    for (uint32_t py = 0; py < height; ++py) {
+        const uint8_t* y_row = nv12 + static_cast<size_t>(py) * row_stride;
+        const uint8_t* uv_row = nv12 + y_plane_bytes + static_cast<size_t>(py / 2U) * row_stride;
+        uint8_t* dst_row = out_rgba.data() + static_cast<size_t>(py) * width * 4U;
+        for (uint32_t px = 0; px < width; px += 2U) {
+            const uint8_t u_val = uv_row[px];
+            const uint8_t v_val = uv_row[px + 1U];
+            bt709_yuv_to_rgba(y_row[px], u_val, v_val, dst_row + static_cast<size_t>(px) * 4U);
+            bt709_yuv_to_rgba(y_row[px + 1U], u_val, v_val, dst_row + static_cast<size_t>(px + 1U) * 4U);
+        }
+    }
+    return true;
+}
+
+bool convert_yuyv_to_rgba8(
+    const uint8_t* yuyv,
+    size_t size_bytes,
+    uint32_t width,
+    uint32_t height,
+    uint32_t stride,
+    std::vector<uint8_t>& out_rgba
+) {
+    if (yuyv == nullptr || width < 2U || height < 1U || (width & 1U) != 0U) {
+        return false;
+    }
+    const uint32_t min_stride = width * 2U;
+    const uint32_t row_stride = stride >= min_stride ? stride : min_stride;
+    if (size_bytes < static_cast<size_t>(row_stride) * height) {
+        return false;
+    }
+    out_rgba.resize(static_cast<size_t>(width) * height * 4U);
+    for (uint32_t py = 0; py < height; ++py) {
+        const uint8_t* src_row = yuyv + static_cast<size_t>(py) * row_stride;
+        uint8_t* dst_row = out_rgba.data() + static_cast<size_t>(py) * width * 4U;
+        for (uint32_t px = 0; px < width; px += 2U) {
+            const uint8_t* pair = src_row + static_cast<size_t>(px) * 2U;
+            const uint8_t y0 = pair[0];
+            const uint8_t u0 = pair[1];
+            const uint8_t y1 = pair[2];
+            const uint8_t v0 = pair[3];
+            bt709_yuv_to_rgba(y0, u0, v0, dst_row + static_cast<size_t>(px) * 4U);
+            bt709_yuv_to_rgba(y1, u0, v0, dst_row + static_cast<size_t>(px + 1U) * 4U);
+        }
+    }
+    return true;
+}
+
+uint64_t compute_frame_fingerprint64(const uint8_t* data, size_t size_bytes) {
+    if (data == nullptr || size_bytes == 0U) return 0ULL;
+    uint64_t hash = 0xcbf29ce484222325ULL ^ static_cast<uint64_t>(size_bytes);
+    constexpr uint64_t kPrime = 0x100000001b3ULL;
+    if (size_bytes <= 65536U) {
+        size_t i = 0U;
+        for (; i + 8U <= size_bytes; i += 8U) {
+            uint64_t word = 0ULL;
+            std::memcpy(&word, data + i, sizeof(word));
+            hash ^= word;
+            hash *= kPrime;
+        }
+        for (; i < size_bytes; ++i) {
+            hash ^= static_cast<uint64_t>(data[i]);
+            hash *= kPrime;
+        }
+        return hash;
+    }
+    constexpr size_t kSamples = 512U;
+    const size_t span = size_bytes - 8U;
+    for (size_t s = 0; s < kSamples; ++s) {
+        const size_t offset = (s * span) / (kSamples - 1U);
+        uint64_t word = 0ULL;
+        std::memcpy(&word, data + offset, sizeof(word));
+        hash ^= word;
+        hash *= kPrime;
+    }
+    return hash;
+}
 
 struct CameraBufferHub::Impl {
     std::array<CameraSlot, kCamCount> slots;
+    std::atomic<uint32_t> freeze_threshold{0};
 };
 
 CameraBufferHub& CameraBufferHub::instance() {
@@ -68,6 +204,14 @@ CameraBufferHub::~CameraBufferHub() {
     reset();
     delete _impl;
     _impl = nullptr;
+}
+
+void CameraBufferHub::set_freeze_threshold(uint32_t identical_frame_limit) {
+    _impl->freeze_threshold.store(identical_frame_limit, std::memory_order_release);
+}
+
+uint32_t CameraBufferHub::get_freeze_threshold() const {
+    return _impl->freeze_threshold.load(std::memory_order_acquire);
 }
 
 bool CameraBufferHub::push_hardware_buffer(
@@ -93,6 +237,9 @@ bool CameraBufferHub::push_hardware_buffer(
         release_native_handle(slot.pending);
         slot.stats.frames_dropped++;
     }
+
+    const bool stagnant_ts = slot.stats.frames_pushed > 0ULL && timestamp_ns > 0ULL && timestamp_ns == slot.stats.last_timestamp_ns;
+    update_freeze_watchdog(slot, stagnant_ts, _impl->freeze_threshold.load(std::memory_order_relaxed), kFrozenTsReason);
 
     slot.pending.cam = cam;
     slot.pending.kind = BufferKind::AndroidHardwareBuffer;
@@ -145,6 +292,9 @@ bool CameraBufferHub::push_dmabuf(
         slot.stats.frames_dropped++;
     }
 
+    const bool stagnant_ts = slot.stats.frames_pushed > 0ULL && timestamp_ns > 0ULL && timestamp_ns == slot.stats.last_timestamp_ns;
+    update_freeze_watchdog(slot, stagnant_ts, _impl->freeze_threshold.load(std::memory_order_relaxed), kFrozenTsReason);
+
     slot.pending.cam = cam;
     slot.pending.kind = BufferKind::LinuxDmaBuf;
     slot.pending.format = format;
@@ -180,6 +330,8 @@ bool CameraBufferHub::push_cpu_frame(
         return false;
     }
 
+    const uint64_t crc = compute_frame_fingerprint64(data, size_bytes);
+
     CameraSlot& slot = _impl->slots[static_cast<size_t>(cam)];
     std::lock_guard<std::mutex> lock(slot.mutex);
 
@@ -187,6 +339,10 @@ bool CameraBufferHub::push_cpu_frame(
         release_native_handle(slot.pending);
         slot.stats.frames_dropped++;
     }
+
+    const bool same_crc = slot.stats.frames_pushed > 0ULL && crc == slot.stats.last_frame_crc64;
+    update_freeze_watchdog(slot, same_crc, _impl->freeze_threshold.load(std::memory_order_relaxed), kFrozenCrcReason);
+    slot.stats.last_frame_crc64 = crc;
 
     slot.pending.cam = cam;
     slot.pending.kind = BufferKind::CpuPixels;
@@ -285,6 +441,7 @@ CameraStats CameraBufferHub::get_stats(CameraId cam) const {
 }
 
 void CameraBufferHub::reset() {
+    _impl->freeze_threshold.store(0U, std::memory_order_release);
     for (auto& slot : _impl->slots) {
         std::lock_guard<std::mutex> lock(slot.mutex);
         release_native_handle(slot.pending);
@@ -360,6 +517,10 @@ int svs_push_cpu_frame(
         static_cast<svs::PixelFormat>(pixel_format),
         timestamp_ns
     ) ? 1 : 0;
+}
+
+void svs_set_freeze_threshold(uint32_t identical_frame_limit) {
+    svs::CameraBufferHub::instance().set_freeze_threshold(identical_frame_limit);
 }
 
 void svs_set_camera_fault(int32_t cam_id, int faulted, const char* reason) {
