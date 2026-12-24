@@ -39,6 +39,7 @@ Captured directly from the generated pure-C# Godot 4.8 project (`example/Surroun
 | `tools/` | Node, C#, and shell CLI tools (`gen_cli.js`, `fuzz_cli.js`, `zip_cli.js`, `CaptureDriver.cs`, `capture.tscn`, `shoot.sh`, `verify.sh`) |
 | `tests/` | Automated Node test suite verifying presets, validation, feature isolation, zero `.gd` output, multi-variant `dotnet build`, and C++17 CMake compilation |
 | `example/SurroundView_Demo/` | Reference pure-C# Godot 4.8 .NET + C++17 HardwareBuffer project generated from the default v5.0.0 spec |
+| `packages/Godot_Guidelines_On_Plane/` | Standalone zero-dependency Godot 4 package (`parking_guidelines_plane.gdshader` + `ParkingGuidelinesOnPlane.cs` + `guidelines_on_plane.tscn`) rendering static & dynamic Ackermann parking guidelines on a 3D `PlaneMesh` |
 
 ## Run the Desktop Studio
 

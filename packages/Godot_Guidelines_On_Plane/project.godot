@@ -1,0 +1,30 @@
+; Engine configuration file.
+; Standalone Godot 4.8 C# package: Static & Dynamic Parking Guidelines on a 3D Plane (Shader + C#).
+
+config_version=5
+
+[application]
+
+config/name="Godot_Guidelines_On_Plane"
+config/version="1.0.0"
+config/description="Standalone GPU SDF shader (parking_guidelines_plane.gdshader) + C# controller (ParkingGuidelinesOnPlane.cs) for static & dynamic Ackermann parking guidelines on a 3D PlaneMesh."
+run/main_scene="res://demo/demo_preview.tscn"
+config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1440
+window/size/viewport_height=810
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[dotnet]
+
+project/assembly_name="Godot_Guidelines_On_Plane"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.045, 0.055, 0.075, 1)
+anti_aliasing/quality/msaa_3d=2
