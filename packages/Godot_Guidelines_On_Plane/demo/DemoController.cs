@@ -3,8 +3,8 @@ using System.Threading.Tasks;
 using Godot;
 
 /// <summary>
-/// Interactive orbit camera + HUD controls for previewing addons/parking_guidelines/guidelines_on_plane.tscn.
-/// Supports "-- --capture <out_dir>" to render verification screenshots automatically.
+/// Interactive orbit camera + HUD controls for previewing addons/parking_guidelines/guidelines_on_plane.tscn
+/// (including live Fisheye Distortion &amp; Barrel k1 sliders applied ONLY to the guideline plane).
 /// </summary>
 public partial class DemoController : Node3D
 {
@@ -13,11 +13,14 @@ public partial class DemoController : Node3D
     private Camera3D _camera;
     private HSlider _steerSlider;
     private Label _steerReadout;
+    private HSlider _k1Slider;
+    private Label _k1Readout;
     private CheckButton _autoSweepBtn;
+    private CheckButton _fisheyeBtn;
 
-    private float _yawDeg = 22.0f;
-    private float _elevationDeg = 35.0f;
-    private float _distanceM = 4.8f;
+    private float _yawDeg = 0.0f;
+    private float _elevationDeg = 28.0f;
+    private float _distanceM = 4.2f;
     private bool _autoSweep = true;
     private double _time;
 
@@ -27,14 +30,20 @@ public partial class DemoController : Node3D
         _pivot = GetNode<Node3D>("CameraPivot");
         _camera = GetNode<Camera3D>("CameraPivot/Camera3D");
 
-        _steerSlider = GetNode<HSlider>("Hud/Bar/Margin/Row/SteerSlider");
-        _steerReadout = GetNode<Label>("Hud/Bar/Margin/Row/SteerValue");
-        _autoSweepBtn = GetNode<CheckButton>("Hud/Bar/Margin/Row/AutoSweep");
+        _steerSlider = GetNode<HSlider>("Hud/Bar/Margin/Col/Row1/SteerSlider");
+        _steerReadout = GetNode<Label>("Hud/Bar/Margin/Col/Row1/SteerValue");
+        _autoSweepBtn = GetNode<CheckButton>("Hud/Bar/Margin/Col/Row1/AutoSweep");
 
-        var staticBtn = GetNode<CheckButton>("Hud/Bar/Margin/Row/StaticToggle");
-        var dynamicBtn = GetNode<CheckButton>("Hud/Bar/Margin/Row/DynamicToggle");
-        var reverseBtn = GetNode<CheckButton>("Hud/Bar/Margin/Row/ReverseToggle");
-        var planeBtn = GetNode<CheckButton>("Hud/Bar/Margin/Row/PlaneToggle");
+        var staticBtn = GetNode<CheckButton>("Hud/Bar/Margin/Col/Row1/StaticToggle");
+        var dynamicBtn = GetNode<CheckButton>("Hud/Bar/Margin/Col/Row1/DynamicToggle");
+        var reverseBtn = GetNode<CheckButton>("Hud/Bar/Margin/Col/Row1/ReverseToggle");
+        var planeBtn = GetNode<CheckButton>("Hud/Bar/Margin/Col/Row1/PlaneToggle");
+
+        _fisheyeBtn = GetNode<CheckButton>("Hud/Bar/Margin/Col/Row2/FisheyeToggle");
+        _k1Slider = GetNode<HSlider>("Hud/Bar/Margin/Col/Row2/K1Slider");
+        _k1Readout = GetNode<Label>("Hud/Bar/Margin/Col/Row2/K1Value");
+        var bowSlider = GetNode<HSlider>("Hud/Bar/Margin/Col/Row2/BowSlider");
+        var bowReadout = GetNode<Label>("Hud/Bar/Margin/Col/Row2/BowValue");
 
         _steerSlider.ValueChanged += (val) =>
         {
@@ -55,6 +64,18 @@ public partial class DemoController : Node3D
             ApplyCamera();
         };
         planeBtn.Toggled += (on) => _guidelines.ShowGroundPlane = on;
+
+        _fisheyeBtn.Toggled += (on) => _guidelines.FisheyeEnabled = on;
+        _k1Slider.ValueChanged += (val) =>
+        {
+            _guidelines.FisheyeK1 = (float)val;
+            _k1Readout.Text = $"k1={val:+0.00;-0.00;0.00}";
+        };
+        bowSlider.ValueChanged += (val) =>
+        {
+            _guidelines.PlaneBarrelBow = (float)val;
+            bowReadout.Text = $"bow={val:+0.00;-0.00;0.00}";
+        };
 
         ApplyCamera();
 
@@ -88,12 +109,12 @@ public partial class DemoController : Node3D
         {
             if (btn.ButtonIndex == MouseButton.WheelUp)
             {
-                _distanceM = Mathf.Clamp(_distanceM * 0.90f, 2.0f, 14.0f);
+                _distanceM = Mathf.Clamp(_distanceM * 0.90f, 1.8f, 14.0f);
                 ApplyCamera();
             }
             else if (btn.ButtonIndex == MouseButton.WheelDown)
             {
-                _distanceM = Mathf.Clamp(_distanceM * 1.10f, 2.0f, 14.0f);
+                _distanceM = Mathf.Clamp(_distanceM * 1.10f, 1.8f, 14.0f);
                 ApplyCamera();
             }
         }
@@ -118,35 +139,30 @@ public partial class DemoController : Node3D
         _autoSweepBtn.SetPressedNoSignal(false);
         DirAccess.MakeDirRecursiveAbsolute(outDir);
 
-        // Shot 1: Curved Left Turn (+280 deg) on Plane
-        _yawDeg = 24.0f;
-        _elevationDeg = 35.0f;
-        _distanceM = 4.6f;
-        _steerSlider.SetValueNoSignal(280.0);
-        SetSteering(280.0f);
-        ApplyCamera();
-        await WaitFrames(6);
-        GetViewport().GetTexture().GetImage().SavePng($"{outDir}/shader_plane_turn_left.png");
-
-        // Shot 2: Straight (0 deg) showing both static & inset dynamic rails clearly
+        // Shot 1: Wide-angle rear-camera POV with Fisheye OFF (straight rectilinear rails)
+        _camera.Fov = 72.0f;
         _yawDeg = 0.0f;
-        _elevationDeg = 42.0f;
-        _distanceM = 4.5f;
-        _steerSlider.SetValueNoSignal(0.0);
-        SetSteering(0.0f);
+        _elevationDeg = 27.0f;
+        _distanceM = 2.55f;
+        _guidelines.FisheyeEnabled = false;
+        _fisheyeBtn.SetPressedNoSignal(false);
+        _steerSlider.SetValueNoSignal(240.0);
+        SetSteering(240.0f);
         ApplyCamera();
         await WaitFrames(6);
-        GetViewport().GetTexture().GetImage().SavePng($"{outDir}/shader_plane_straight.png");
+        GetViewport().GetTexture().GetImage().SavePng($"{outDir}/fisheye_off_rectilinear.png");
 
-        // Shot 3: Hard Right Turn (-380 deg)
-        _yawDeg = -25.0f;
-        _elevationDeg = 34.0f;
-        _distanceM = 4.6f;
-        _steerSlider.SetValueNoSignal(-380.0);
-        SetSteering(-380.0f);
+        // Shot 2: Exact same camera POV with Fisheye ON on the Guideline Plane (barrel-curved rails & rungs!)
+        _guidelines.FisheyeEnabled = true;
+        _guidelines.FisheyeEquidistant = 0.85f;
+        _guidelines.FisheyeK1 = -0.26f;
+        _guidelines.FisheyeK2 = 0.04f;
+        _fisheyeBtn.SetPressedNoSignal(true);
+        _k1Slider.SetValueNoSignal(-0.26);
+        _k1Readout.Text = "k1=-0.26";
         ApplyCamera();
         await WaitFrames(6);
-        GetViewport().GetTexture().GetImage().SavePng($"{outDir}/shader_plane_turn_right.png");
+        GetViewport().GetTexture().GetImage().SavePng($"{outDir}/fisheye_on_guideline_plane.png");
     }
 
     private async Task WaitFrames(int count)

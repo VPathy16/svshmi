@@ -5,6 +5,8 @@
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_1"]
 size = Vector2(10, 10)
+subdivide_width = 64
+subdivide_depth = 64
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_1"]
 render_priority = 2
@@ -15,6 +17,15 @@ shader_parameter/show_static_guidelines = true
 shader_parameter/show_dynamic_guidelines = true
 shader_parameter/show_ground_plane = true
 shader_parameter/show_meter_grid = true
+shader_parameter/fisheye_enabled = false
+shader_parameter/fisheye_equidistant = 0.65
+shader_parameter/fisheye_k1 = -0.18
+shader_parameter/fisheye_k2 = 0.03
+shader_parameter/fisheye_principal_offset = Vector2(0, 0)
+shader_parameter/fisheye_vertical_scale = 1.0
+shader_parameter/plane_barrel_bow = 0.0
+shader_parameter/plane_crossbar_curve = 0.0
+shader_parameter/plane_far_taper = 0.0
 shader_parameter/track_width_m = 1.9
 shader_parameter/wheelbase_m = 2.9
 shader_parameter/steering_ratio = 15.0
@@ -30,5 +41,6 @@ shader_parameter/dynamic_path_color = Color(0.23, 0.56, 1, 1)
 [node name="GuidelinesOnPlane" type="MeshInstance3D"]
 material_override = SubResource("ShaderMaterial_1")
 cast_shadow = 0
+extra_cull_margin = 16.0
 mesh = SubResource("PlaneMesh_1")
 script = ExtResource("2_script")

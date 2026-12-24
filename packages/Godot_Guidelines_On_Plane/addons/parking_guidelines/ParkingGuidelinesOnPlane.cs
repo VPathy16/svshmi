@@ -1,9 +1,9 @@
 using Godot;
 
 /// <summary>
-/// Standalone, zero-dependency C# controller for parking_guidelines_plane.gdshader on a PlaneMesh.
-/// Drop addons/parking_guidelines/guidelines_on_plane.tscn into any Godot 4 .NET 3D scene and
-/// update SteeringAngleDeg / ReverseDirection at runtime (also live-previews in the Editor via [Tool]).
+/// Standalone, zero-dependency C# controller for parking_guidelines_plane.gdshader on a subdivided PlaneMesh.
+/// Includes Fisheye Lens Vertex Warp + Local Plane Curvature Trim so you can match any distorted
+/// fisheye reference/video image plane WITHOUT modifying the image plane itself.
 /// </summary>
 [Tool]
 [GlobalClass]
@@ -18,6 +18,17 @@ public partial class ParkingGuidelinesOnPlane : MeshInstance3D
     private bool _showPlane = true;
     private bool _showGrid = true;
 
+    private bool _fisheyeEnabled;
+    private float _fisheyeEquidistant = 0.65f;
+    private float _fisheyeK1 = -0.18f;
+    private float _fisheyeK2 = 0.03f;
+    private Vector2 _fisheyePrincipalOffset = Vector2.Zero;
+    private float _fisheyeVerticalScale = 1.0f;
+
+    private float _planeBarrelBow;
+    private float _planeCrossbarCurve;
+    private float _planeFarTaper;
+
     private float _trackWidthM = 1.9f;
     private float _wheelbaseM = 2.9f;
     private float _steeringRatio = 15.0f;
@@ -25,6 +36,7 @@ public partial class ParkingGuidelinesOnPlane : MeshInstance3D
     private float _originOffsetZM = 1.4f;
     private float _railWidthM = 0.085f;
     private Vector2 _planeSize = new(10.0f, 10.0f);
+    private int _planeSubdivisions = 64;
 
     private Color _planeColor = new(0.075f, 0.088f, 0.112f, 0.94f);
     private Color _nearZoneColor = new(0.96f, 0.30f, 0.28f, 0.96f);
@@ -78,7 +90,72 @@ public partial class ParkingGuidelinesOnPlane : MeshInstance3D
         set { _showGrid = value; SyncUniforms(); }
     }
 
-    [ExportGroup("Vehicle & Geometry")]
+    [ExportGroup("Fisheye Distortion (Untouched Image Plane)")]
+    [Export]
+    public bool FisheyeEnabled
+    {
+        get => _fisheyeEnabled;
+        set { _fisheyeEnabled = value; SyncUniforms(); }
+    }
+
+    [Export(PropertyHint.Range, "0.0,1.0,0.01")]
+    public float FisheyeEquidistant
+    {
+        get => _fisheyeEquidistant;
+        set { _fisheyeEquidistant = Mathf.Clamp(value, 0.0f, 1.0f); SyncUniforms(); }
+    }
+
+    [Export(PropertyHint.Range, "-0.65,0.65,0.005")]
+    public float FisheyeK1
+    {
+        get => _fisheyeK1;
+        set { _fisheyeK1 = Mathf.Clamp(value, -0.65f, 0.65f); SyncUniforms(); }
+    }
+
+    [Export(PropertyHint.Range, "-0.50,0.50,0.005")]
+    public float FisheyeK2
+    {
+        get => _fisheyeK2;
+        set { _fisheyeK2 = Mathf.Clamp(value, -0.50f, 0.50f); SyncUniforms(); }
+    }
+
+    [Export]
+    public Vector2 FisheyePrincipalOffset
+    {
+        get => _fisheyePrincipalOffset;
+        set { _fisheyePrincipalOffset = value; SyncUniforms(); }
+    }
+
+    [Export(PropertyHint.Range, "0.5,1.5,0.01")]
+    public float FisheyeVerticalScale
+    {
+        get => _fisheyeVerticalScale;
+        set { _fisheyeVerticalScale = Mathf.Clamp(value, 0.5f, 1.5f); SyncUniforms(); }
+    }
+
+    [ExportGroup("Plane Curve Trim (Local Mesh Tweak)")]
+    [Export(PropertyHint.Range, "-0.8,0.8,0.01")]
+    public float PlaneBarrelBow
+    {
+        get => _planeBarrelBow;
+        set { _planeBarrelBow = Mathf.Clamp(value, -0.8f, 0.8f); SyncUniforms(); }
+    }
+
+    [Export(PropertyHint.Range, "-0.8,0.8,0.01")]
+    public float PlaneCrossbarCurve
+    {
+        get => _planeCrossbarCurve;
+        set { _planeCrossbarCurve = Mathf.Clamp(value, -0.8f, 0.8f); SyncUniforms(); }
+    }
+
+    [Export(PropertyHint.Range, "-0.6,0.6,0.01")]
+    public float PlaneFarTaper
+    {
+        get => _planeFarTaper;
+        set { _planeFarTaper = Mathf.Clamp(value, -0.6f, 0.6f); SyncUniforms(); }
+    }
+
+    [ExportGroup("Vehicle & Plane Mesh")]
     [Export(PropertyHint.Range, "0.8,3.5,0.05,suffix:m")]
     public float TrackWidthM
     {
@@ -128,7 +205,18 @@ public partial class ParkingGuidelinesOnPlane : MeshInstance3D
         set
         {
             _planeSize = new Vector2(Mathf.Max(2.0f, value.X), Mathf.Max(2.0f, value.Y));
-            if (_planeMesh != null) _planeMesh.Size = _planeSize;
+            SyncPlaneGeometry();
+        }
+    }
+
+    [Export(PropertyHint.Range, "8,128,4")]
+    public int PlaneSubdivisions
+    {
+        get => _planeSubdivisions;
+        set
+        {
+            _planeSubdivisions = Mathf.Clamp(value, 4, 128);
+            SyncPlaneGeometry();
         }
     }
 
@@ -176,14 +264,22 @@ public partial class ParkingGuidelinesOnPlane : MeshInstance3D
 
     private void EnsurePlaneAndShader()
     {
-        _planeMesh = Mesh as PlaneMesh ?? new PlaneMesh { Size = _planeSize };
-        _planeMesh.Size = _planeSize;
+        _planeMesh = Mesh as PlaneMesh ?? new PlaneMesh();
+        SyncPlaneGeometry();
         Mesh = _planeMesh;
 
         _shaderMaterial = MaterialOverride as ShaderMaterial ?? new ShaderMaterial();
         if (_shaderMaterial.Shader == null)
             _shaderMaterial.Shader = DefaultShader;
         MaterialOverride = _shaderMaterial;
+    }
+
+    private void SyncPlaneGeometry()
+    {
+        if (_planeMesh == null) return;
+        _planeMesh.Size = _planeSize;
+        _planeMesh.SubdivideWidth = _planeSubdivisions;
+        _planeMesh.SubdivideDepth = _planeSubdivisions;
     }
 
     public void SyncUniforms()
@@ -199,12 +295,25 @@ public partial class ParkingGuidelinesOnPlane : MeshInstance3D
         _shaderMaterial.SetShaderParameter("show_dynamic_guidelines", _showDynamic);
         _shaderMaterial.SetShaderParameter("show_ground_plane", _showPlane);
         _shaderMaterial.SetShaderParameter("show_meter_grid", _showGrid);
+
+        _shaderMaterial.SetShaderParameter("fisheye_enabled", _fisheyeEnabled);
+        _shaderMaterial.SetShaderParameter("fisheye_equidistant", _fisheyeEquidistant);
+        _shaderMaterial.SetShaderParameter("fisheye_k1", _fisheyeK1);
+        _shaderMaterial.SetShaderParameter("fisheye_k2", _fisheyeK2);
+        _shaderMaterial.SetShaderParameter("fisheye_principal_offset", _fisheyePrincipalOffset);
+        _shaderMaterial.SetShaderParameter("fisheye_vertical_scale", _fisheyeVerticalScale);
+
+        _shaderMaterial.SetShaderParameter("plane_barrel_bow", _planeBarrelBow);
+        _shaderMaterial.SetShaderParameter("plane_crossbar_curve", _planeCrossbarCurve);
+        _shaderMaterial.SetShaderParameter("plane_far_taper", _planeFarTaper);
+
         _shaderMaterial.SetShaderParameter("track_width_m", _trackWidthM);
         _shaderMaterial.SetShaderParameter("wheelbase_m", _wheelbaseM);
         _shaderMaterial.SetShaderParameter("steering_ratio", _steeringRatio);
         _shaderMaterial.SetShaderParameter("guideline_length_m", _guidelineLengthM);
         _shaderMaterial.SetShaderParameter("origin_offset_z_m", _originOffsetZM);
         _shaderMaterial.SetShaderParameter("rail_width_m", _railWidthM);
+
         _shaderMaterial.SetShaderParameter("plane_color", _planeColor);
         _shaderMaterial.SetShaderParameter("near_zone_color", _nearZoneColor);
         _shaderMaterial.SetShaderParameter("mid_zone_color", _midZoneColor);

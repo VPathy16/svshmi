@@ -2,7 +2,8 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
 
 // Standalone GPU SDF Static & Dynamic Ackermann Parking Guidelines on a 3D PlaneMesh.
-// Attach to any MeshInstance3D with a PlaneMesh (e.g. 10m x 10m) at Y = 0.
+// Includes built-in Fisheye Lens Vertex Warp + Local Plane Curvature Trim so you can
+// match any raw fisheye-distorted background/reference image WITHOUT touching the image plane.
 
 group_uniforms Live_Controls;
 uniform float steering_angle_deg : hint_range(-540.0, 540.0, 1.0) = 0.0;
@@ -11,6 +12,29 @@ uniform bool show_static_guidelines = true;
 uniform bool show_dynamic_guidelines = true;
 uniform bool show_ground_plane = true;
 uniform bool show_meter_grid = true;
+
+group_uniforms Fisheye_Distortion;
+// Warps this subdivided PlaneMesh (64x64) in camera space to match a fisheye camera lens.
+uniform bool fisheye_enabled = false;
+// 0.0 = pinhole base, 1.0 = equidistant fisheye base (r = f * theta)
+uniform float fisheye_equidistant : hint_range(0.0, 1.0, 0.01) = 0.65;
+// Primary radial barrel (-) / pincushion (+) coefficient
+uniform float fisheye_k1 : hint_range(-0.65, 0.65, 0.005) = -0.18;
+// Secondary outer-corner radial coefficient
+uniform float fisheye_k2 : hint_range(-0.50, 0.50, 0.005) = 0.03;
+// Optical center shift in normalized screen coordinates (-0.5..+0.5)
+uniform vec2 fisheye_principal_offset = vec2(0.0, 0.0);
+// Anamorphic vertical stretch/squash trim
+uniform float fisheye_vertical_scale : hint_range(0.5, 1.5, 0.01) = 1.0;
+
+group_uniforms Plane_Curve_Trim;
+// Optional direct local-plane trim knobs (work even without fisheye_enabled):
+// Bows left/right rails outward (+) or inward (-) along mid-range
+uniform float plane_barrel_bow : hint_range(-0.8, 0.8, 0.01) = 0.0;
+// Curves horizontal distance crossbars downward (+) or upward (-)
+uniform float plane_crossbar_curve : hint_range(-0.8, 0.8, 0.01) = 0.0;
+// Widens (+) or narrows (-) far end of the corridor
+uniform float plane_far_taper : hint_range(-0.6, 0.6, 0.01) = 0.0;
 
 group_uniforms Vehicle_Geometry;
 uniform float track_width_m : hint_range(0.8, 3.5, 0.05) = 1.9;
@@ -30,7 +54,44 @@ uniform vec4 dynamic_path_color : source_color = vec4(0.23, 0.56, 1.00, 1.00);
 varying vec3 v_local;
 
 void vertex() {
+	// Keep physical meter coordinates intact for fragment SDF evaluation
 	v_local = VERTEX;
+
+	if (fisheye_enabled) {
+		vec3 view_pos = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		// Clamp behind-camera vertices safely in front of near plane to prevent w <= 0 flips
+		view_pos.z = min(view_pos.z, -0.05);
+
+		vec4 clip = PROJECTION_MATRIX * vec4(view_pos, 1.0);
+		float inv_w = 1.0 / max(0.0001, abs(clip.w));
+		vec2 ndc = clip.xy * inv_w;
+
+		float proj_x = max(0.0001, abs(PROJECTION_MATRIX[0][0]));
+		float proj_y = max(0.0001, abs(PROJECTION_MATRIX[1][1]));
+		float aspect = proj_y / proj_x;
+
+		vec2 p = ndc - fisheye_principal_offset;
+		vec2 p_iso = vec2(p.x * aspect, p.y);
+		float r_pin = length(p_iso);
+
+		// True 3D off-axis ray angle theta from camera optical axis
+		float theta = atan(length(view_pos.xy), -view_pos.z);
+		float r_equi = proj_y * theta;
+		float r_base = mix(r_pin, r_equi, fisheye_equidistant);
+
+		float r2 = r_base * r_base;
+		float barrel = (fisheye_k1 < 0.0)
+			? (1.0 / (1.0 - fisheye_k1 * r2))
+			: (1.0 + fisheye_k1 * r2);
+		float poly = max(0.08, barrel + fisheye_k2 * r2 * r2);
+		float scale = (r_pin > 0.0001) ? (r_base * poly) / r_pin : poly;
+
+		vec2 warped_iso = p_iso * scale;
+		vec2 warped_ndc = vec2(warped_iso.x / aspect, warped_iso.y * fisheye_vertical_scale) + fisheye_principal_offset;
+		POSITION = vec4(warped_ndc * clip.w, clip.z, clip.w);
+	} else {
+		POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	}
 }
 
 float sd_box2d(vec2 p, vec2 half_extents) {
@@ -48,15 +109,29 @@ vec4 over(vec4 dst, vec4 src) {
 }
 
 void fragment() {
-	// Local plane coordinates in meters:
-	// x = lateral (+right, -left), fwd = distance forward along active travel direction
-	float x = v_local.x;
-	float fwd = reverse_direction ? (v_local.z + origin_offset_z_m) : (origin_offset_z_m - v_local.z);
-	float aa = clamp(max(fwidth(x), fwidth(fwd)) * 0.85, 0.002, 0.035);
+	float reach = max(0.5, guideline_length_m);
+	float half_track = track_width_m * 0.5;
+	float half_rail = rail_width_m * 0.5;
+
+	// Raw local plane coordinates in meters
+	float raw_x = v_local.x;
+	float raw_fwd = reverse_direction ? (v_local.z + origin_offset_z_m) : (origin_offset_z_m - v_local.z);
+
+	// Apply optional plane-local trim (bow, taper, crossbar arc)
+	float u_norm = clamp(raw_fwd / reach, 0.0, 1.0);
+	float bow_profile = 4.0 * u_norm * (1.0 - u_norm); // peaks at mid-distance
+	float local_width_scale = max(0.25, 1.0 + plane_barrel_bow * bow_profile + plane_far_taper * u_norm);
+	float x = raw_x / local_width_scale;
+
+	float x_norm = clamp(raw_x / max(0.1, half_track), -1.5, 1.5);
+	float fwd = raw_fwd + plane_crossbar_curve * (x_norm * x_norm) * 0.45;
+
+	float aa = clamp(max(fwidth(x), fwidth(fwd)) * 0.9, 0.002, 0.04);
 
 	vec4 acc = vec4(0.0);
 
 	// 1. Optional Ground Plane & 1-Meter Reference Grid
+	// Set show_ground_plane = false to overlay ONLY the curved guidelines onto your untouched image plane!
 	if (show_ground_plane) {
 		acc = plane_color;
 		if (show_meter_grid) {
@@ -69,16 +144,11 @@ void fragment() {
 		}
 	}
 
-	float half_track = track_width_m * 0.5;
-	float reach = max(0.5, guideline_length_m);
-	float half_rail = rail_width_m * 0.5;
-
 	// 2. Static Guidelines (Red / Amber / Green rails + dashed distance cross-rungs)
 	if (show_static_guidelines) {
 		float d1 = reach / 3.0;
 		float d2 = reach * (2.0 / 3.0);
 
-		// Left & right static rails
 		float d_rail = max(abs(abs(x) - half_track) - half_rail, max(-fwd, fwd - reach));
 		float rail_alpha = 1.0 - smoothstep(-aa, aa, d_rail);
 		if (rail_alpha > 0.001) {
@@ -89,7 +159,6 @@ void fragment() {
 			acc = over(acc, vec4(zcol.rgb, zcol.a * rail_alpha));
 		}
 
-		// Dashed distance cross-rungs at 0, 1/3, 2/3, and full reach
 		if (abs(x) <= half_track + aa) {
 			float u = clamp((x + half_track) / max(0.01, track_width_m), 0.0, 1.0);
 			float dash_phase = fract(u * 7.0);
@@ -108,7 +177,6 @@ void fragment() {
 
 	// 3. Dynamic Ackermann Steering Trajectory (exact circular-arc SDF)
 	if (show_dynamic_guidelines) {
-		// Inset slightly when static rails are also active so both remain clearly readable at 0 deg
 		float half_dyn = show_static_guidelines ? max(0.25, half_track - rail_width_m * 1.15) : half_track;
 		float wheel_rad = clamp(radians(steering_angle_deg / max(1.0, steering_ratio)), -0.733, 0.733);
 		float sx = wheel_rad >= 0.0 ? x : -x;
@@ -126,7 +194,6 @@ void fragment() {
 			arc_s = theta * turn_r;
 		}
 
-		// Translucent swept corridor fill fading gently with distance
 		float fill_d = max(abs(lateral_offset) - half_dyn, max(-arc_s, arc_s - reach));
 		float fill_mask = 1.0 - smoothstep(-aa, aa, fill_d);
 		if (fill_mask > 0.001) {
@@ -135,19 +202,16 @@ void fragment() {
 			acc = over(acc, vec4(dynamic_path_color.rgb, fill_a));
 		}
 
-		// Left & right curved trajectory rails
 		float dyn_rail_half = half_rail * 0.88;
 		float dyn_rail_d = max(abs(abs(lateral_offset) - half_dyn) - dyn_rail_half, max(-arc_s, arc_s - reach));
 		float dyn_rail_mask = 1.0 - smoothstep(-aa, aa, dyn_rail_d);
 		acc = over(acc, vec4(dynamic_path_color.rgb, dynamic_path_color.a * 0.96 * dyn_rail_mask));
 
-		// Dashed centerline trajectory ticks
 		float center_tick = 1.0 - smoothstep(0.50, 0.56, fract(max(0.0, arc_s) * 3.0));
 		float center_d = max(abs(lateral_offset) - half_rail * 0.34, max(-arc_s, arc_s - reach));
 		float center_mask = (1.0 - smoothstep(-aa, aa, center_d)) * center_tick;
 		acc = over(acc, vec4(dynamic_path_color.rgb, 0.52 * center_mask));
 
-		// End-of-corridor cap bar
 		float cap_d = sd_box2d(vec2(lateral_offset, arc_s - reach), vec2(half_dyn + dyn_rail_half, half_rail * 0.55));
 		float cap_mask = 1.0 - smoothstep(-aa, aa, cap_d);
 		acc = over(acc, vec4(dynamic_path_color.rgb, 0.88 * cap_mask));

@@ -46,19 +46,19 @@ light_energy = 1.15
 [node name="CameraPivot" type="Node3D" parent="."]
 
 [node name="Camera3D" type="Camera3D" parent="CameraPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4.8)
-fov = 48.0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4.2)
+fov = 62.0
 
 [node name="Hud" type="CanvasLayer" parent="."]
 
 [node name="Header" type="Label" parent="Hud"]
 offset_left = 24.0
 offset_top = 18.0
-offset_right = 880.0
+offset_right = 980.0
 offset_bottom = 48.0
 theme_override_colors/font_color = Color(0.88, 0.92, 0.98, 0.9)
 theme_override_font_sizes/font_size = 16
-text = "parking_guidelines_plane.gdshader + ParkingGuidelinesOnPlane.cs  •  Drag to orbit, scroll to zoom"
+text = "GuidelinesOnPlane ONLY (Fisheye Vertex Warp + Local Curve Trim — Background Image Plane Untouched)"
 
 [node name="Bar" type="PanelContainer" parent="Hud"]
 anchors_preset = 12
@@ -66,9 +66,9 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 24.0
-offset_top = -74.0
+offset_top = -114.0
 offset_right = -24.0
-offset_bottom = -18.0
+offset_bottom = -16.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_styles/panel = SubResource("StyleBoxFlat_bar")
@@ -80,16 +80,20 @@ theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 18
 theme_override_constants/margin_bottom = 10
 
-[node name="Row" type="HBoxContainer" parent="Hud/Bar/Margin"]
+[node name="Col" type="VBoxContainer" parent="Hud/Bar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 8
 
-[node name="SteerLabel" type="Label" parent="Hud/Bar/Margin/Row"]
+[node name="Row1" type="HBoxContainer" parent="Hud/Bar/Margin/Col"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="SteerLabel" type="Label" parent="Hud/Bar/Margin/Col/Row1"]
 layout_mode = 2
 text = "Steering:"
 
-[node name="SteerSlider" type="HSlider" parent="Hud/Bar/Margin/Row"]
-custom_minimum_size = Vector2(240, 24)
+[node name="SteerSlider" type="HSlider" parent="Hud/Bar/Margin/Col/Row1"]
+custom_minimum_size = Vector2(200, 24)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -97,32 +101,78 @@ min_value = -540.0
 max_value = 540.0
 step = 5.0
 
-[node name="SteerValue" type="Label" parent="Hud/Bar/Margin/Row"]
-custom_minimum_size = Vector2(62, 0)
+[node name="SteerValue" type="Label" parent="Hud/Bar/Margin/Col/Row1"]
+custom_minimum_size = Vector2(58, 0)
 layout_mode = 2
 text = "0°"
 horizontal_alignment = 2
 
-[node name="AutoSweep" type="CheckButton" parent="Hud/Bar/Margin/Row"]
+[node name="AutoSweep" type="CheckButton" parent="Hud/Bar/Margin/Col/Row1"]
 layout_mode = 2
 button_pressed = true
 text = "Auto-Sweep"
 
-[node name="StaticToggle" type="CheckButton" parent="Hud/Bar/Margin/Row"]
+[node name="StaticToggle" type="CheckButton" parent="Hud/Bar/Margin/Col/Row1"]
 layout_mode = 2
 button_pressed = true
 text = "Static"
 
-[node name="DynamicToggle" type="CheckButton" parent="Hud/Bar/Margin/Row"]
+[node name="DynamicToggle" type="CheckButton" parent="Hud/Bar/Margin/Col/Row1"]
 layout_mode = 2
 button_pressed = true
 text = "Dynamic"
 
-[node name="ReverseToggle" type="CheckButton" parent="Hud/Bar/Margin/Row"]
+[node name="ReverseToggle" type="CheckButton" parent="Hud/Bar/Margin/Col/Row1"]
 layout_mode = 2
 text = "Reverse"
 
-[node name="PlaneToggle" type="CheckButton" parent="Hud/Bar/Margin/Row"]
+[node name="PlaneToggle" type="CheckButton" parent="Hud/Bar/Margin/Col/Row1"]
 layout_mode = 2
 button_pressed = true
-text = "Plane"
+text = "Plane Fill"
+
+[node name="Row2" type="HBoxContainer" parent="Hud/Bar/Margin/Col"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="FisheyeToggle" type="CheckButton" parent="Hud/Bar/Margin/Col/Row2"]
+layout_mode = 2
+text = "Fisheye Warp (Guideline Plane)"
+
+[node name="K1Label" type="Label" parent="Hud/Bar/Margin/Col/Row2"]
+layout_mode = 2
+text = "Barrel k1:"
+
+[node name="K1Slider" type="HSlider" parent="Hud/Bar/Margin/Col/Row2"]
+custom_minimum_size = Vector2(180, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = -0.60
+max_value = 0.40
+step = 0.01
+value = -0.18
+
+[node name="K1Value" type="Label" parent="Hud/Bar/Margin/Col/Row2"]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+text = "k1=-0.18"
+
+[node name="BowLabel" type="Label" parent="Hud/Bar/Margin/Col/Row2"]
+layout_mode = 2
+text = "Local Bow:"
+
+[node name="BowSlider" type="HSlider" parent="Hud/Bar/Margin/Col/Row2"]
+custom_minimum_size = Vector2(160, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = -0.60
+max_value = 0.60
+step = 0.01
+value = 0.0
+
+[node name="BowValue" type="Label" parent="Hud/Bar/Margin/Col/Row2"]
+custom_minimum_size = Vector2(82, 0)
+layout_mode = 2
+text = "bow=0.00"
