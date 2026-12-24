@@ -31,11 +31,14 @@ public partial class CaptureDriver : Node
             object panel = GetProp(state, "Panel");
             object settings = GetProp(state, "Settings");
 
+            TrySet(hub, "WatchdogEnabled", false);
+            TryCall(vehicle, "Touch");
             TrySet(camera, "EarlyRvc", false);
             TrySet(vehicle, "SteeringAngle", 210.0f);
             TrySet(vehicle, "Speed", 12.0f);
             TrySetEnum(vehicle, "Gear", 3);
             TrySetEnum(vehicle, "TurnIndicator", 0);
+            TryCall(hub, "EvaluateHealth");
             TryCall(state, "OpenView");
 
             if (sensor != null)

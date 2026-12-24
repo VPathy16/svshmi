@@ -18,6 +18,6 @@ for (let i = 0; i < count; i++) {
   s.mirrors = { aroundPosition: pick(['top', 'bottom']), aroundTrigger: pick(['reverse', 'button', 'always']) };
   s.vehicle.length = 3.8 + rnd() * 1.6; s.project.name = (i % 3 === 0 ? '9 ' : '') + 'Fuzz ' + i + ' / test-' + i;
   const { files } = GB.generate(s); const dir = path.join(out, 'fuzz' + i);
-  for (const f of files) { const p = path.join(dir, f.path); fs.mkdirSync(path.dirname(p), { recursive: true }); if (f.asset) fs.copyFileSync(path.join(__dirname, '..', 'assets', f.asset), p); else fs.writeFileSync(p, f.attachment ? 'x' : f.content); }
+  for (const f of files) { const p = path.join(dir, f.path); fs.mkdirSync(path.dirname(p), { recursive: true }); if (f.asset) fs.copyFileSync(path.join(__dirname, '..', 'assets', f.asset), p); else fs.writeFileSync(p, f.attachment ? 'x' : f.content); if (f.path.endsWith('.sh')) { try { fs.chmodSync(p, 0o755); } catch {} } }
   console.log('fuzz' + i, Object.entries(s.layout.features).filter((e) => e[1]).map((e) => e[0]).join('+'), s.layout.iconBar, w + 'x' + h, s.mirrors.aroundTrigger);
 }

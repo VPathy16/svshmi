@@ -26,8 +26,9 @@ For another Godot version, set `Godot.NET.Sdk/4.8.0` and `TargetFramework` in `S
 | `common/` (rest) | Shared C# drawing code and artwork: camera view and camera rig, guidelines, the vehicle panel with the car top view, bowl mesh and projection shader, car mesh, icons |
 | `features/` | One folder per feature: a scene and its C# script |
 | `shell/` | The main scene: the view area at the exact camera view size, the vehicle panel every view shares, the status bar, the dock and the standby screen |
-| `native/hwbuffer_camera/` | C++17 `svs::CameraBufferHub` library (`svs_camera_buffer_api.h`), `extern "C"` C ABI, Godot 4 GDExtension `HardwareBufferCameraServer`, CMake build, and multi-threaded C++ caller demo |
-| `tools/` | Headless C# scripts: feature packs and the dependency check |
+| `native/hwbuffer_camera/` | C++17 `svs::CameraBufferHub` library (`svs_camera_buffer_api.h`), `extern "C"` C ABI, Godot 4 GDExtension `HardwareBufferCameraServer`, CMake build, CTest multi-threaded suite, and C++ caller demo |
+| `deploy/` | Deployment BOM (`deployment_manifest.json`) and ASPICE `SWE.1-SWE.6` requirements traceability matrix (`traceability_matrix.md` / `.json`) |
+| `tools/` | Automated verification suite (`RunVerificationSuite.cs` -> JUnit XML), one-command delivery gate (`deliver.sh`), feature pack exporter, and dependency check |
 | `docs/` | Requirement files attached in the builder, ignored by the engine |
 
 ## Signals
@@ -76,14 +77,14 @@ svs::CameraBufferHub::instance().push_dmabuf(
     svs::PixelFormat::NV12, timestamp_ns);
 ```
 
-### Build the C++17 Library & Sample Caller
+### Build & Test the C++17 Library
 
 ```sh
 cmake -S native/hwbuffer_camera -B native/hwbuffer_camera/build -DCMAKE_BUILD_TYPE=Release
 cmake --build native/hwbuffer_camera/build --parallel
-./native/hwbuffer_camera/build/svs_cpp_caller_demo
+ctest --test-dir native/hwbuffer_camera/build --output-on-failure
 
-# Optional: also build the Godot 4 GDExtension shared library
+# Optional: also build & enable the Godot 4 GDExtension shared library
 cmake -S native/hwbuffer_camera -B native/hwbuffer_camera/build -DGODOT_CPP_DIR=/path/to/godot-cpp
 cmake --build native/hwbuffer_camera/build --parallel
 ```
@@ -121,25 +122,27 @@ While `SignalHub.Instance.Camera.EarlyRvc` is true, `features/early_rvc` covers 
 A feature may reference its own folder and `common/`, nothing else. Each scene runs alone with F6, because the autoloads supply the data.
 
 ```sh
+godot --headless --path . res://tools/verification_suite.tscn      # writes build/reports/junit_results.xml
 godot --headless --path . --script tools/CheckDependencies.cs     # fails on a cross-feature reference
 godot --headless --path . --script tools/ExportFeaturePacks.cs    # writes build/packs/<feature>.pck
 ```
 
 The shell loads every pack it finds in a `packs` folder beside the executable.
 
-## Production Safety, Calibration & Deployment
+## Production Safety, Traceability & Automated Delivery
 
 - **Safety Watchdogs**: Signal freshness timeout is `1000 ms` (enabled); camera frame-freeze watchdog is `500 ms` (enabled).
 - **Speed Hysteresis & Reverse Hold**: Closes above `15 km/h`, re-enables at `12 km/h`, reverse-exit hold `4 s`.
 - **Per-Camera Calibration**: Bundled in `common/camera/calibration.json`. Drop a calibrated JSON file at `user://camera_calibration.json` on target hardware to override without rebuilding.
 - **Platform Bridge**: `common/signals/PlatformBridge.cs` provides the thread-safe `IPlatformBridge` adapter scaffold for `android_vhal`.
+- **ASPICE Traceability**: `deploy/traceability_matrix.md` & `deploy/traceability_matrix.json` map every active requirement (`REQ-*`) to generated code and automated test IDs (`TC-*`).
 - **Diagnostics HUD**: Press `F12` or call `ViewState.Instance.ToggleDiagnostics()` for live FPS, HMI mode, pipeline status, and fault history.
 
-### Build, Verify & Export
+### One-Command Automated Verification & Delivery Gate
 
 ```sh
 export GODOT=/path/to/Godot_v4.8-stable_mono_linux.x86_64
-bash tools/build_and_export.sh
+bash tools/deliver.sh
 ```
 
-This compiles the C# assembly, enforces feature isolation (`tools/CheckDependencies.cs`), exports feature packs (`build/packs/*.pck`), and exports every target preset configured in `export_presets.cfg`.
+Runs C++17 `cmake` + `ctest`, `dotnet build -p:TreatWarningsAsErrors=true`, headless Godot automated verification (`build/reports/junit_results.xml` & `verification_report.md`), dependency isolation checks, `.pck` feature pack export, target exports (when Godot templates are installed), and `build/reports/SHA256SUMS.txt`.

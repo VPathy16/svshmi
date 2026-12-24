@@ -41,6 +41,10 @@ export interface GeneratorApi {
   resolve: (spec: SvsSpec) => ResolvedSpec;
   generate: (spec: SvsSpec) => GeneratedProject;
   safeName: (name: string) => string;
+  buildTraceabilityEntries?: (
+    spec: SvsSpec,
+    r: ResolvedSpec
+  ) => Array<{ reqId: string; aspice: string; title: string; verification: string[] }>;
 }
 
 export const GB: GeneratorApi = (globalThis as unknown as { GB: GeneratorApi }).GB;
@@ -90,6 +94,12 @@ export function computeReadiness(gen: GeneratedProject): { score: number; checks
   const r = gen.resolved;
   const errors = gen.issues.filter((i) => i.level === 'error').length;
   const targets = Object.values(r.deploy.targets).filter(Boolean).length;
+  const paths = new Set(gen.files.map((f) => f.path));
+  const hasAutoVerify =
+    paths.has('tools/RunVerificationSuite.cs') &&
+    paths.has('deploy/traceability_matrix.md') &&
+    paths.has('tools/deliver.sh');
+  const reqCount = GB.buildTraceabilityEntries ? GB.buildTraceabilityEntries(r.spec, r).length : 0;
 
   const checks: ReadinessCheck[] = [
     {
@@ -129,6 +139,14 @@ export function computeReadiness(gen: GeneratedProject): { score: number; checks
       detail: r.hwbuffer.enabled
         ? `${r.hwbuffer.backend} • ${r.hwbuffer.pixelFormat} ${r.hwbuffer.frameWidth}x${r.hwbuffer.frameHeight} @ ${r.hwbuffer.targetFps} FPS`
         : 'HardwareBuffer C++ library disabled',
+    },
+    {
+      id: 'automated_verification',
+      label: 'Automated JUnit verification & ASPICE traceability',
+      pass: hasAutoVerify,
+      detail: hasAutoVerify
+        ? `${reqCount} SWE.1–SWE.6 reqs traced • JUnit XML • tools/deliver.sh`
+        : 'Verification suite missing',
     },
     {
       id: 'deploy_targets',

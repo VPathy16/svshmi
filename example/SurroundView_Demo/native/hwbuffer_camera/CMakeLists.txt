@@ -32,6 +32,20 @@ if(UNIX AND NOT ANDROID)
     target_link_libraries(svs_cpp_caller_demo PRIVATE Threads::Threads)
 endif()
 
+# Automated C++17 multi-threaded & zero-FD-leak unit test suite (ctest)
+enable_testing()
+add_executable(svs_hwbuffer_tests tests/test_camera_buffer_hub.cpp)
+target_link_libraries(svs_hwbuffer_tests PRIVATE svs_hwbuffer_core)
+if(MSVC)
+    target_compile_options(svs_hwbuffer_tests PRIVATE /W4)
+else()
+    target_compile_options(svs_hwbuffer_tests PRIVATE -Wall -Wextra -Werror)
+endif()
+if(UNIX AND NOT ANDROID)
+    target_link_libraries(svs_hwbuffer_tests PRIVATE Threads::Threads)
+endif()
+add_test(NAME svs_hwbuffer_tests COMMAND svs_hwbuffer_tests)
+
 # 2. Optional Godot 4 GDExtension target (pass -DGODOT_CPP_DIR=/path/to/godot-cpp).
 set(GODOT_CPP_DIR "" CACHE PATH "Path to godot-cpp checkout matching Godot 4.8")
 if(GODOT_CPP_DIR AND EXISTS "${GODOT_CPP_DIR}/CMakeLists.txt")
@@ -44,5 +58,9 @@ if(GODOT_CPP_DIR AND EXISTS "${GODOT_CPP_DIR}/CMakeLists.txt")
     set_target_properties(svs_hwbuffer_gdext PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
+    )
+    add_custom_command(TARGET svs_hwbuffer_gdext POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rm -f "${CMAKE_CURRENT_SOURCE_DIR}/.gdignore"
+        COMMENT "Enabling svs_hwbuffer.gdextension now that GDExtension shared library is built"
     )
 endif()

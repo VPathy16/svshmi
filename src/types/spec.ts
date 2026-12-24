@@ -333,6 +333,14 @@ export interface BuildLogChunk {
   text: string;
 }
 
+export type BuildStepKind =
+  | 'dotnet_build'
+  | 'verify_suite'
+  | 'check_deps'
+  | 'export_packs'
+  | 'deliver_gate'
+  | 'full_export';
+
 export interface DesktopBridge {
   isElectron: boolean;
   detectTools: (customGodot?: string) => Promise<DetectedTools>;
@@ -349,7 +357,7 @@ export interface DesktopBridge {
   runBuildStep: (payload: {
     runId: string;
     cwd: string;
-    step: 'dotnet_build' | 'check_deps' | 'export_packs' | 'full_export';
+    step: BuildStepKind;
     godotBinary?: string;
   }) => Promise<{ code: number; cmdLine: string }>;
   onBuildLog: (listener: (chunk: BuildLogChunk) => void) => () => void;

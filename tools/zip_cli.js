@@ -9,5 +9,6 @@ for (const f of files) {
   const p = path.join(root, f.path); fs.mkdirSync(path.dirname(p), { recursive: true });
   if (f.attachment) continue;
   if (f.asset) fs.writeFileSync(p, Buffer.from(ASSETS[f.asset], 'base64')); else fs.writeFileSync(p, f.content);
+  if (f.path.endsWith('.sh')) { try { fs.chmodSync(p, 0o755); } catch {} }
 }
 console.log(root, files.length, 'files');

@@ -102,15 +102,15 @@ function registerIpc(): void {
         files: Array<{ path: string; content?: string; base64?: string }>;
       }
     ) => {
-      const targetRoot = path.join(payload.rootDir, payload.projectName);
+      const targetRoot = path.resolve(payload.rootDir, payload.projectName);
       fs.mkdirSync(targetRoot, { recursive: true });
       let written = 0;
 
       for (const file of payload.files) {
         // Prevent path traversal outside targetRoot
         const normalized = path.normalize(file.path).replace(/^(\.\.(\/|\\|$))+/, '');
-        const fullPath = path.join(targetRoot, normalized);
-        if (!fullPath.startsWith(targetRoot)) continue;
+        const fullPath = path.resolve(targetRoot, normalized);
+        if (fullPath !== targetRoot && !fullPath.startsWith(targetRoot + path.sep)) continue;
         fs.mkdirSync(path.dirname(fullPath), { recursive: true });
 
         if (file.base64 !== undefined) {
@@ -169,20 +169,26 @@ function registerIpc(): void {
       payload: {
         runId: string;
         cwd: string;
-        step: 'dotnet_build' | 'check_deps' | 'export_packs' | 'full_export';
+        step: 'dotnet_build' | 'verify_suite' | 'check_deps' | 'export_packs' | 'deliver_gate' | 'full_export';
         godotBinary?: string;
       }
     ) => {
       const godotBin = payload.godotBinary || process.env.GODOT || 'godot';
       let cmd = 'dotnet';
-      let args: string[] = ['build', '-nologo'];
+      let args: string[] = ['build', '-nologo', '-p:TreatWarningsAsErrors=true'];
 
-      if (payload.step === 'check_deps') {
+      if (payload.step === 'verify_suite') {
+        cmd = godotBin;
+        args = ['--headless', '--path', '.', 'res://tools/verification_suite.tscn'];
+      } else if (payload.step === 'check_deps') {
         cmd = godotBin;
         args = ['--headless', '--path', '.', '--script', 'tools/CheckDependencies.cs'];
       } else if (payload.step === 'export_packs') {
         cmd = godotBin;
         args = ['--headless', '--path', '.', '--script', 'tools/ExportFeaturePacks.cs'];
+      } else if (payload.step === 'deliver_gate') {
+        cmd = 'bash';
+        args = ['tools/deliver.sh'];
       } else if (payload.step === 'full_export') {
         cmd = 'bash';
         args = ['tools/build_and_export.sh'];

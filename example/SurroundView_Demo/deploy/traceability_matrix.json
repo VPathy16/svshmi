@@ -1,0 +1,273 @@
+{
+  "schema": "svs.traceability.v1",
+  "standard": "Automotive SPICE (ASPICE) v3.1 SWE.1-SWE.6",
+  "generator": "5.0.0",
+  "project": {
+    "name": "SurroundView_Demo",
+    "packageId": "com.oem.svshmi",
+    "version": "1.0.0",
+    "buildNumber": 1
+  },
+  "summary": {
+    "requirementCount": 15,
+    "automatedTestCaseCount": 18,
+    "coveragePercent": 100
+  },
+  "requirements": [
+    {
+      "reqId": "REQ-ARCH-001",
+      "aspice": "SWE.2",
+      "title": "Feature-Slice Architectural Isolation",
+      "specification": "Each feature under res://features/<id>/ shall reference only its own directory and res://common/, with zero cross-feature or res://shell/ dependencies.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "tools/CheckDependencies.cs",
+        "features/view_2d/view_2d.tscn",
+        "features/view_3d/view_3d.tscn",
+        "features/around_mirror/around_mirror.tscn",
+        "features/blind_mirror/blind_mirror.tscn",
+        "features/settings/settings.tscn"
+      ],
+      "verification": [
+        "TC-ARCH-001"
+      ]
+    },
+    {
+      "reqId": "REQ-SIG-001",
+      "aspice": "SWE.1 / SWE.3",
+      "title": "Typed Signal Contracts & Freshness Tracking",
+      "specification": "SignalHub autoload shall expose typed signal groups (VehicleSignals, CameraSignals, SensorSignals) with monotonic LastUpdatedMsec timestamps and SignalQuality state recovery via Touch().",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "common/signals/SignalHub.cs",
+        "common/signals/SignalQuality.cs",
+        "common/signals/VehicleSignals.cs",
+        "common/signals/CameraSignals.cs",
+        "common/signals/SensorSignals.cs"
+      ],
+      "verification": [
+        "TC-SIG-001"
+      ]
+    },
+    {
+      "reqId": "REQ-SAF-001",
+      "aspice": "SWE.1 / SWE.4",
+      "title": "NaN/Infinity Rejection, Physical Clamping & Bounds Safety",
+      "specification": "All enabled floating-point signal setters shall reject NaN and +/-Infinity and clamp inputs to physical limits; indexed array getters/setters shall guard out-of-bounds indices.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "common/signals/VehicleSignals.cs",
+        "common/signals/CameraSignals.cs",
+        "common/signals/SensorSignals.cs"
+      ],
+      "verification": [
+        "TC-SIG-002"
+      ]
+    },
+    {
+      "reqId": "REQ-IPC-001",
+      "aspice": "SWE.2 / SWE.4",
+      "title": "Lock-Free Background Middleware Marshaling",
+      "specification": "SignalHub.Post() and PlatformBridge (android_vhal) shall marshal concurrent background thread updates onto Godot's main loop with a bounded 128-operation/frame drain budget.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "common/signals/SignalHub.cs",
+        "common/signals/PlatformBridge.cs"
+      ],
+      "verification": [
+        "TC-THR-001"
+      ]
+    },
+    {
+      "reqId": "REQ-LCM-001",
+      "aspice": "SWE.1 / SWE.5",
+      "title": "Automotive HMI Lifecycle State Machine",
+      "specification": "ViewState shall enforce deterministic Standby/Open transitions, automatic Reverse gear activation, 4s reverse-exit hold countdown, speed lockout above 15 km/h with <= 12 km/h Schmitt-trigger hysteresis.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "common/state/ViewState.cs",
+        "common/state/HmiMode.cs",
+        "common/state/PanelState.cs"
+      ],
+      "verification": [
+        "TC-SM-001"
+      ]
+    },
+    {
+      "reqId": "REQ-SAF-002",
+      "aspice": "SWE.1 / SWE.6",
+      "title": "Early Boot Rear-View Camera Preemption",
+      "specification": "While Camera.EarlyRvc is active, ViewState shall enter HmiMode.EarlyRvc and display the rear feed (fill) while suppressing all non-essential shell chrome.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "features/early_rvc/EarlyRvc.cs",
+        "features/early_rvc/early_rvc.tscn",
+        "common/state/ViewState.cs"
+      ],
+      "verification": [
+        "TC-SM-002"
+      ]
+    },
+    {
+      "reqId": "REQ-SAF-003",
+      "aspice": "SWE.1 / SWE.5",
+      "title": "Safety Degradation & Bounded Fault Ring Buffer",
+      "specification": "SignalHub shall cap fault history at MaxFaultHistory=32, transition open HMI to HmiMode.Degraded on active camera fault, and detect vehicle bus staleness (1000 ms timeout).",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "common/signals/SignalHub.cs",
+        "common/state/ViewState.cs",
+        "shell/Main.cs"
+      ],
+      "verification": [
+        "TC-WDG-001"
+      ]
+    },
+    {
+      "reqId": "REQ-CAL-001",
+      "aspice": "SWE.3 / SWE.4",
+      "title": "Per-Camera Extrinsic & Optical Distortion Calibration",
+      "specification": "CameraCalibration shall load validated 4-camera extrinsics, FOV (138 deg / 138 deg / 142 deg / 142 deg), and radial distortion k1 with user://camera_calibration.json runtime override.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "common/camera/CameraCalibration.cs",
+        "common/camera/calibration.json"
+      ],
+      "verification": [
+        "TC-CAL-001"
+      ]
+    },
+    {
+      "reqId": "REQ-HAL-001",
+      "aspice": "SWE.2 / SWE.4",
+      "title": "Zero-Copy C++17 HardwareBuffer / DMA-BUF Video Ingestion",
+      "specification": "svs::CameraBufferHub (dual_hal, NV12, 1280x800@30fps) shall support lock-safe multi-threaded latest-frame overwrite with zero DMA-BUF file-descriptor leaks.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "native/hwbuffer_camera/include/svs_camera_buffer_api.h",
+        "native/hwbuffer_camera/src/camera_buffer_hub.cpp",
+        "native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp"
+      ],
+      "verification": [
+        "TC-CPP-001",
+        "TC-CPP-002",
+        "TC-CPP-003",
+        "TC-CPP-004"
+      ]
+    },
+    {
+      "reqId": "REQ-FEAT-VIEW_2D",
+      "aspice": "SWE.1 / SWE.6",
+      "title": "2D view Standalone Scene & Runtime Execution",
+      "specification": "2D view (features/view_2d/view_2d.tscn) shall instantiate cleanly against SignalHub/ViewState autoloads, process render frames without errors, and release cleanly.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "features/view_2d/view_2d.tscn",
+        "features/view_2d/View2D.cs"
+      ],
+      "verification": [
+        "TC-UI-VIEW_2D"
+      ]
+    },
+    {
+      "reqId": "REQ-FEAT-VIEW_3D",
+      "aspice": "SWE.1 / SWE.6",
+      "title": "3D view Standalone Scene & Runtime Execution",
+      "specification": "3D view (features/view_3d/view_3d.tscn) shall instantiate cleanly against SignalHub/ViewState autoloads, process render frames without errors, and release cleanly.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "features/view_3d/view_3d.tscn",
+        "features/view_3d/View3D.cs"
+      ],
+      "verification": [
+        "TC-UI-VIEW_3D"
+      ]
+    },
+    {
+      "reqId": "REQ-FEAT-AROUND_MIRROR",
+      "aspice": "SWE.1 / SWE.6",
+      "title": "Around view mirror Standalone Scene & Runtime Execution",
+      "specification": "Around view mirror (features/around_mirror/around_mirror.tscn) shall instantiate cleanly against SignalHub/ViewState autoloads, process render frames without errors, and release cleanly.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "features/around_mirror/around_mirror.tscn",
+        "features/around_mirror/AroundMirror.cs"
+      ],
+      "verification": [
+        "TC-UI-AROUND_MIRROR"
+      ]
+    },
+    {
+      "reqId": "REQ-FEAT-BLIND_MIRROR",
+      "aspice": "SWE.1 / SWE.6",
+      "title": "Blind view mirror Standalone Scene & Runtime Execution",
+      "specification": "Blind view mirror (features/blind_mirror/blind_mirror.tscn) shall instantiate cleanly against SignalHub/ViewState autoloads, process render frames without errors, and release cleanly.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "features/blind_mirror/blind_mirror.tscn",
+        "features/blind_mirror/BlindMirror.cs"
+      ],
+      "verification": [
+        "TC-UI-BLIND_MIRROR"
+      ]
+    },
+    {
+      "reqId": "REQ-FEAT-SETTINGS",
+      "aspice": "SWE.1 / SWE.6",
+      "title": "Settings Standalone Scene & Runtime Execution",
+      "specification": "Settings (features/settings/settings.tscn) shall instantiate cleanly against SignalHub/ViewState autoloads, process render frames without errors, and release cleanly.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "features/settings/settings.tscn",
+        "features/settings/SettingsView.cs"
+      ],
+      "verification": [
+        "TC-UI-SETTINGS"
+      ]
+    },
+    {
+      "reqId": "REQ-UI-SHELL",
+      "aspice": "SWE.5 / SWE.6",
+      "title": "Full Cockpit HMI Shell Integration",
+      "specification": "Main shell (1920x720, left dock, night theme) shall integrate all enabled views, overlays, standby screen, and safety indicators.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "shell/main.tscn",
+        "shell/Main.cs"
+      ],
+      "verification": [
+        "TC-UI-SHELL"
+      ]
+    }
+  ]
+}

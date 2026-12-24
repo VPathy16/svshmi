@@ -4,5 +4,7 @@ build/linux/
 build/windows/
 build/macos/
 build/packs/
+build/reports/
 native/hwbuffer_camera/build/
+native/hwbuffer_camera/bin/
 *.pck

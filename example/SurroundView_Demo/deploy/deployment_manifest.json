@@ -104,6 +104,15 @@
     "cameraPipeline": "auto",
     "diagnosticsHud": true
   },
+  "verification": {
+    "runnerScene": "res://tools/verification_suite.tscn",
+    "runnerScript": "res://tools/RunVerificationSuite.cs",
+    "deliveryGate": "tools/deliver.sh",
+    "ciWorkflow": ".github/workflows/svs_delivery.yml",
+    "junitReport": "build/reports/junit_results.xml",
+    "traceabilityMatrix": "deploy/traceability_matrix.json",
+    "tracedRequirements": 15
+  },
   "targets": [
     "android_automotive",
     "linux_ivi"

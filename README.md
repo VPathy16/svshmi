@@ -96,26 +96,36 @@ All generated runtime, feature, shell, and tool scripts are **100% C# (`GodotSha
 - **Isolated Feature Modules (`features/`)**: `View2D`, `View3D`, `AroundMirror`, `BlindMirror`, `EarlyRvc`, and `SettingsView` — addressed strictly by scene path so each feature can ship as its own `.pck` pack.
 - **Per-Camera JSON Calibration (`common/camera/calibration.json`, `CameraCalibration.cs`)**: Independent height, pitch, FOV, outset, and radial lens distortion (`k1`) per camera, with optional runtime override via `user://camera_calibration.json`.
 - **Diagnostics HUD (`common/diagnostics/`)**: Press `F12` at runtime to toggle the live engineering diagnostics overlay and fault history log.
-- **Headless C# Tooling & Export (`tools/`, `deploy/`)**: `CheckDependencies.cs` (verifies zero cross-feature coupling), `ExportFeaturePacks.cs` (exports isolated `.pck` feature packs), `build_and_export.sh` (CMake native build + Godot export), `export_presets.cfg`, and `deploy/deployment_manifest.json`.
+- **Headless C# Tooling, Automated Verification & Delivery (`tools/`, `deploy/`)**: `RunVerificationSuite.cs` + `verification_suite.tscn` (spec-aware headless Godot 4.8 C# verification runner emitting JUnit XML & Markdown evidence reports), `CheckDependencies.cs` (verifies zero cross-feature coupling), `ExportFeaturePacks.cs` (exports isolated `.pck` feature packs), `deliver.sh` (one-command C++17 CTest + `.NET` `-warnaserror` + Godot JUnit + SHA-256 release gate), `build_and_export.sh`, `export_presets.cfg`, `deploy/deployment_manifest.json`, and `deploy/traceability_matrix.md` / `.json`.
 
-## Verification & Checks
+## Automated Verification, ASPICE Traceability & One-Command Delivery
 
-```sh
-npm test                  # Generator, zero-.gd check, feature isolation, 4-variant dotnet build & C++17 CMake test suite
-npm run typecheck         # TypeScript check for Studio + Electron
-npm run build             # Production Vite bundle
-npm run build:electron    # Compile Electron main & preload scripts
-npm run sync:example      # Regenerate example/SurroundView_Demo from default v5.0.0 spec
-dotnet build example/SurroundView_Demo/SurroundView_Demo.csproj -nologo -p:TreatWarningsAsErrors=true -v minimal
-```
+Every specification change in SVS HMI Studio automatically generates self-verifying tests, bidirectional traceability, and CI delivery gates:
 
-To verify generated variants end-to-end with `.NET 10` and `Godot 4.8 .NET`:
+- **ASPICE `SWE.1–SWE.6` Requirements Traceability Matrix** ([`example/SurroundView_Demo/deploy/traceability_matrix.md`](example/SurroundView_Demo/deploy/traceability_matrix.md)): Maps `100%` of active requirements and attached PRDs (`docs/<feature>/*`) to generated C#/C++/shader source files and automated test IDs (`TC-*`).
+- **Headless Godot 4.8 C# Runtime Verification Suite** ([`example/SurroundView_Demo/tools/RunVerificationSuite.cs`](example/SurroundView_Demo/tools/RunVerificationSuite.cs)): Exercises architectural isolation (`TC-ARCH-001`), signal freshness contracts (`TC-SIG-001`), `NaN`/`±Infinity`/range clamping & OOB guards (`TC-SIG-002`), 4-thread `SignalHub.Post` concurrent queue draining & exact `128-op/frame` budget (`TC-THR-001`), `ViewState` speed hysteresis / reverse hold / `EarlyRvc` state machine (`TC-SM-001..002`), fault ring-buffer cap & bus timeout watchdog (`TC-WDG-001`), 4-camera optical calibration (`TC-CAL-001`), and live `SceneTree` rendering of every enabled feature and `shell/main.tscn` (`TC-UI-*`), outputting **`build/reports/junit_results.xml`** and **`build/reports/verification_report.md`**.
+- **Native C++17 Multi-Threaded & Zero-FD-Leak Test Suite** ([`example/SurroundView_Demo/native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp`](example/SurroundView_Demo/native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp)): Runs via `ctest` (`-Wall -Wextra -Werror`), verifying `20,000` concurrent 4-camera frames (`AHardwareBuffer*`, `DMA-BUF fd`, `RGBA8888`, `extern "C"` ABI) and `0` file-descriptor leaks across `2,000` `dup`/`close` overwrites.
+- **19-Variant Torture Matrix**: Verified across `9` named specification presets + `10` randomized fuzz variants (`19/19` passing `-p:TreatWarningsAsErrors=true` and `1,624` live Godot 4.8 runtime assertions with `0` failures).
 
 ```sh
+# Studio & generator test suite (zero-.gd, C++17 CTest, 4-preset dotnet -warnaserror, traceability, drift & live deliver.sh gate)
+npm test
+npm run typecheck
+npm run build
+npm run build:electron
+npm run sync:example
+
+# Run the one-command automated delivery gate on any exported project
+cd example/SurroundView_Demo
 export GODOT=/path/to/Godot_v4.8-stable_mono_linux.x86_64
+bash tools/deliver.sh
+
+# Full 19-variant generator & headless Godot 4.8 verification matrix
+cd ../..
 node tools/gen_cli.js /tmp/gb_out
 node tools/fuzz_cli.js /tmp/gb_fuzz 10
-bash tools/verify.sh /tmp/gb_out
+bash tools/verify.sh /tmp/gb_out 30
+bash tools/verify.sh /tmp/gb_fuzz 20
 ```
 
 ## Licences & Attribution

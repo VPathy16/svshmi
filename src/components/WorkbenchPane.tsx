@@ -8,13 +8,14 @@ import {
   FolderOutput,
   Hammer,
   Play,
+  ShieldCheck,
   Terminal,
   AlertTriangle,
 } from 'lucide-react';
 import { diffLines } from '../lib/diff';
 import { getBundledAssets, type ReadinessCheck } from '../lib/generator';
 import { highlightLines } from '../lib/syntax';
-import type { BuildLogChunk, DetectedTools, GeneratedProject } from '../types/spec';
+import type { BuildLogChunk, BuildStepKind, DetectedTools, GeneratedProject } from '../types/spec';
 
 interface WorkbenchPaneProps {
   gen: GeneratedProject;
@@ -33,7 +34,7 @@ interface WorkbenchPaneProps {
   onPickGodot: () => void;
   onExportFolder: () => void;
   onOpenExported: () => void;
-  onRunBuildStep: (step: 'dotnet_build' | 'check_deps' | 'export_packs' | 'full_export') => void;
+  onRunBuildStep: (step: BuildStepKind) => void;
   onToast: (msg: string) => void;
 }
 
@@ -312,6 +313,15 @@ export const WorkbenchPane: React.FC<WorkbenchPaneProps> = ({
                     type="button"
                     className="btn small"
                     disabled={!exportedDir || !!runningStep}
+                    onClick={() => onRunBuildStep('verify_suite')}
+                  >
+                    <ShieldCheck size={12} />
+                    <span>Verify &amp; JUnit</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small"
+                    disabled={!exportedDir || !!runningStep}
                     onClick={() => onRunBuildStep('check_deps')}
                   >
                     <Play size={12} />
@@ -325,6 +335,15 @@ export const WorkbenchPane: React.FC<WorkbenchPaneProps> = ({
                   >
                     <Play size={12} />
                     <span>Export .pck</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small"
+                    disabled={!exportedDir || !!runningStep}
+                    onClick={() => onRunBuildStep('deliver_gate')}
+                  >
+                    <ShieldCheck size={12} />
+                    <span>Auto-Deliver</span>
                   </button>
                   <button
                     type="button"
@@ -357,8 +376,8 @@ export const WorkbenchPane: React.FC<WorkbenchPaneProps> = ({
             <pre className="terminal-output">
               {buildLogs.length === 0 ? (
                 exportedDir
-                  ? `Exported project ready at: ${exportedDir}\nUse the buttons above to run dotnet build, dependency checks, feature pack export, or full target export.`
-                  : `Production Build & Export Console\n\n1. Click "Export Folder" (or "Download .zip") to write ${gen.resolved.name}.\n2. In Desktop mode (Electron), run "dotnet build", "Check Deps", "Export .pck", or "Full Export" directly from here.\n3. From any terminal, run:\n   cd ${gen.resolved.name}\n   export GODOT=/path/to/Godot_v4.8-stable_mono_linux.x86_64\n   bash tools/build_and_export.sh`
+                  ? `Exported project ready at: ${exportedDir}\nUse "Verify & JUnit" or "Auto-Deliver" above to run C++17 CTest, C# -warnaserror, headless Godot JUnit verification, and SHA-256 release packaging.`
+                  : `Automated Verification, ASPICE Traceability & Delivery Console\n\n1. Click "Export Folder" (or "Download .zip") to write ${gen.resolved.name}.\n2. Every spec automatically generates:\n   - deploy/traceability_matrix.md     (ASPICE SWE.1–SWE.6 bidirectional matrix)\n   - tools/RunVerificationSuite.cs     (Headless Godot 4.8 C# verification -> JUnit XML)\n   - tools/deliver.sh                  (One-command C++ CTest + C# + Godot JUnit + SHA-256 gate)\n3. Run the full automated delivery gate from any terminal or CI runner:\n   cd ${gen.resolved.name}\n   export GODOT=/path/to/Godot_v4.8-stable_mono_linux.x86_64\n   bash tools/deliver.sh`
               ) : (
                 buildLogs.map((chunk, i) => (
                   <span

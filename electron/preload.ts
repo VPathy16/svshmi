@@ -42,7 +42,7 @@ const api = {
   runBuildStep: (payload: {
     runId: string;
     cwd: string;
-    step: 'dotnet_build' | 'check_deps' | 'export_packs' | 'full_export';
+    step: 'dotnet_build' | 'verify_suite' | 'check_deps' | 'export_packs' | 'deliver_gate' | 'full_export';
     godotBinary?: string;
   }): Promise<{ code: number; cmdLine: string }> =>
     ipcRenderer.invoke('svs:run-build-step', payload),

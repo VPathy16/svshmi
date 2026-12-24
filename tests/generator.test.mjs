@@ -37,7 +37,13 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
     'project.godot',
     'export_presets.cfg',
     'deploy/deployment_manifest.json',
+    'deploy/traceability_matrix.json',
+    'deploy/traceability_matrix.md',
+    '.github/workflows/svs_delivery.yml',
+    'tools/deliver.sh',
     'tools/build_and_export.sh',
+    'tools/verification_suite.tscn',
+    'tools/RunVerificationSuite.cs',
     'tools/CheckDependencies.cs',
     'tools/ExportFeaturePacks.cs',
     'common/signals/SignalQuality.cs',
@@ -75,8 +81,10 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
     'native/hwbuffer_camera/src/hwbuffer_camera_server.cpp',
     'native/hwbuffer_camera/src/register_types.cpp',
     'native/hwbuffer_camera/examples/sample_cpp_caller.cpp',
+    'native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp',
     'native/hwbuffer_camera/CMakeLists.txt',
     'native/hwbuffer_camera/svs_hwbuffer.gdextension',
+    'native/hwbuffer_camera/.gdignore',
   ]) {
     assert.ok(paths.has(required), `Missing required production file: ${required}`);
   }
@@ -101,11 +109,18 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
   const manifest = JSON.parse(files.find((f) => f.path === 'deploy/deployment_manifest.json').content);
   assert.equal(manifest.schema, 'svs.deployment.v1');
   assert.equal(manifest.hwbuffer.enabled, true);
+  assert.equal(manifest.verification.deliveryGate, 'tools/deliver.sh');
+  assert.equal(manifest.verification.junitReport, 'build/reports/junit_results.xml');
   assert.ok(manifest.targets.includes('android_automotive'));
   assert.ok(manifest.targets.includes('linux_ivi'));
+
+  const trace = JSON.parse(files.find((f) => f.path === 'deploy/traceability_matrix.json').content);
+  assert.equal(trace.schema, 'svs.traceability.v1');
+  assert.equal(trace.summary.coveragePercent, 100);
+  assert.ok(trace.summary.requirementCount >= 12);
 });
 
-test('generated C++17 HardwareBuffer library compiles cleanly (-Wall -Wextra -Werror) and demo runs', () => {
+test('generated C++17 HardwareBuffer library compiles cleanly (-Wall -Wextra -Werror) and passes CTest + demo', () => {
   const spec = GB.defaultSpec();
   const { files } = GB.generate(spec);
   const nativeFiles = files.filter((f) => f.path.startsWith('native/'));
@@ -124,6 +139,10 @@ test('generated C++17 HardwareBuffer library compiles cleanly (-Wall -Wextra -We
     const stdout = execFileSync(path.join(buildDir, 'svs_cpp_caller_demo'), { encoding: 'utf8' });
     assert.match(stdout, /Rear consumed=1 size=1280x800/);
     assert.match(stdout, /Front consumed=1 bytes=1024/);
+
+    const testOut = execFileSync('ctest', ['--test-dir', buildDir, '--output-on-failure', '-V'], { encoding: 'utf8' });
+    assert.match(testOut, /SVS_HWBUFFER_TESTS: PASS suites=4/);
+    assert.match(testOut, /100% tests passed, 0 tests failed/);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
@@ -246,3 +265,108 @@ test('PlatformBridge avoids GodotObject.IsConnected hiding warning and respects 
   assert.ok(bridge.includes('TargetPlatform = "linux_someip"'));
   assert.ok(bridge.includes('hub.Post('));
 });
+
+test('ASPICE SWE.1-SWE.6 traceability matrix maps attached PRDs and 100% of active requirements to automated test IDs', () => {
+  const spec = GB.defaultSpec();
+  spec.attachments.view_2d = [{ name: 'customer_svs_prd_v2.md' }];
+  spec.behavior.closeSpeed = 22;
+  spec.behavior.closeHysteresis = 4;
+  const { files } = GB.generate(spec);
+
+  const traceJson = JSON.parse(files.find((f) => f.path === 'deploy/traceability_matrix.json').content);
+  const traceMd = files.find((f) => f.path === 'deploy/traceability_matrix.md').content;
+  const suiteCs = files.find((f) => f.path === 'tools/RunVerificationSuite.cs').content;
+
+  assert.equal(traceJson.summary.coveragePercent, 100);
+  const view2dReq = traceJson.requirements.find((r) => r.reqId === 'REQ-FEAT-VIEW_2D');
+  assert.ok(view2dReq, 'Expected REQ-FEAT-VIEW_2D requirement');
+  assert.ok(view2dReq.sourceDocs.includes('docs/view_2d/customer_svs_prd_v2.md'));
+  assert.ok(traceMd.includes('docs/view_2d/customer_svs_prd_v2.md'));
+  assert.ok(traceMd.includes('22 km/h'));
+
+  for (const req of traceJson.requirements) {
+    assert.ok(req.verification.length > 0, `${req.reqId} must link at least one automated test case`);
+    for (const tc of req.verification) {
+      if (!tc.startsWith('TC-CPP-')) {
+        assert.ok(suiteCs.includes(`"${tc}"`), `RunVerificationSuite.cs must execute traced test ${tc}`);
+      }
+    }
+  }
+});
+
+test('example/SurroundView_Demo stays 100% synchronized with defaultSpec() generator output', () => {
+  const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const exampleDir = path.join(repoRoot, 'example', 'SurroundView_Demo');
+  const { files } = GB.generate(GB.defaultSpec());
+
+  for (const f of files) {
+    if (f.attachment || f.path.startsWith('native/hwbuffer_camera/build/')) continue;
+    const diskPath = path.join(exampleDir, f.path);
+    assert.ok(fs.existsSync(diskPath), `Missing synced file in example/SurroundView_Demo: ${f.path}`);
+    if (!f.asset) {
+      const actual = fs.readFileSync(diskPath, 'utf8');
+      assert.equal(actual, f.content, `Drift detected in example/SurroundView_Demo/${f.path} (run npm run sync:example)`);
+    }
+  }
+});
+
+test('end-to-end automated delivery gate (tools/deliver.sh) produces passing JUnit XML, verification report, and SHA-256 manifest', (t) => {
+  const godotBin = process.env.GODOT || 'godot';
+  try {
+    execFileSync(godotBin, ['--version'], { stdio: 'pipe' });
+  } catch {
+    t.skip('Godot 4.8 .NET binary not on PATH; skipping live headless Godot delivery gate execution');
+    return;
+  }
+
+  const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const assetsRoot = path.join(repoRoot, 'assets');
+  const { files } = GB.generate(GB.defaultSpec());
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'svs-deliver-gate-'));
+
+  try {
+    for (const f of files) {
+      if (f.attachment) continue;
+      const full = path.join(tmpRoot, f.path);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      if (f.asset) {
+        fs.copyFileSync(path.join(assetsRoot, f.asset), full);
+      } else {
+        fs.writeFileSync(full, f.content ?? '', 'utf8');
+      }
+      if (f.path.endsWith('.sh')) fs.chmodSync(full, 0o755);
+    }
+
+    const out = execFileSync('bash', ['tools/deliver.sh', '--skip-target-export'], {
+      cwd: tmpRoot,
+      env: { ...process.env, GODOT: godotBin },
+      encoding: 'utf8',
+      timeout: 180000,
+    });
+    assert.match(out, /SVS_VERIFICATION_SUITE: PASS/);
+    assert.match(out, /DELIVERY_GATE_PASSED:/);
+
+    const junitXml = fs.readFileSync(path.join(tmpRoot, 'build/reports/junit_results.xml'), 'utf8');
+    assert.match(junitXml, /failures="0"/);
+    assert.match(junitXml, /TC-ARCH-001/);
+    assert.match(junitXml, /TC-THR-001/);
+    assert.match(junitXml, /TC-SM-001/);
+    assert.match(junitXml, /TC-WDG-001/);
+    assert.match(junitXml, /TC-UI-SHELL/);
+
+    const reportMd = fs.readFileSync(path.join(tmpRoot, 'build/reports/verification_report.md'), 'utf8');
+    assert.match(reportMd, /\*\*Overall Verdict\*\*: \*\*PASS\*\*/);
+
+    const summaryMd = fs.readFileSync(path.join(tmpRoot, 'build/reports/delivery_summary.md'), 'utf8');
+    assert.match(summaryMd, /C\+\+17 HardwareBuffer HAL Gate\*\*: PASS/);
+    assert.match(summaryMd, /Godot Headless Verification Suite\*\*: PASS/);
+
+    const sums = fs.readFileSync(path.join(tmpRoot, 'build/reports/SHA256SUMS.txt'), 'utf8');
+    assert.match(sums, /deploy\/traceability_matrix\.json/);
+    assert.match(sums, /build\/reports\/junit_results\.xml/);
+    assert.match(sums, /build\/packs\/view_2d\.pck/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+

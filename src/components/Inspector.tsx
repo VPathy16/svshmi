@@ -1236,8 +1236,20 @@ export const Inspector: React.FC<InspectorProps> = ({
           </div>
 
           <div className="insp-group">
-            <h3>Deployment Artifacts</h3>
+            <h3>Verification, Traceability &amp; Delivery Artifacts</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
+              <button type="button" className="code-link" onClick={() => onSelectFile('deploy/traceability_matrix.md')}>
+                deploy/traceability_matrix.md
+              </button>
+              <button type="button" className="code-link" onClick={() => onSelectFile('tools/RunVerificationSuite.cs')}>
+                tools/RunVerificationSuite.cs
+              </button>
+              <button type="button" className="code-link" onClick={() => onSelectFile('tools/deliver.sh')}>
+                tools/deliver.sh
+              </button>
+              <button type="button" className="code-link" onClick={() => onSelectFile('.github/workflows/svs_delivery.yml')}>
+                .github/workflows/svs_delivery.yml
+              </button>
               <button type="button" className="code-link" onClick={() => onSelectFile('export_presets.cfg')}>
                 export_presets.cfg
               </button>

@@ -24,6 +24,7 @@ for (const [name, tweak] of Object.entries(variants)) {
     const p = path.join(dir, f.path);
     fs.mkdirSync(path.dirname(p), { recursive: true });
     if (f.asset) fs.copyFileSync(path.join(__dirname, '..', 'assets', f.asset), p); else fs.writeFileSync(p, f.attachment ? '# placeholder attachment\n' : f.content);
+    if (f.path.endsWith('.sh')) { try { fs.chmodSync(p, 0o755); } catch {} }
   }
   console.log(name, files.length, 'files', issues.map((i) => i.level + ': ' + i.text).join(' | '));
 }

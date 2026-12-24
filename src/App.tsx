@@ -14,6 +14,7 @@ import { computeReadiness, GB, generateSorted } from './lib/generator';
 import { CAM_LABEL, CAMS } from './lib/hmiRenderer';
 import type {
   BuildLogChunk,
+  BuildStepKind,
   CameraId,
   DetectedTools,
   FeatureId,
@@ -458,7 +459,7 @@ export const App: React.FC = () => {
     showToast(`Downloaded ${name}`);
   };
 
-  const handleRunBuildStep = async (step: 'dotnet_build' | 'check_deps' | 'export_packs' | 'full_export') => {
+  const handleRunBuildStep = async (step: BuildStepKind) => {
     if (!window.svsDesktop?.isElectron || !exportedDir) return;
     const runId = String(Date.now());
     setRunningStep(step);
