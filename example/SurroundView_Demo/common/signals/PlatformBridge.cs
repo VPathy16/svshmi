@@ -171,9 +171,10 @@ public partial class PlatformBridge : Node, IPlatformBridge
                     hub.Vehicle.TurnIndicator = (TurnIndicator)Mathf.Clamp(tv.AsInt32(), 0, 2);
                 }
             }
-            if (dict.ContainsKey("uss") && dict["uss"].VariantType == Variant.Type.Array)
+            string ussKey = dict.ContainsKey("uss") ? "uss" : (dict.ContainsKey("ultrasonic") ? "ultrasonic" : string.Empty);
+            if (ussKey.Length > 0 && dict[ussKey].VariantType == Variant.Type.Array)
             {
-                Godot.Collections.Array arr = dict["uss"].AsGodotArray();
+                Godot.Collections.Array arr = dict[ussKey].AsGodotArray();
                 int n = Mathf.Min(arr.Count, SensorSignals.UltrasonicDistanceCount);
                 for (int i = 0; i < n; i++)
                     hub.Sensor.SetUltrasonicDistance(i, (float)arr[i].AsDouble());
@@ -187,8 +188,34 @@ public partial class PlatformBridge : Node, IPlatformBridge
                 if (cf.ContainsKey("left")) hub.Camera.SetFault(Cam.Left, cf["left"].AsBool());
                 if (cf.ContainsKey("right")) hub.Camera.SetFault(Cam.Right, cf["right"].AsBool());
             }
+            if (dict.ContainsKey("mod_cam"))
+            {
+                int mc = dict["mod_cam"].AsInt32();
+                if (mc >= 0 && mc < 4)
+                {
+                    float md = dict.ContainsKey("mod_dist") ? (float)dict["mod_dist"].AsDouble() : 1.8f;
+                    var box = new Rect2(0.40f, 0.44f, 0.20f, 0.32f);
+                    if (dict.ContainsKey("mod_box") && dict["mod_box"].VariantType == Variant.Type.Array)
+                    {
+                        Godot.Collections.Array mb = dict["mod_box"].AsGodotArray();
+                        if (mb.Count >= 4)
+                            box = new Rect2((float)mb[0].AsDouble(), (float)mb[1].AsDouble(), (float)mb[2].AsDouble(), (float)mb[3].AsDouble());
+                    }
+                    ParkAssistState.SetModDetection(true, (Cam)mc, box, md, "MOD · HAZARD");
+                }
+                else
+                {
+                    ParkAssistState.ClearModDetection();
+                }
+            }
+            if (dict.ContainsKey("apa_bay"))
+                ParkAssistState.SelectBay(dict["apa_bay"].AsInt32());
+            if (dict.ContainsKey("service_cal") && ViewState.Instance != null)
+                ViewState.Instance.SetServiceCalibrationOpen(dict["service_cal"].AsBool());
             if (dict.ContainsKey("night_mode") && ViewState.Instance?.Settings != null)
                 ViewState.Instance.Settings.NightMode = dict["night_mode"].AsBool();
+            if (dict.ContainsKey("optics_mode") && ViewState.Instance?.Settings != null)
+                ViewState.Instance.Settings.OpticsMode = dict["optics_mode"].AsInt32();
             if (dict.ContainsKey("fault_code"))
                 hub.RecordFault(dict["fault_code"].AsString(), dict.ContainsKey("fault_msg") ? dict["fault_msg"].AsString() : "External bus fault");
         });

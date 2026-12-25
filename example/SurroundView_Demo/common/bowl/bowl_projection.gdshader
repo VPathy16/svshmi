@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode unshaded, cull_back;
 // Projects the four camera feeds onto the 3D surround-view bowl using wide Hermite
-// angular-sector seam feathering, continuous nadir continuation, four-wheel tire
-// contact-patch AO, sculpted luxury obsidian chassis plinth, and ClearSight
-// Transparent Chassis underbody ground advection + wheel-track blueprint lines.
+// angular-sector seam feathering, photometric 4-camera auto-exposure equalization,
+// continuous nadir continuation, four-wheel tire contact-patch AO, sculpted luxury
+// obsidian chassis plinth, and true temporal ClearSight underbody ground memory.
 //
 // Every fragment is a point in car space (metres, Y up, -Z to the front).
 
@@ -11,6 +11,7 @@ uniform sampler2D feed_front : source_color, filter_linear, repeat_disable;
 uniform sampler2D feed_rear : source_color, filter_linear, repeat_disable;
 uniform sampler2D feed_left : source_color, filter_linear, repeat_disable;
 uniform sampler2D feed_right : source_color, filter_linear, repeat_disable;
+uniform sampler2D underbody_tex : source_color, filter_linear, repeat_disable;
 // Pose of each camera, in Cam order.
 uniform vec3 cam_origin[4];
 uniform vec3 cam_right[4];
@@ -23,6 +24,8 @@ uniform float cam_distortion[4];
 uniform float cam_k2[4];
 // 0 leaves a camera out: no frame yet, or a fault.
 uniform float cam_live[4];
+// Per-camera RGB exposure & white-balance equalization gain (defaults to unity if unset).
+uniform vec3 cam_exposure_gain[4];
 // Half the width and half the length of the car, in metres.
 uniform vec2 car_half = vec2(0.95, 2.3);
 uniform vec3 blind_color : source_color = vec3(0.018, 0.022, 0.030);
@@ -33,12 +36,18 @@ uniform float fade_to = 3.2;
 uniform float brightness = 1.0;
 // Transparent chassis Ground View (0 = solid obsidian plinth, 1 = ClearSight X-ray ground + wheel tracks).
 uniform float transparent_chassis = 0.0;
+uniform float underbody_tex_ready = 0.0;
 uniform float odometry_scroll = 0.0;
 
 varying vec3 car_point;
 
 void vertex() {
     car_point = VERTEX;
+}
+
+vec3 cam_gain(int cam) {
+    vec3 g = cam_exposure_gain[cam];
+    return dot(g, g) > 0.001 ? g : vec3(1.0);
 }
 
 vec4 tap_raw(sampler2D feed, int cam, vec3 point) {
@@ -58,7 +67,7 @@ vec4 tap_raw(sampler2D feed, int cam, vec3 point) {
         return vec4(0.0);
     }
     float view_w = pow(clamp(depth / length(ray), 0.0, 1.0), 1.25);
-    return vec4(texture(feed, plane * vec2(0.5, -0.5) + 0.5).rgb, frame_w * view_w);
+    return vec4(texture(feed, plane * vec2(0.5, -0.5) + 0.5).rgb * cam_gain(cam), frame_w * view_w);
 }
 
 vec4 tap_clamped(sampler2D feed, int cam, vec3 point) {
@@ -73,7 +82,7 @@ vec4 tap_clamped(sampler2D feed, int cam, vec3 point) {
     vec2 clamped = vec2(clamp(plane.x, -0.992, 0.992), clamp(plane.y, -0.992, max_y));
     float out_x = max(0.0, abs(plane.x) - 0.96);
     float fwd_w = smoothstep(-0.08, 0.26, horiz_depth) * exp(-3.2 * out_x);
-    return vec4(texture(feed, clamped * vec2(0.5, -0.5) + 0.5).rgb, cam_live[cam] * fwd_w);
+    return vec4(texture(feed, clamped * vec2(0.5, -0.5) + 0.5).rgb * cam_gain(cam), cam_live[cam] * fwd_w);
 }
 
 // The camera whose quarter a point lies in. Quarters meet on the corner diagonals.
@@ -148,12 +157,18 @@ void fragment() {
     float super_r = pow(pow(nd.x, 3.6) + pow(nd.y, 3.6), 1.0 / 3.6);
     float under_mask = smoothstep(1.02, 0.94, super_r) * floor_mask;
 
-    // ClearSight Transparent Chassis underbody asphalt advection & sapphire wheel-track blueprint
+    // ClearSight Transparent Chassis temporal ground-history memory & sapphire wheel-track blueprint
     if (transparent_chassis > 0.01 && under_mask > 0.005) {
-        float adv_z = -car_half.y - 0.65 - mod(car_point.z + car_half.y + odometry_scroll, 2.2);
-        vec3 adv_pt = vec3(car_point.x * 0.92, 0.0, adv_z);
-        vec4 under_f = tap_clamped(feed_front, 0, adv_pt);
-        vec3 under_col = under_f.a > 0.01 ? under_f.rgb * brightness * 0.78 : color;
+        vec3 under_col;
+        if (underbody_tex_ready > 0.5) {
+            vec2 u_uv = clamp(car_point.xz / (car_half * vec2(1.12, 1.07)) * 0.5 + 0.5, vec2(0.005), vec2(0.995));
+            under_col = texture(underbody_tex, u_uv).rgb * brightness * 0.86;
+        } else {
+            float adv_z = -car_half.y - 0.65 - mod(car_point.z + car_half.y + odometry_scroll, 2.2);
+            vec3 adv_pt = vec3(car_point.x * 0.92, 0.0, adv_z);
+            vec4 under_f = tap_clamped(feed_front, 0, adv_pt);
+            under_col = under_f.a > 0.01 ? under_f.rgb * brightness * 0.78 : color;
+        }
 
         float track_x = abs(abs(car_point.x) - car_half.x * 0.82);
         float track_band = smoothstep(0.13, 0.10, track_x);

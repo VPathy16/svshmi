@@ -1,6 +1,12 @@
-import React, { useState } from 'react';
-import { Copy, FileCode2, FolderOutput, RotateCcw } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Box, Copy, FileCode2, FolderOutput, RotateCcw, Upload } from 'lucide-react';
 import { csKey, GB, pascal } from '../lib/generator';
+import {
+  clearCustomVehicleGlb,
+  getCustomVehicleGlbMeta,
+  loadCustomVehicleGlb,
+  type CustomVehicleGlbMeta,
+} from '../lib/hmiRenderer';
 import { VisualCalibrationPad } from './VisualCalibrationPad';
 import type {
   BridgePlatform,
@@ -148,8 +154,91 @@ export const Inspector: React.FC<InspectorProps> = ({
   onToast,
 }) => {
   const [calCam, setCalCam] = useState<CameraId>('front');
+  const [customGlb, setCustomGlb] = useState<CustomVehicleGlbMeta | null>(() => getCustomVehicleGlbMeta());
+  const glbInputRef = useRef<HTMLInputElement | null>(null);
   const r = gen.resolved;
   const hw = r.hwbuffer;
+
+  const handleGlbUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const meta = await loadCustomVehicleGlb(file);
+      setCustomGlb(meta);
+      onToast?.(`Loaded custom 3D vehicle: ${meta.fileName} (${meta.triangleCount.toLocaleString()} tris)`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not parse .glb file';
+      onToast?.(`GLB Import Error: ${msg}`);
+    }
+  };
+
+  const handleGlbReset = () => {
+    clearCustomVehicleGlb();
+    setCustomGlb(null);
+    onToast?.('Restored bundled 2024 Highland 3D vehicle');
+  };
+
+  const renderCustomGlbCard = () => (
+    <div className="insp-group">
+      <h3>3D Vehicle Mesh (.glb Importer)</h3>
+      <input
+        ref={glbInputRef}
+        type="file"
+        accept=".glb,model/gltf-binary"
+        style={{ display: 'none' }}
+        onChange={handleGlbUpload}
+      />
+      <div className="row">
+        <span className="row-label">
+          {customGlb ? customGlb.fileName : 'Bundled Highland Sedan (.glb)'}
+          <small>
+            {customGlb
+              ? `${(customGlb.byteLength / 1024).toFixed(1)} KB · ${customGlb.meshCount} meshes · ${customGlb.triangleCount.toLocaleString()} tris · ${
+                  customGlb.wheelNodes.length === 4 ? '4/4 steerable wheels' : 'auto-scaled chassis'
+                }`
+              : 'glTF 2.0 PBR clearcoat + steerable wheel_fl..rr nodes (bundled in export)'}
+          </small>
+        </span>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <button
+            type="button"
+            className="btn small"
+            data-testid="import-glb-btn"
+            onClick={() => glbInputRef.current?.click()}
+            title="Import custom binary glTF 2.0 (.glb) vehicle mesh"
+          >
+            <Upload size={12} />
+            <span>Import .glb</span>
+          </button>
+          {customGlb && (
+            <button
+              type="button"
+              className="btn small"
+              onClick={handleGlbReset}
+              title="Restore default bundled 3D vehicle"
+            >
+              <RotateCcw size={12} />
+            </button>
+          )}
+        </div>
+      </div>
+      {customGlb && (
+        <div className="row">
+          <span className="row-label">
+            <small>
+              Native bounds: {customGlb.nativeSizeM[0]} × {customGlb.nativeSizeM[1]} × {customGlb.nativeSizeM[2]} m
+              &rarr; auto-fitted to {spec.vehicle.length.toFixed(2)} m &amp; exported as <code>common/car/car_suv.glb</code>
+            </small>
+          </span>
+          <span className="badge plain">
+            <Box size={11} style={{ marginRight: 4 }} />
+            Custom GLB
+          </span>
+        </div>
+      )}
+    </div>
+  );
 
   const cppSnippet =
     hw.backend === 'linux_dmabuf'
@@ -310,11 +399,13 @@ export const Inspector: React.FC<InspectorProps> = ({
                 <div className="file-link-list">
                   {[
                     ['native/hwbuffer_camera/include/svs_camera_buffer_api.h', 'Public C++17 & C ABI Header'],
-                    ['native/hwbuffer_camera/include/svs_vehicle_bus_api.h', 'Live Loopback UDP Vehicle Bus Publisher Header'],
+                    ['native/hwbuffer_camera/include/svs_v4l2_capture.h', 'Linux V4L2 VIDIOC_EXPBUF Zero-Copy DMA-BUF Driver'],
+                    ['native/hwbuffer_camera/include/svs_socketcan_bridge.h', 'Linux SocketCAN (can0) + Intel/Motorola DBC Decoder'],
+                    ['native/hwbuffer_camera/include/svs_aaos_evs_adapter.h', 'Android AAOS EVS AHardwareBuffer C++/JNI Adapter'],
+                    ['native/hwbuffer_camera/examples/svs_target_bringup_daemon.cpp', 'Turnkey SoC V4L2 + SocketCAN Bring-Up Daemon'],
                     ['native/hwbuffer_camera/src/camera_buffer_hub.cpp', 'Thread-Safe HardwareBuffer Hub'],
                     ['native/hwbuffer_camera/src/hwbuffer_camera_server.cpp', 'Godot GDExtension ExternalTexture Bridge'],
-                    ['native/hwbuffer_camera/examples/sample_cpp_caller.cpp', 'Multi-Threaded C++ Caller Example'],
-                    ['native/hwbuffer_camera/CMakeLists.txt', 'CMake Build (Shared Lib + GDExtension)'],
+                    ['native/hwbuffer_camera/CMakeLists.txt', 'CMake Build (Shared Lib + CTest + GDExtension)'],
                   ].map(([path, desc]) => (
                     <button
                       key={path}
@@ -340,7 +431,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         <>
           <div className="insp-head">
             <h2>Project &amp; Vehicle</h2>
-            <p>Project identity, semantic release versioning, and physical vehicle geometry that drives calibrated guidelines.</p>
+            <p>Project identity, semantic release versioning, physical vehicle geometry, and custom 3D glTF (.glb) mesh import.</p>
           </div>
           {renderIssues()}
           <div className="insp-group">
@@ -427,6 +518,8 @@ export const Inspector: React.FC<InspectorProps> = ({
               onChange={(v) => onUpdateSpec((d) => { d.vehicle.wheelbase = v; })}
             />
           </div>
+
+          {renderCustomGlbCard()}
         </>
       )}
 
@@ -610,6 +703,7 @@ export const Inspector: React.FC<InspectorProps> = ({
             </div>
           ) : (
             <>
+              {renderCustomGlbCard()}
               <div className="insp-group">
                 <h3>Bowl &amp; Carpet Geometry</h3>
                 <NumRow

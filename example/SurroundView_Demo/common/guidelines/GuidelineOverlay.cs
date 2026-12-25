@@ -59,6 +59,7 @@ public partial class GuidelineOverlay : Control
         _pillBox.SetCornerRadiusAll(7);
         SyncCalibration();
         Resized += QueueRedraw;
+        CameraCalibration.Changed += OnCalibrationChanged;
         if (ViewState.Instance?.Settings != null)
             ViewState.Instance.Settings.Changed += QueueRedraw;
         SignalHub.Instance.Vehicle.SteeringAngleChanged += OnSteeringChanged;
@@ -67,10 +68,17 @@ public partial class GuidelineOverlay : Control
     public override void _ExitTree()
     {
         Resized -= QueueRedraw;
+        CameraCalibration.Changed -= OnCalibrationChanged;
         if (ViewState.Instance?.Settings != null)
             ViewState.Instance.Settings.Changed -= QueueRedraw;
         if (SignalHub.Instance != null)
             SignalHub.Instance.Vehicle.SteeringAngleChanged -= OnSteeringChanged;
+    }
+
+    private void OnCalibrationChanged()
+    {
+        SyncCalibration();
+        QueueRedraw();
     }
 
     private void SyncCalibration()
@@ -113,7 +121,7 @@ public partial class GuidelineOverlay : Control
     public override void _Draw()
     {
         ViewSettings settings = ViewState.Instance?.Settings;
-        if (settings == null || settings.OpticsMode == 2) return;
+        if (settings == null || settings.OpticsMode == 2 || settings.OpticsMode == 3) return;
         if (settings.DynamicGuidelines) DrawDynamicCarpet();
         if (settings.StaticGuidelines) DrawStatic();
         if (settings.DynamicGuidelines) DrawDynamicRails();

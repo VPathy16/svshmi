@@ -5,10 +5,16 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# 1. Standalone C++17 HardwareBuffer Core Library (zero Godot dependency).
-#    Link ANY C++ vehicle HAL, EVS daemon, or V4L2 service against svs_hwbuffer_core.
+if(UNIX AND NOT ANDROID)
+    find_package(Threads REQUIRED)
+endif()
+
+# 1. Standalone C++17 HardwareBuffer + V4L2 DMA-BUF + SocketCAN + AAOS EVS Core Library.
 add_library(svs_hwbuffer_core SHARED
     src/camera_buffer_hub.cpp
+    src/v4l2_dmabuf_capture.cpp
+    src/socketcan_bridge.cpp
+    src/aaos_evs_adapter.cpp
 )
 target_include_directories(svs_hwbuffer_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -22,14 +28,21 @@ endif()
 
 if(ANDROID)
     target_link_libraries(svs_hwbuffer_core PRIVATE android log)
+elseif(UNIX)
+    target_link_libraries(svs_hwbuffer_core PUBLIC Threads::Threads)
 endif()
 
 # Standalone C++ caller verification executable
 add_executable(svs_cpp_caller_demo examples/sample_cpp_caller.cpp)
 target_link_libraries(svs_cpp_caller_demo PRIVATE svs_hwbuffer_core)
-if(UNIX AND NOT ANDROID)
-    find_package(Threads REQUIRED)
-    target_link_libraries(svs_cpp_caller_demo PRIVATE Threads::Threads)
+
+# Target SoC V4L2 (/dev/video0..3 DMA-BUF) + SocketCAN (can0) bring-up daemon
+add_executable(svs_target_bringup_daemon examples/svs_target_bringup_daemon.cpp)
+target_link_libraries(svs_target_bringup_daemon PRIVATE svs_hwbuffer_core)
+if(MSVC)
+    target_compile_options(svs_target_bringup_daemon PRIVATE /W4)
+else()
+    target_compile_options(svs_target_bringup_daemon PRIVATE -Wall -Wextra -Werror)
 endif()
 
 # Automated C++17 multi-threaded & zero-FD-leak unit test suite (ctest)
@@ -40,9 +53,6 @@ if(MSVC)
     target_compile_options(svs_hwbuffer_tests PRIVATE /W4)
 else()
     target_compile_options(svs_hwbuffer_tests PRIVATE -Wall -Wextra -Werror)
-endif()
-if(UNIX AND NOT ANDROID)
-    target_link_libraries(svs_hwbuffer_tests PRIVATE Threads::Threads)
 endif()
 add_test(NAME svs_hwbuffer_tests COMMAND svs_hwbuffer_tests)
 

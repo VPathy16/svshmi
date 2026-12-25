@@ -2,7 +2,7 @@ using Godot;
 
 /// <summary>
 /// The car seen from above, to scale in metres, with translucent acoustic sonar arcs on all four sides.
-/// Supports real-time 4-camera GLES 3.0 orthographic Bird-Eye View (IPM) GPU ground stitching.
+/// Supports real-time 4-camera GLES 3.0 orthographic Bird-Eye View (IPM) GPU ground stitching with photometric gain balance.
 /// The side of a camera with a fault blacks out its stitched ground sector.
 /// </summary>
 [GlobalClass]
@@ -38,6 +38,9 @@ public partial class CarTopView : Control
 
     private ColorRect _liveBevQuad;
     private ShaderMaterial _liveBevMat;
+    private readonly Vector3[] _exposureGains = { Vector3.One, Vector3.One, Vector3.One, Vector3.One };
+    private bool _gainsDirty = true;
+    private readonly Vector2[] _apaCurveM = new Vector2[20];
     private int _activeCamera = -1;
     /// <summary>Camera whose field of view is highlighted (0 front, 1 rear, 2 left, 3 right), or -1 for none.</summary>
     [Export]
@@ -73,6 +76,8 @@ public partial class CarTopView : Control
             _liveBevMat = new ShaderMaterial { Shader = sh };
             _liveBevQuad.Material = _liveBevMat;
         }
+        CameraCalibration.Changed += OnCalibrationOrAssistChanged;
+        ParkAssistState.Changed += QueueRedraw;
         if (ViewState.Instance?.Settings != null)
             ViewState.Instance.Settings.Changed += QueueRedraw;
         if (CameraPipeline.Instance != null)
@@ -89,6 +94,8 @@ public partial class CarTopView : Control
     public override void _ExitTree()
     {
         Resized -= QueueRedraw;
+        CameraCalibration.Changed -= OnCalibrationOrAssistChanged;
+        ParkAssistState.Changed -= QueueRedraw;
         if (ViewState.Instance?.Settings != null)
             ViewState.Instance.Settings.Changed -= QueueRedraw;
         if (CameraPipeline.Instance != null)
@@ -104,12 +111,38 @@ public partial class CarTopView : Control
             hub.Sensor.CrossTrafficDistanceChanged -= OnSensorChanged;
         }
     }
+    private void OnCalibrationOrAssistChanged()
+    {
+        _gainsDirty = true;
+        QueueRedraw();
+    }
     private void OnSteeringChanged(float _value) => QueueRedraw();
     private void OnGearChanged(Gear _value) => QueueRedraw();
-    private void OnFaultChanged(Cam _index, bool _value) => QueueRedraw();
-    private void OnFeedChanged(Cam _index, Texture2D _tex) => QueueRedraw();
-    private void OnBackendChanged(string _backend) => QueueRedraw();
+    private void OnFaultChanged(Cam _index, bool _value) { _gainsDirty = true; QueueRedraw(); }
+    private void OnFeedChanged(Cam _index, Texture2D _tex) { _gainsDirty = true; QueueRedraw(); }
+    private void OnBackendChanged(string _backend) { _gainsDirty = true; QueueRedraw(); }
     private void OnSensorChanged(int _index, float _value) => QueueRedraw();
+
+    public override void _GuiInput(InputEvent @event)
+    {
+        if (!(ViewState.Instance?.Settings?.ApaAssist ?? false)) return;
+        Vector2? clickPos = null;
+        if (@event is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+            clickPos = mb.Position;
+        else if (@event is InputEventScreenTouch st && st.Pressed)
+            clickPos = st.Position;
+        if (clickPos.HasValue)
+        {
+            float unit = Mathf.Max(1.0f, ScalePx());
+            Vector2 ptM = (clickPos.Value - Size * 0.5f) / unit;
+            int hit = ParkAssistState.HitTestBay(ptM);
+            if (hit >= 0)
+            {
+                ParkAssistState.SelectBay(hit);
+                AcceptEvent();
+            }
+        }
+    }
 
     /// <summary>Pixels per metre that fit the car and its margin into this control.</summary>
     public float ScalePx() => Mathf.Min(Size.X / (CarWidthM + MarginM * 2.0f), Size.Y / (CarLengthM + MarginM * 2.0f));
@@ -152,8 +185,10 @@ public partial class CarTopView : Control
         if (_activeCamera >= 0 && !SignalHub.Instance.Camera.GetFault((Cam)_activeCamera))
             DrawFieldOfView(half);
         DrawArcs(half);
-        if (_path != PathMode.None && (ViewState.Instance?.Settings?.TopViewGuidelines ?? true))
+        if (ViewState.Instance?.Settings?.ApaAssist ?? false) DrawApaBays(half);
+        if (_path != PathMode.None && (ViewState.Instance?.Settings?.TopViewGuidelines ?? true) && !(ViewState.Instance?.Settings?.ApaAssist ?? false))
             DrawPath(half);
+        if (ViewState.Instance?.Settings?.ModAlerts ?? false) DrawModMarker(half);
         if (CarTexture != null)
         {
             Vector2 texSz = CarTexture.GetSize();
@@ -164,6 +199,71 @@ public partial class CarTopView : Control
             DrawTextureRect(CarTexture, new Rect2(carRect.Position + new Vector2(0.0f, 5.0f), carRect.Size), false, new Color(0.0f, 0.0f, 0.0f, 0.55f));
             DrawTextureRect(CarTexture, carRect, false, new Color(0.84f, 0.87f, 0.93f, 1.0f));
         }
+    }
+
+    private void DrawApaBays(Vector2 half)
+    {
+        ApaBaySlot[] bays = ParkAssistState.GetBays();
+        int selected = ParkAssistState.SelectedBayIndex;
+        Font font = GetThemeDefaultFont();
+        int fsize = Mathf.Max(11, (int)(Size.X * 0.024f));
+        Color sapphire = new(0.35f, 0.72f, 1.0f);
+        Color idleCol = new(0.66f, 0.78f, 0.92f);
+
+        for (int i = 0; i < bays.Length; i++)
+        {
+            ApaBaySlot bay = bays[i];
+            bool isSel = i == selected;
+            Vector2 bHalf = bay.SizeM * 0.5f;
+            Vector2 tl = ToPx(bay.CenterM + new Vector2(-bHalf.X, -bHalf.Y));
+            Vector2 br = ToPx(bay.CenterM + new Vector2(bHalf.X, bHalf.Y));
+            var rect = new Rect2(tl, br - tl);
+            DrawRect(rect, isSel ? new Color(sapphire.R, sapphire.G, sapphire.B, 0.18f) : new Color(0.08f, 0.12f, 0.18f, 0.22f));
+            Color rim = isSel ? new Color(sapphire, 0.95f) : new Color(idleCol, 0.46f);
+            DrawRect(rect, rim, false, isSel ? 2.4f : 1.4f);
+            string tag = isSel ? $"{bay.Code} · LOCKED" : $"{bay.Code} · TAP";
+            Vector2 dim = font.GetStringSize(tag, HorizontalAlignment.Left, -1, fsize);
+            Vector2 center = rect.Position + rect.Size * 0.5f;
+            DrawString(font, new Vector2(center.X - dim.X * 0.5f, center.Y + fsize * 0.35f), tag, HorizontalAlignment.Left, -1, fsize, isSel ? Colors.White : new Color(0.84f, 0.90f, 0.98f, 0.85f));
+        }
+
+        ApaBaySlot target = ParkAssistState.GetSelectedBay();
+        ParkAssistState.SampleDockingCurve(half.Y, target.CenterM, _apaCurveM);
+        float halfTrackPx = half.X * 0.82f * ScalePx();
+        for (int i = 0; i < _apaCurveM.Length - 1; i++)
+        {
+            Vector2 a = ToPx(_apaCurveM[i]);
+            Vector2 b = ToPx(_apaCurveM[i + 1]);
+            Vector2 dir = (b - a).Normalized();
+            if (dir.LengthSquared() < 0.01f) dir = new Vector2(0.0f, 1.0f);
+            Vector2 n = new(-dir.Y * halfTrackPx, dir.X * halfTrackPx);
+            float t = (float)i / (_apaCurveM.Length - 1);
+            Color fill = new(sapphire.R, sapphire.G, sapphire.B, Mathf.Lerp(0.24f, 0.08f, t));
+            DrawColoredPolygon(new[] { a - n, a + n, b + n, b - n }, fill);
+            DrawLine(a - n, b - n, new Color(sapphire, 0.88f), 2.2f, true);
+            DrawLine(a + n, b + n, new Color(sapphire, 0.88f), 2.2f, true);
+            if (i % 3 == 0)
+                DrawLine(a, b, new Color(0.90f, 0.97f, 1.0f, 0.82f), 2.0f, true);
+        }
+    }
+
+    private void DrawModMarker(Vector2 half)
+    {
+        ModDetection mod = ParkAssistState.CurrentMod;
+        if (!mod.Active) return;
+        float lateral = (mod.UvRect.Position.X + mod.UvRect.Size.X * 0.5f - 0.5f) * 2.4f;
+        Vector2 ptM = mod.Camera switch
+        {
+            Cam.Front => new Vector2(lateral, -half.Y - Mathf.Clamp(mod.DistanceM, 0.5f, MarginM - 0.25f)),
+            Cam.Rear => new Vector2(-lateral, half.Y + Mathf.Clamp(mod.DistanceM, 0.5f, MarginM - 0.25f)),
+            Cam.Left => new Vector2(-half.X - Mathf.Clamp(mod.DistanceM, 0.5f, MarginM - 0.25f), lateral),
+            _ => new Vector2(half.X + Mathf.Clamp(mod.DistanceM, 0.5f, MarginM - 0.25f), -lateral),
+        };
+        Vector2 pxPt = ToPx(ptM);
+        Color amber = new(1.0f, 0.72f, 0.16f);
+        DrawCircle(pxPt, 13.0f, new Color(amber, 0.22f));
+        DrawArc(pxPt, 11.0f, 0.0f, Mathf.Tau, 24, new Color(amber, 0.95f), 2.0f, true);
+        DrawCircle(pxPt, 4.2f, Colors.White);
     }
 
     private bool SyncLiveBevStitch(float unit, Vector2 half)
@@ -178,6 +278,8 @@ public partial class CarTopView : Control
         }
         var camSig = SignalHub.Instance.Camera;
         string[] names = { "feed_front", "feed_rear", "feed_left", "feed_right" };
+        var feeds = new Texture2D[4];
+        var liveBool = new bool[4];
         var origins = new Vector3[4];
         var rights = new Vector3[4];
         var ups = new Vector3[4];
@@ -201,10 +303,19 @@ public partial class CarTopView : Control
             dists[i] = cal.K1;
             k2s[i] = cal.K2;
             Texture2D tex = camSig.GetFeed(cam);
+            feeds[i] = tex;
             if (tex != null) { _liveBevMat.SetShaderParameter(names[i], tex); anyReady = true; }
-            live[i] = tex != null && !camSig.GetFault(cam) ? 1.0f : 0.0f;
+            liveBool[i] = tex != null && !camSig.GetFault(cam);
+            live[i] = liveBool[i] ? 1.0f : 0.0f;
         }
         if (!anyReady) { _liveBevQuad.Visible = false; return false; }
+        bool balance = ViewState.Instance?.Settings?.PhotometricBalance ?? true;
+        if (balance && _gainsDirty)
+        {
+            PhotometricBalancer.UpdateFromFeeds(feeds, liveBool, CarLengthM, CarWidthM, _exposureGains, 0.35f);
+            _gainsDirty = false;
+        }
+        Vector3[] activeGains = balance ? _exposureGains : new[] { Vector3.One, Vector3.One, Vector3.One, Vector3.One };
         _liveBevMat.SetShaderParameter("cam_origin", origins);
         _liveBevMat.SetShaderParameter("cam_right", rights);
         _liveBevMat.SetShaderParameter("cam_up", ups);
@@ -213,6 +324,7 @@ public partial class CarTopView : Control
         _liveBevMat.SetShaderParameter("cam_distortion", dists);
         _liveBevMat.SetShaderParameter("cam_k2", k2s);
         _liveBevMat.SetShaderParameter("cam_live", live);
+        _liveBevMat.SetShaderParameter("cam_exposure_gain", activeGains);
         _liveBevMat.SetShaderParameter("car_half", half);
         _liveBevMat.SetShaderParameter("world_half", Size * 0.5f / Mathf.Max(1.0f, unit));
         _liveBevMat.SetShaderParameter("brightness", ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f);

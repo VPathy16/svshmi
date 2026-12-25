@@ -8,9 +8,13 @@
  *   TC-CPP-003: Zero file-descriptor leak verification across 2,000 DMA-BUF overwrites
  *   TC-CPP-004: Fault dirty-flag propagation & atomic OpenGL ExternalTexture registry
  *   TC-CPP-005: ITU-R BT.709 NV12/YUYV conversion, frozen-frame CRC64 watchdog & vehicle bus JSON
+ *   TC-CPP-006: V4L2/DRM FourCC mapping, SocketCAN DBC Intel/Motorola bitfield decoder & AAOS EVS adapter
  */
 
+#include "svs_aaos_evs_adapter.h"
 #include "svs_camera_buffer_api.h"
+#include "svs_socketcan_bridge.h"
+#include "svs_v4l2_capture.h"
 #include "svs_vehicle_bus_api.h"
 
 #include <atomic>
@@ -246,6 +250,63 @@ void test_nv12_yuyv_bt709_and_frozen_crc64_watchdog() {
     hub.reset();
 }
 
+void test_v4l2_fourcc_socketcan_dbc_and_aaos_evs() {
+    auto& hub = svs::CameraBufferHub::instance();
+    hub.reset();
+
+    // 1. V4L2 & DRM FourCC bidirectional mapping
+    const uint32_t nv12_4cc = svs::v4l2_fourcc_for_format(svs::PixelFormat::NV12);
+    const uint32_t yuyv_4cc = svs::v4l2_fourcc_for_format(svs::PixelFormat::YUYV);
+    require_true(nv12_4cc == 0x3231564EU, "V4L2 NV12 FourCC matches 'NV12'");
+    require_true(svs::drm_fourcc_for_format(svs::PixelFormat::NV12) == 0x3231564EU, "DRM NV12 FourCC matches");
+    require_true(svs::pixel_format_from_v4l2_fourcc(yuyv_4cc) == svs::PixelFormat::YUYV, "V4L2 YUYV roundtrip");
+
+    // 2. SocketCAN DBC Intel LE & Motorola BE signed/unsigned bitfield decoders
+    const uint8_t steer_payload[2] = {0x9C, 0xFF}; // -100 -> -10.0 deg
+    svs::VehicleTelemetryState st;
+    svs::SocketCanDbcProfile dbc;
+    require_true(svs::decode_can_frame(0x0C2U, steer_payload, 2U, dbc, st), "decode 0x0C2 steering CAN frame");
+    require_true(st.steer_deg < -9.95f && st.steer_deg > -10.05f, "signed Intel LE steering -10.0 deg");
+
+    // 0x130: speed = 1450 (14.50 km/h) -> 0x05AA => {0xAA, 0x05}, gear = 1 ('R') @ byte 2
+    const uint8_t pt_payload[3] = {0xAA, 0x05, 0x01};
+    require_true(svs::decode_can_frame(0x130U, pt_payload, 3U, dbc, st), "decode 0x130 powertrain CAN frame");
+    require_true(st.gear_char == 'R' && st.speed_kmh > 14.45f && st.speed_kmh < 14.55f, "speed 14.50 km/h + Reverse gear");
+
+    // 0x1A4: turn = 2 ('R') + door_fl = 1 (bit 2 -> 0x04) => 0x06
+    const uint8_t bcm_payload[1] = {0x06};
+    require_true(svs::decode_can_frame(0x1A4U, bcm_payload, 1U, dbc, st), "decode 0x1A4 BCM CAN frame");
+    require_true(st.turn == "R" && st.doors_open[0] && !st.doors_open[1], "turn RIGHT + front-left door open");
+
+    // 0x220 + 0x221: 12-ch ultrasonic distances (25 -> 0.50 m)
+    const uint8_t uss_f[6] = {25, 30, 40, 50, 60, 70};
+    const uint8_t uss_r[6] = {20, 22, 24, 26, 28, 30};
+    require_true(svs::decode_can_frame(0x220U, uss_f, 6U, dbc, st), "decode 0x220 front USS CAN frame");
+    require_true(svs::decode_can_frame(0x221U, uss_r, 6U, dbc, st), "decode 0x221 rear USS CAN frame");
+    require_true(st.has_ultrasonic && st.ultrasonic_m[0] > 0.49f && st.ultrasonic_m[6] < 0.41f, "12-ch USS scaled to meters");
+
+    // Motorola big-endian signed 12-bit extraction test (-2048..+2047): -500 = 0xE0C -> byte0 start_bit 7: 0xE0, byte1 top nibble: 0xC0
+    const uint8_t moto_buf[2] = {0xE0U, 0xC0U};
+    require_true(svs::extract_motorola_signed(moto_buf, 2U, 7U, 12U) == -500LL, "Motorola BE signed 12-bit extraction (-500)");
+
+    const std::string full_json = svs::VehicleBusUdpPublisher::format_full_json(st);
+    require_true(full_json.find("\"ultrasonic\":[") != std::string::npos && full_json.find("\"door_fl\":true") != std::string::npos, "full telemetry JSON includes USS & door_fl");
+
+    // 3. AAOS EVS HardwareBuffer adapter & C/JNI entrypoint
+    int dummy_evs_buf = 99;
+    require_true(svs_evs_push_hardware_buffer(1, &dummy_evs_buf, 1280U, 800U, 0x23U, 777000ULL) == 1, "AAOS EVS C ABI push succeeds");
+    svs::FrameDescriptor evs_out;
+    require_true(hub.consume_latest(svs::CameraId::Rear, evs_out), "consume AAOS EVS Rear frame");
+    require_true(evs_out.format == svs::PixelFormat::NV12 && evs_out.width == 1280U, "AAOS EVS HAL_PIXEL_FORMAT_YCbCr_420_888 mapped to NV12");
+    hub.release_frame(evs_out);
+
+    svs::AaosEvsCameraAdapter::on_evs_stream_event(svs::CameraId::Rear, true, "EVS camera unplugged");
+    bool faulted = false;
+    std::string reason;
+    require_true(hub.consume_fault_update(svs::CameraId::Rear, faulted, reason) && faulted, "AAOS EVS stream fault propagated");
+    hub.reset();
+}
+
 } // namespace
 
 int main() {
@@ -254,7 +315,8 @@ int main() {
     test_zero_fd_leak_on_dmabuf_overwrites();
     test_fault_and_gl_texture_registry();
     test_nv12_yuyv_bt709_and_frozen_crc64_watchdog();
+    test_v4l2_fourcc_socketcan_dbc_and_aaos_evs();
 
-    std::cout << "SVS_HWBUFFER_TESTS: PASS suites=5 assertions=" << g_assertions << " frames=20000 fd_leaks=0" << std::endl;
+    std::cout << "SVS_HWBUFFER_TESTS: PASS suites=6 assertions=" << g_assertions << " frames=20000 fd_leaks=0" << std::endl;
     return 0;
 }

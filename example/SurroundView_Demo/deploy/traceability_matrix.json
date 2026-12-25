@@ -9,8 +9,8 @@
     "buildNumber": 1
   },
   "summary": {
-    "requirementCount": 15,
-    "automatedTestCaseCount": 19,
+    "requirementCount": 18,
+    "automatedTestCaseCount": 23,
     "coveragePercent": 100
   },
   "requirements": [
@@ -154,18 +154,76 @@
       ]
     },
     {
+      "reqId": "REQ-CAL-002",
+      "aspice": "SWE.3 / SWE.6",
+      "title": "On-Target EOL Factory & Dealership 4-Point Touchscreen Calibration",
+      "specification": "HomographyCalibrator and isolated ServiceCalView shall solve 6-DoF extrinsics + Kannala-Brandt radial distortion from 4 floor-mat target corners and persist user://camera_calibration.json.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "common/camera/HomographyCalibrator.cs",
+        "features/service_cal/ServiceCalView.cs",
+        "features/service_cal/service_cal.tscn"
+      ],
+      "verification": [
+        "TC-CAL-002"
+      ]
+    },
+    {
+      "reqId": "REQ-OPT-001",
+      "aspice": "SWE.3 / SWE.4",
+      "title": "Photometric 4-Camera Seam Auto-Exposure & Temporal ClearSight Ground Memory",
+      "specification": "PhotometricBalancer shall equalize per-camera RGB exposure gains across the 4 diagonal overlap zones and ClearSightMemory shall advect underbody road history by wheel-speed & steering yaw odometry.",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "common/camera/PhotometricBalancer.cs",
+        "common/camera/ClearSightMemory.cs",
+        "common/bowl/bowl_projection.gdshader",
+        "common/car/bev_stitch.gdshader"
+      ],
+      "verification": [
+        "TC-OPT-001"
+      ]
+    },
+    {
+      "reqId": "REQ-ADAS-001",
+      "aspice": "SWE.1 / SWE.6",
+      "title": "Auto-Park (APA) S-Curve Maneuver Planner, Hitch Zoom & Moving Object Detection",
+      "specification": "ParkAssistState and CameraView shall provide touch-selectable APA bay slots with C1 Hermite S-curve docking trajectories, clamped MOD hazard overlays, and 2D Trailer Hitch Coupling Zoom (OpticsMode=3).",
+      "sourceDocs": [
+        "SurroundView_Demo.spec.json"
+      ],
+      "artifacts": [
+        "common/assist/ParkAssistModel.cs",
+        "common/camera/CameraView.cs"
+      ],
+      "verification": [
+        "TC-ADAS-001"
+      ]
+    },
+    {
       "reqId": "REQ-HAL-001",
       "aspice": "SWE.2 / SWE.4",
-      "title": "Zero-Copy C++17 HardwareBuffer / DMA-BUF Video Ingestion & Frozen-Stream Watchdog",
-      "specification": "svs::CameraBufferHub (dual_hal, NV12, 1280x800@30fps) shall support lock-safe multi-threaded latest-frame overwrite, ITU-R BT.709 NV12/YUYV conversion, CRC64 frozen-stream detection, and zero DMA-BUF file-descriptor leaks.",
+      "title": "Zero-Copy C++17 HardwareBuffer / V4L2 DMA-BUF / SocketCAN / AAOS EVS Drivers",
+      "specification": "svs::CameraBufferHub (dual_hal, NV12, 1280x800@30fps), V4L2 VIDIOC_EXPBUF DMA-BUF capture, SocketCAN Intel/Motorola DBC telemetry decoder, and AAOS EVS AHardwareBuffer adapter shall operate lock-safely with zero FD leaks.",
       "sourceDocs": [
         "SurroundView_Demo.spec.json"
       ],
       "artifacts": [
         "native/hwbuffer_camera/include/svs_camera_buffer_api.h",
         "native/hwbuffer_camera/include/svs_vehicle_bus_api.h",
+        "native/hwbuffer_camera/include/svs_v4l2_capture.h",
+        "native/hwbuffer_camera/include/svs_socketcan_bridge.h",
+        "native/hwbuffer_camera/include/svs_aaos_evs_adapter.h",
         "native/hwbuffer_camera/src/camera_buffer_hub.cpp",
+        "native/hwbuffer_camera/src/v4l2_dmabuf_capture.cpp",
+        "native/hwbuffer_camera/src/socketcan_bridge.cpp",
+        "native/hwbuffer_camera/src/aaos_evs_adapter.cpp",
         "native/hwbuffer_camera/src/hwbuffer_camera_server.cpp",
+        "native/hwbuffer_camera/examples/svs_target_bringup_daemon.cpp",
         "native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp"
       ],
       "verification": [
@@ -173,7 +231,8 @@
         "TC-CPP-002",
         "TC-CPP-003",
         "TC-CPP-004",
-        "TC-CPP-005"
+        "TC-CPP-005",
+        "TC-CPP-006"
       ]
     },
     {

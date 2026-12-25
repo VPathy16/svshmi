@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// Settings: runtime switches and camera brightness. Each check button carries the
+/// Settings: runtime switches, camera brightness, and EOL 4-point calibration launcher. Each check button carries the
 /// ViewSettings flag id in its "flag" metadata.
 /// </summary>
 public partial class SettingsView : Control
@@ -10,6 +10,7 @@ public partial class SettingsView : Control
     private VBoxContainer _list;
     private HSlider _brightness;
     private Label _brightnessVal;
+    private Button _openCalBtn;
     private CheckButton _mock;
     private MarginContainer _safe;
 
@@ -18,6 +19,7 @@ public partial class SettingsView : Control
         _list = GetNode<VBoxContainer>("%List");
         _brightness = GetNode<HSlider>("%Brightness");
         _brightnessVal = GetNodeOrNull<Label>("%BrightnessVal");
+        _openCalBtn = GetNodeOrNull<Button>("%OpenCalBtn");
         _mock = GetNode<CheckButton>("%MockData");
         _safe = GetNode<MarginContainer>("%Safe");
         foreach (CheckButton button in FlagButtons())
@@ -29,6 +31,7 @@ public partial class SettingsView : Control
         _brightness.MaxValue = ViewSettings.BrightnessMax;
         _brightness.ValueChanged += OnBrightnessChanged;
         _brightness.DragEnded += OnBrightnessDragEnded;
+        if (_openCalBtn != null) _openCalBtn.Pressed += OnOpenCalPressed;
         if (ViewState.Instance?.Settings != null)
             ViewState.Instance.Settings.Changed += Refresh;
         Refresh();
@@ -40,6 +43,7 @@ public partial class SettingsView : Control
 
     public override void _ExitTree()
     {
+        if (_openCalBtn != null) _openCalBtn.Pressed -= OnOpenCalPressed;
         if (ViewState.Instance?.Settings != null)
             ViewState.Instance.Settings.Changed -= Refresh;
         VisibilityChanged -= ClaimPanel;
@@ -99,6 +103,11 @@ public partial class SettingsView : Control
     private static void OnBrightnessDragEnded(bool _valueChanged)
     {
         ViewState.Instance?.Settings?.Save();
+    }
+
+    private static void OnOpenCalPressed()
+    {
+        ViewState.Instance?.SetServiceCalibrationOpen(true);
     }
 
     private static void OnMockToggled(bool pressed)

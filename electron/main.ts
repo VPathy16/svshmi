@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { execFile, spawn } from 'node:child_process';
+import dgram from 'node:dgram';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -7,6 +8,29 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 let mainWindow: BrowserWindow | null = null;
+let hilRxSocket: dgram.Socket | null = null;
+let hilTxSocket: dgram.Socket | null = null;
+let hilBoundPort = 0;
+
+function closeHilSockets(): void {
+  if (hilRxSocket) {
+    try {
+      hilRxSocket.close();
+    } catch {
+      // ignore close errors
+    }
+    hilRxSocket = null;
+  }
+  if (hilTxSocket) {
+    try {
+      hilTxSocket.close();
+    } catch {
+      // ignore close errors
+    }
+    hilTxSocket = null;
+  }
+  hilBoundPort = 0;
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -162,6 +186,53 @@ function registerIpc(): void {
     return true;
   });
 
+  ipcMain.handle('svs:hil-start', async (_ev, listenPort = 45771) => {
+    if (hilRxSocket && hilBoundPort > 0) {
+      return { ok: true, boundPort: hilBoundPort };
+    }
+    closeHilSockets();
+    hilTxSocket = dgram.createSocket('udp4');
+    return new Promise<{ ok: boolean; boundPort: number; error?: string }>((resolve) => {
+      const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      let settled = false;
+      sock.on('error', (err) => {
+        if (!settled) {
+          settled = true;
+          resolve({ ok: false, boundPort: 0, error: err.message });
+        }
+      });
+      sock.on('message', (msg) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('svs:hil-packet', msg.toString('utf8'));
+        }
+      });
+      sock.bind(listenPort, '127.0.0.1', () => {
+        const addr = sock.address();
+        hilRxSocket = sock;
+        hilBoundPort = typeof addr === 'object' ? addr.port : listenPort;
+        if (!settled) {
+          settled = true;
+          resolve({ ok: true, boundPort: hilBoundPort });
+        }
+      });
+    });
+  });
+
+  ipcMain.handle('svs:hil-stop', async () => {
+    closeHilSockets();
+    return true;
+  });
+
+  ipcMain.handle('svs:hil-send', async (_ev, jsonText: string, targetPort = 45770, host = '127.0.0.1') => {
+    if (!hilTxSocket) hilTxSocket = dgram.createSocket('udp4');
+    const buf = Buffer.from(jsonText, 'utf8');
+    return new Promise<{ ok: boolean; bytes: number }>((resolve) => {
+      hilTxSocket!.send(buf, targetPort, host, (err) => {
+        resolve({ ok: !err, bytes: err ? 0 : buf.byteLength });
+      });
+    });
+  });
+
   ipcMain.handle(
     'svs:run-build-step',
     async (
@@ -231,6 +302,11 @@ app.whenReady().then(() => {
   });
 });
 
+app.on('before-quit', () => {
+  closeHilSockets();
+});
+
 app.on('window-all-closed', () => {
+  closeHilSockets();
   if (process.platform !== 'darwin') app.quit();
 });

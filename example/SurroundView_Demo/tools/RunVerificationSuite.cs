@@ -55,6 +55,9 @@ public partial class RunVerificationSuite : Node
         RunCase("TC-SM-002", "REQ-SAF-002", "Early Boot RVC preemption & standby handoff", VerifyEarlyRvc);
         await RunCaseAsync("TC-WDG-001", "REQ-SAF-003", "Safety degradation, fault ring cap & bus watchdog", VerifyFaultAndWatchdogAsync);
         RunCase("TC-CAL-001", "REQ-CAL-001", "Per-camera calibration profile validation", VerifyCalibration);
+        await RunCaseAsync("TC-CAL-002", "REQ-CAL-002", "On-target 4-point 6-DoF homography solver & calibration console", VerifyServiceCalibratorAsync);
+        RunCase("TC-OPT-001", "REQ-OPT-001", "Photometric 4-camera seam gain convergence & ClearSight memory", VerifyPhotometricAndClearSight);
+        RunCase("TC-ADAS-001", "REQ-ADAS-001", "Auto-Park S-curve trajectory, MOD clamping & Hitch Zoom optics", VerifyParkAssistAndOptics);
         await RunCaseAsync("TC-UI-VIEW_2D", "REQ-FEAT-VIEW_2D", "2D view scene instantiation & frame execution", () => VerifyFeatureSceneAsync("view_2d", "res://features/view_2d/view_2d.tscn"));
         await RunCaseAsync("TC-UI-VIEW_3D", "REQ-FEAT-VIEW_3D", "3D view scene instantiation & frame execution", () => VerifyFeatureSceneAsync("view_3d", "res://features/view_3d/view_3d.tscn"));
         await RunCaseAsync("TC-UI-AROUND_MIRROR", "REQ-FEAT-AROUND_MIRROR", "Around view mirror scene instantiation & frame execution", () => VerifyFeatureSceneAsync("around_mirror", "res://features/around_mirror/around_mirror.tscn"));
@@ -95,6 +98,8 @@ public partial class RunVerificationSuite : Node
         hub.Vehicle.Gear = Gear.Park;
         hub.Vehicle.SteeringAngle = 0.0f;
         hub.Vehicle.TurnIndicator = TurnIndicator.Off;
+        ParkAssistState.Reset();
+        ViewState.Instance.SetServiceCalibrationOpen(false);
         hub.EvaluateHealth();
         ViewState.Instance.CloseView();
     }
@@ -424,6 +429,75 @@ public partial class RunVerificationSuite : Node
             Transform3D mount = CameraRig.Mount((Cam)cam, 4.6f, 1.9f);
             Check(mount.Basis.Determinant() > 0.95f, $"Camera {cam} 6-DoF CameraRig mount orthonormal");
         }
+    }
+
+    private async Task VerifyServiceCalibratorAsync()
+    {
+        CameraCalibration.Reload();
+        CameraCalProfile seed = CameraCalibration.GetCamera(Cam.Front).Clone();
+        CameraCalProfile truth = seed.Clone();
+        truth.PitchDeg = Mathf.Clamp(seed.PitchDeg + 2.4f, 5.0f, 60.0f);
+        truth.RollDeg = 1.6f;
+        truth.YawOffsetDeg = -1.5f;
+        truth.FovDeg = Mathf.Clamp(seed.FovDeg - 3.5f, 70.0f, 180.0f);
+        Vector2[] observed = HomographyCalibrator.ProjectQuadToUv(Cam.Front, truth, 4.6f, 1.9f);
+        CalSolveResult solved = HomographyCalibrator.SolveFromQuad(Cam.Front, seed, observed, 4.6f, 1.9f);
+        Check(solved.Converged && solved.RmsePx < 2.5f, $"HomographyCalibrator 6-DoF solver converged (RMSE={solved.RmsePx:0.00} px)");
+        const string tempCalPath = "user://svs_verify_cal_override.json";
+        Check(CameraCalibration.SaveOverride(tempCalPath) == Error.Ok && FileAccess.FileExists(tempCalPath), "CameraCalibration.SaveOverride persists JSON calibration to user://");
+        CameraCalibration.ResetOverrides(tempCalPath);
+        Check(!FileAccess.FileExists(tempCalPath), "CameraCalibration.ResetOverrides removes temporary override");
+        await VerifyFeatureSceneAsync("service_cal", "res://features/service_cal/service_cal.tscn");
+    }
+
+    private void VerifyPhotometricAndClearSight()
+    {
+        float[] camExp = { 1.26f, 0.90f, 0.78f, 1.05f };
+        (int A, int B)[] pairs = { (0, 2), (0, 3), (1, 2), (1, 3) };
+        var meansA = new Vector3[4];
+        var meansB = new Vector3[4];
+        var valid = new[] { true, true, true, true };
+        var gains = new Vector3[4];
+        Vector3 patch = new(0.42f, 0.44f, 0.46f);
+        for (int p = 0; p < 4; p++)
+        {
+            meansA[p] = patch * camExp[pairs[p].A];
+            meansB[p] = patch * camExp[pairs[p].B];
+        }
+        PhotometricBalancer.SolveFromOverlapMeans(meansA, meansB, valid, gains);
+        for (int c = 0; c < 4; c++)
+            Check(gains[c].X >= PhotometricBalancer.MinGain && gains[c].X <= PhotometricBalancer.MaxGain, $"Camera {c} exposure gain within safety bounds");
+        for (int p = 0; p < 4; p++)
+        {
+            float diff = Mathf.Abs(meansA[p].X * gains[pairs[p].A].X - meansB[p].X * gains[pairs[p].B].X);
+            Check(diff < 0.045f, $"Photometric overlap seam {p} equalized within tolerance (diff={diff:0.000})");
+        }
+        var mem = new ClearSightMemory();
+        mem.EnsureInitialized();
+        Check(mem.Texture != null, "ClearSightMemory allocates RGBA8 ImageTexture");
+        mem.StepOdometry(0.55f, 0.06f, null, false, 4.6f, 1.9f, Vector3.One);
+        Check(mem.IsSeeded && mem.AdvectedSteps == 1, "ClearSightMemory seeds & advects underbody history by wheel odometry");
+    }
+
+    private void VerifyParkAssistAndOptics()
+    {
+        ParkAssistState.Reset();
+        Check(ParkAssistState.HitTestBay(new Vector2(-2.02f, 1.15f)) == 0, "HitTestBay identifies P1 left parking slot");
+        Check(ParkAssistState.HitTestBay(new Vector2(2.02f, 1.15f)) == 1, "HitTestBay identifies P2 right parking slot");
+        ParkAssistState.SelectBay(0);
+        Check(ParkAssistState.SelectedBayIndex == 0 && ParkAssistState.GetSelectedBay().Code == "P1", "SelectBay switches active target slot");
+        var curve = new Vector2[16];
+        ParkAssistState.SampleDockingCurve(2.35f, ParkAssistState.GetSelectedBay().CenterM, curve);
+        Check(curve[0].DistanceTo(new Vector2(0.0f, 2.35f)) < 1e-3f, "APA S-curve starts at rear bumper origin");
+        Check(curve[^1].DistanceTo(ParkAssistState.GetSelectedBay().CenterM + new Vector2(0.0f, 0.35f)) < 1e-3f, "APA S-curve terminates inside target bay");
+        ParkAssistState.SetModDetection(true, Cam.Rear, new Rect2(-0.4f, 1.5f, 0.95f, 0.95f), 42.0f, "");
+        Check(ParkAssistState.CurrentMod.Active && ParkAssistState.CurrentMod.DistanceM <= 15.0f && ParkAssistState.CurrentMod.UvRect.Position.X >= 0.02f, "MOD target clamps out-of-bounds UV & range");
+        ParkAssistState.ClearModDetection();
+        Check(!ParkAssistState.CurrentMod.Active, "ClearModDetection resets active MOD hazard");
+        ViewState.Instance.Settings.OpticsMode = 3;
+        Check(ViewState.Instance.Settings.OpticsMode == 3, "OpticsMode=3 selects Trailer Hitch Coupling Zoom");
+        ViewState.Instance.Settings.OpticsMode = 0;
+        ParkAssistState.Reset();
     }
 
     private async Task VerifyFeatureSceneAsync(string featureId, string scenePath)

@@ -90,7 +90,7 @@ cat > build/reports/delivery_summary.md <<EOF
 - **C# (.NET) Zero-Warning Build**: PASS (\`-p:TreatWarningsAsErrors=true\`)
 - **Godot Headless Verification Suite**: PASS (\`build/reports/junit_results.xml\`)
 - **Feature Isolation Gate**: PASS (\`0\` cross-feature violations)
-- **ASPICE Traceability Coverage**: 100% (15 active requirements in \`deploy/traceability_matrix.md\`)
+- **ASPICE Traceability Coverage**: 100% (18 active requirements in \`deploy/traceability_matrix.md\`)
 - **Target Binary Export**: ${EXPORT_STATUS}
 - **Cryptographic Checksums**: \`build/reports/SHA256SUMS.txt\`
 EOF

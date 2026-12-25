@@ -110,6 +110,21 @@ layout_mode = 2
 text = "Live 4-cam top-view stitch"
 metadata/flag = &"live_bev_stitch"
 
+[node name="PhotometricBalance" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
+layout_mode = 2
+text = "Photometric seam auto-exposure"
+metadata/flag = &"photometric_balance"
+
+[node name="ApaAssist" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
+layout_mode = 2
+text = "Auto-Park (APA) bay & trajectory"
+metadata/flag = &"apa_assist"
+
+[node name="ModAlerts" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
+layout_mode = 2
+text = "Moving Object Detection (MOD)"
+metadata/flag = &"mod_alerts"
+
 [node name="BrightnessCard" type="PanelContainer" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
 layout_mode = 2
 theme_type_variation = &"SubCard"
@@ -139,6 +154,25 @@ min_value = 0.6
 max_value = 1.4
 step = 0.05
 value = 1.0
+
+[node name="ServiceCalCard" type="PanelContainer" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
+layout_mode = 2
+theme_type_variation = &"SubCard"
+
+[node name="ServiceCalRow" type="HBoxContainer" parent="Safe/Chrome/Card/Margin/Body/Scroll/List/ServiceCalCard"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="CalLabel" type="Label" parent="Safe/Chrome/Card/Margin/Body/Scroll/List/ServiceCalCard/ServiceCalRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Factory / dealership 4-point camera calibration"
+
+[node name="OpenCalBtn" type="Button" parent="Safe/Chrome/Card/Margin/Body/Scroll/List/ServiceCalCard/ServiceCalRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(196, 34)
+layout_mode = 2
+text = "4-POINT CALIBRATOR"
 
 [node name="MockData" type="CheckButton" parent="Safe/Chrome/Card/Margin/Body/Scroll/List"]
 unique_name_in_owner = true

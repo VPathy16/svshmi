@@ -19,6 +19,8 @@ public partial class ViewState : Node
     [Signal] public delegate void HoldChangedEventHandler(float remainingSec);
     /// <summary>Toggles the engineering diagnostics HUD.</summary>
     [Signal] public delegate void DiagnosticsToggledEventHandler(bool visible);
+    /// <summary>Toggles the on-target EOL 4-point touchscreen camera calibration console.</summary>
+    [Signal] public delegate void ServiceCalibrationChangedEventHandler(bool open);
 
     public const float CloseSpeedKmh = 15.0f;
     public const float ReopenSpeedKmh = 12.0f;
@@ -32,6 +34,7 @@ public partial class ViewState : Node
     public string DegradedReason { get; private set; } = string.Empty;
     public float ReverseHoldRemaining { get; private set; }
     public bool DiagnosticsVisible { get; private set; }
+    public bool ServiceCalibrationOpen { get; private set; }
     private bool _speedLocked;
     private bool _open = false;
 
@@ -111,6 +114,7 @@ public partial class ViewState : Node
     public void CloseView()
     {
         CancelHold();
+        if (ServiceCalibrationOpen) SetServiceCalibrationOpen(false);
         Open = false;
     }
 
@@ -118,6 +122,14 @@ public partial class ViewState : Node
     {
         DiagnosticsVisible = !DiagnosticsVisible;
         EmitSignal(SignalName.DiagnosticsToggled, DiagnosticsVisible);
+    }
+
+    public void SetServiceCalibrationOpen(bool open)
+    {
+        if (ServiceCalibrationOpen == open) return;
+        ServiceCalibrationOpen = open;
+        if (open && !_open) OpenView();
+        EmitSignal(SignalName.ServiceCalibrationChanged, open);
     }
 
     private void CancelHold()

@@ -104,15 +104,54 @@ public partial class ViewSettings : Resource
         }
     }
 
+    private bool _photometricBalance = true;
+    [Export]
+    public bool PhotometricBalance
+    {
+        get => _photometricBalance;
+        set
+        {
+            if (_photometricBalance == value) return;
+            _photometricBalance = value;
+            EmitChanged();
+        }
+    }
+
+    private bool _apaAssist = false;
+    [Export]
+    public bool ApaAssist
+    {
+        get => _apaAssist;
+        set
+        {
+            if (_apaAssist == value) return;
+            _apaAssist = value;
+            EmitChanged();
+        }
+    }
+
+    private bool _modAlerts = true;
+    [Export]
+    public bool ModAlerts
+    {
+        get => _modAlerts;
+        set
+        {
+            if (_modAlerts == value) return;
+            _modAlerts = value;
+            EmitChanged();
+        }
+    }
+
     private int _opticsMode;
-    /// <summary>2D optical lens mode: 0 = Dewarped Normal, 1 = 180-deg Panorama, 2 = Curb Dual-Wheel Split.</summary>
-    [Export(PropertyHint.Range, "0,2,1")]
+    /// <summary>2D optical lens mode: 0 = Dewarped Normal, 1 = 180-deg Panorama, 2 = Curb Dual-Wheel Split, 3 = Trailer Hitch Zoom.</summary>
+    [Export(PropertyHint.Range, "0,3,1")]
     public int OpticsMode
     {
         get => _opticsMode;
         set
         {
-            int clamped = Mathf.Clamp(value, 0, 2);
+            int clamped = Mathf.Clamp(value, 0, 3);
             if (_opticsMode == clamped) return;
             _opticsMode = clamped;
             _curbView = clamped == 2;
@@ -158,6 +197,9 @@ public partial class ViewSettings : Resource
         "curb_view" => CurbView,
         "transparent_chassis" => TransparentChassis,
         "live_bev_stitch" => LiveBevStitch,
+        "photometric_balance" => PhotometricBalance,
+        "apa_assist" => ApaAssist,
+        "mod_alerts" => ModAlerts,
         _ => false,
     };
 
@@ -172,6 +214,9 @@ public partial class ViewSettings : Resource
             case "curb_view": CurbView = value; break;
             case "transparent_chassis": TransparentChassis = value; break;
             case "live_bev_stitch": LiveBevStitch = value; break;
+            case "photometric_balance": PhotometricBalance = value; break;
+            case "apa_assist": ApaAssist = value; break;
+            case "mod_alerts": ModAlerts = value; break;
         }
     }
 

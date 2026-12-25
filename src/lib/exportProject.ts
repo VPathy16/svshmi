@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import type { GeneratedProject, SvsSpec } from '../types/spec';
 import { ensureBundledAssetsLoaded } from './generator';
+import { getCustomVehicleGlbData } from './hmiRenderer';
 
 export type AttachmentBlobs = Record<string, Record<string, File>>;
 
@@ -18,12 +19,15 @@ async function fileToBase64(file: File): Promise<string> {
 export async function downloadProjectZip(gen: GeneratedProject, blobs: AttachmentBlobs): Promise<string> {
   const zip = new JSZip();
   const assets = await ensureBundledAssetsLoaded();
+  const customGlb = getCustomVehicleGlbData();
   const root = gen.resolved.name + '/';
 
   for (const f of gen.files) {
     if (f.attachment && f.feature && f.name) {
       const blob = blobs[f.feature]?.[f.name];
       if (blob) zip.file(root + f.path, blob);
+    } else if (f.path === 'common/car/car_suv.glb' && customGlb) {
+      zip.file(root + f.path, customGlb.bytes);
     } else if (f.asset) {
       zip.file(root + f.path, assets[f.asset] || '', { base64: true });
     } else {
@@ -52,6 +56,7 @@ export async function exportProjectToFolder(
   existingDir?: string
 ): Promise<{ targetRoot: string; written: number } | null> {
   const assets = await ensureBundledAssetsLoaded();
+  const customGlb = getCustomVehicleGlbData();
 
   // Desktop Electron native export
   if (window.svsDesktop?.isElectron) {
@@ -65,6 +70,8 @@ export async function exportProjectToFolder(
         if (blob) {
           payloadFiles.push({ path: f.path, base64: await fileToBase64(blob) });
         }
+      } else if (f.path === 'common/car/car_suv.glb' && customGlb) {
+        payloadFiles.push({ path: f.path, base64: customGlb.base64 });
       } else if (f.asset) {
         payloadFiles.push({ path: f.path, base64: assets[f.asset] || '' });
       } else {
@@ -99,6 +106,8 @@ export async function exportProjectToFolder(
       if (f.attachment && f.feature && f.name) {
         const blob = blobs[f.feature]?.[f.name];
         if (blob) await writable.write(blob);
+      } else if (f.path === 'common/car/car_suv.glb' && customGlb) {
+        await writable.write(new Blob([customGlb.bytes as unknown as BlobPart]));
       } else if (f.asset) {
         const bin = atob(assets[f.asset] || '');
         const arr = new Uint8Array(bin.length);

@@ -51,6 +51,17 @@ const api = {
     ipcRenderer.on('svs:build-log', wrapped);
     return () => ipcRenderer.removeListener('svs:build-log', wrapped);
   },
+  hilStart: (listenPort = 45771): Promise<{ ok: boolean; boundPort: number; error?: string }> =>
+    ipcRenderer.invoke('svs:hil-start', listenPort),
+  hilStop: (): Promise<boolean> =>
+    ipcRenderer.invoke('svs:hil-stop'),
+  hilSend: (jsonText: string, targetPort = 45770, host = '127.0.0.1'): Promise<{ ok: boolean; bytes: number }> =>
+    ipcRenderer.invoke('svs:hil-send', jsonText, targetPort, host),
+  onHilPacket: (listener: (jsonText: string) => void): (() => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, jsonText: string) => listener(jsonText);
+    ipcRenderer.on('svs:hil-packet', wrapped);
+    return () => ipcRenderer.removeListener('svs:hil-packet', wrapped);
+  },
 };
 
 contextBridge.exposeInMainWorld('svsDesktop', api);

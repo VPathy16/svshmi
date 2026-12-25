@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -41,11 +42,14 @@ public sealed class CameraCalProfile
         PrincipalX = principalX;
         PrincipalY = principalY;
     }
+
+    public CameraCalProfile Clone() => new(
+        HeightM, PitchDeg, FovDeg, OutsetM, AheadM, K1, K2, RollDeg, YawOffsetDeg, PrincipalX, PrincipalY);
 }
 
 /// <summary>
-/// Per-camera extrinsic and intrinsic calibration loader.
-/// Defaults are baked from the builder spec; optional runtime overrides live at user://camera_calibration.json.
+/// Per-camera extrinsic and intrinsic calibration loader &amp; runtime persistence manager.
+/// Defaults are baked from the builder spec; EOL / dealership overrides persist at user://camera_calibration.json.
 /// </summary>
 public static class CameraCalibration
 {
@@ -53,6 +57,8 @@ public static class CameraCalibration
     public const string OverridePath = "user://camera_calibration.json";
     public const bool AllowOverride = true;
     public const float Aspect = 1.7778f;
+
+    public static event Action Changed;
 
     private static readonly string[] Keys = { "front", "rear", "left", "right" };
     private static Dictionary<string, CameraCalProfile> _cache;
@@ -72,6 +78,58 @@ public static class CameraCalibration
         if (_cache == null) Reload();
         string key = Keys[Mathf.Clamp(cam, 0, 3)];
         return _cache.TryGetValue(key, out var profile) ? profile : Defaults()[key];
+    }
+
+    public static void SetCamera(Cam cam, CameraCalProfile updated)
+    {
+        if (updated == null) return;
+        if (_cache == null) Reload();
+        string key = Keys[Mathf.Clamp((int)cam, 0, 3)];
+        _cache[key] = updated.Clone();
+        Changed?.Invoke();
+    }
+
+    public static Error SaveOverride(string path = OverridePath)
+    {
+        if (_cache == null) Reload();
+        var cams = new Godot.Collections.Dictionary();
+        foreach (string key in Keys)
+        {
+            CameraCalProfile p = _cache[key];
+            cams[key] = new Godot.Collections.Dictionary
+            {
+                ["height_m"] = p.HeightM,
+                ["pitch_deg"] = p.PitchDeg,
+                ["roll_deg"] = p.RollDeg,
+                ["yaw_offset_deg"] = p.YawOffsetDeg,
+                ["fov_deg"] = p.FovDeg,
+                ["outset_m"] = p.OutsetM,
+                ["ahead_m"] = p.AheadM,
+                ["k1"] = p.K1,
+                ["k2"] = p.K2,
+                ["cx"] = p.PrincipalX,
+                ["cy"] = p.PrincipalY,
+            };
+        }
+        var root = new Godot.Collections.Dictionary
+        {
+            ["schema"] = "svs.calibration.v1",
+            ["aspect"] = Aspect,
+            ["cameras"] = cams,
+        };
+        using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
+        if (file == null) return FileAccess.GetOpenError();
+        file.StoreString(Json.Stringify(root, "  ") + "\n");
+        Changed?.Invoke();
+        return Error.Ok;
+    }
+
+    public static void ResetOverrides(string path = OverridePath)
+    {
+        if (FileAccess.FileExists(path))
+            DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(path));
+        Reload();
+        Changed?.Invoke();
     }
 
     public static void Reload()

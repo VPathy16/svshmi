@@ -1240,6 +1240,155 @@ function buildCarGeometry(length: number, width: number, paint: number[]): THREE
   return geo;
 }
 
+export interface CustomVehicleGlbMeta {
+  fileName: string;
+  byteLength: number;
+  meshCount: number;
+  triangleCount: number;
+  wheelNodes: string[];
+  nativeSizeM: [number, number, number];
+}
+
+let customVehicleBytes: Uint8Array | null = null;
+let customVehicleBase64: string | null = null;
+let customVehicleMeta: CustomVehicleGlbMeta | null = null;
+let defaultCarGlbTemplate: THREE.Object3D | null = null;
+let defaultCarGlbBox: THREE.Box3 | null = null;
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function inspectAndNormalizeGlbRoot(rawRoot: THREE.Object3D): {
+  root: THREE.Object3D;
+  box: THREE.Box3;
+  meshCount: number;
+  triangleCount: number;
+  wheelNodes: string[];
+  nativeSizeM: [number, number, number];
+} {
+  rawRoot.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(rawRoot);
+  const sz = new THREE.Vector3();
+  box.getSize(sz);
+
+  let root: THREE.Object3D = rawRoot;
+  // Auto-orient X-forward CAD/DCC exports so vehicle length aligns along Z
+  if (sz.x > sz.z * 1.18) {
+    const pivot = new THREE.Group();
+    pivot.add(rawRoot);
+    pivot.rotation.y = Math.PI * 0.5;
+    pivot.updateMatrixWorld(true);
+    root = pivot;
+    box = new THREE.Box3().setFromObject(root);
+    box.getSize(sz);
+  }
+
+  let meshCount = 0;
+  let triangleCount = 0;
+  const wheelNodes: string[] = [];
+  root.traverse((obj) => {
+    const nm = (obj.name || '').toLowerCase();
+    if (nm === 'wheel_fl' || nm === 'wheel_fr' || nm === 'wheel_rl' || nm === 'wheel_rr') {
+      wheelNodes.push(nm);
+    }
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh && mesh.geometry) {
+      meshCount++;
+      const geo = mesh.geometry;
+      if (geo.index) triangleCount += Math.floor(geo.index.count / 3);
+      else if (geo.attributes.position) triangleCount += Math.floor(geo.attributes.position.count / 3);
+    }
+  });
+
+  return {
+    root,
+    box,
+    meshCount,
+    triangleCount,
+    wheelNodes,
+    nativeSizeM: [
+      Number(sz.x.toFixed(2)),
+      Number(sz.y.toFixed(2)),
+      Number(sz.z.toFixed(2)),
+    ],
+  };
+}
+
+export async function loadCustomVehicleGlb(file: File): Promise<CustomVehicleGlbMeta> {
+  const buf = await file.arrayBuffer();
+  if (buf.byteLength < 20) {
+    throw new Error('Invalid .glb binary (file too small)');
+  }
+  const magic = new DataView(buf).getUint32(0, true);
+  if (magic !== 0x46546c67) {
+    throw new Error('Selected file is not a binary glTF 2.0 (.glb) container');
+  }
+  const bytes = new Uint8Array(buf);
+  const loader = new GLTFLoader();
+  const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
+    loader.parse(
+      buf.slice(0),
+      '',
+      (parsed) => resolve(parsed as unknown as { scene: THREE.Group }),
+      (err) => reject(err instanceof Error ? err : new Error('Failed to parse .glb geometry'))
+    );
+  });
+
+  const info = inspectAndNormalizeGlbRoot(gltf.scene);
+  if (info.meshCount === 0) {
+    throw new Error('The .glb scene contains zero renderable triangle meshes');
+  }
+
+  customVehicleBytes = bytes;
+  customVehicleBase64 = uint8ToBase64(bytes);
+  customVehicleMeta = {
+    fileName: file.name,
+    byteLength: bytes.byteLength,
+    meshCount: info.meshCount,
+    triangleCount: info.triangleCount,
+    wheelNodes: info.wheelNodes,
+    nativeSizeM: info.nativeSizeM,
+  };
+
+  three.carGlbTemplate = info.root;
+  three.carGlbBox = info.box;
+  three.key = '';
+  readyCallback?.();
+  return customVehicleMeta;
+}
+
+export function clearCustomVehicleGlb(): void {
+  customVehicleBytes = null;
+  customVehicleBase64 = null;
+  customVehicleMeta = null;
+  three.carGlbTemplate = defaultCarGlbTemplate;
+  three.carGlbBox = defaultCarGlbBox;
+  three.key = '';
+  if (!defaultCarGlbTemplate) {
+    hydrateThreeAssets();
+  }
+  readyCallback?.();
+}
+
+export function getCustomVehicleGlbMeta(): CustomVehicleGlbMeta | null {
+  return customVehicleMeta;
+}
+
+export function getCustomVehicleGlbData(): {
+  bytes: Uint8Array;
+  base64: string;
+  meta: CustomVehicleGlbMeta;
+} | null {
+  if (!customVehicleBytes || !customVehicleBase64 || !customVehicleMeta) return null;
+  return { bytes: customVehicleBytes, base64: customVehicleBase64, meta: customVehicleMeta };
+}
+
 function hydrateThreeAssets(): void {
   if (!three.ok || !three.renderer || !three.scene) return;
   const assets = getBundledAssets();
@@ -1273,7 +1422,7 @@ function hydrateThreeAssets(): void {
   }
 
   const glbB64 = assets['vehicle/car_suv.glb'];
-  if (glbB64 && !three.carGlbLoading && !three.carGlbTemplate) {
+  if (glbB64 && !three.carGlbLoading && !defaultCarGlbTemplate) {
     three.carGlbLoading = true;
     try {
       const bin = atob(glbB64);
@@ -1286,10 +1435,14 @@ function hydrateThreeAssets(): void {
         (gltf) => {
           const root = gltf.scene;
           root.updateMatrixWorld(true);
-          three.carGlbBox = new THREE.Box3().setFromObject(root);
-          three.carGlbTemplate = root;
+          defaultCarGlbBox = new THREE.Box3().setFromObject(root);
+          defaultCarGlbTemplate = root;
+          if (!customVehicleMeta) {
+            three.carGlbBox = defaultCarGlbBox;
+            three.carGlbTemplate = defaultCarGlbTemplate;
+            three.key = '';
+          }
           three.carGlbLoading = false;
-          three.key = '';
           readyCallback?.();
         },
         () => {
@@ -1494,7 +1647,7 @@ function build3d(spec: SvsSpec, r: ResolvedSpec): void {
   const v = spec.view3d;
   const car = spec.vehicle;
   const palette = r.palette;
-  const key = JSON.stringify([v.bowlRadius, v.bowlHeight, v.guidelines, car, spec.layout.appearance, r.calibration, !!three.carGlbTemplate]);
+  const key = JSON.stringify([v.bowlRadius, v.bowlHeight, v.guidelines, car, spec.layout.appearance, r.calibration, !!three.carGlbTemplate, customVehicleMeta?.fileName || 'default']);
   if (key === three.key) return;
   three.key = key;
   const grp = three.group!;
@@ -1624,7 +1777,12 @@ function build3d(spec: SvsSpec, r: ResolvedSpec): void {
   grp.add(three.prox);
 }
 
-function proximity3dGeometry(spec: SvsSpec, sim: SimState, r: ResolvedSpec): THREE.BufferGeometry {
+function proximity3dGeometry(
+  spec: SvsSpec,
+  sim: SimState,
+  r: ResolvedSpec,
+  flags: Record<string, boolean>
+): THREE.BufferGeometry {
   const pos: number[] = [];
   const col: number[] = [];
   const halfW = spec.vehicle.width * 0.5;
@@ -1714,6 +1872,58 @@ function proximity3dGeometry(spec: SvsSpec, sim: SimState, r: ResolvedSpec): THR
       const z1 = hz + Math.cos(a1 - Math.PI * 0.5) * doorLen;
       quad([hx, 0.03, hz], [x0, 0.03, z0], [x1, 0.03, z1], [hx, 0.03, hz], [RED[0], RED[1], RED[2], 0.34]);
       quad([x0, 0.03, z0], [x1, 0.03, z1], [x1, 0.34, z1], [x0, 0.34, z0], [RED[0], RED[1], RED[2], 0.52], [RED[0], RED[1], RED[2], 0.04]);
+    }
+  }
+
+  if (isFlagOn(flags, r, 'apa_assist')) {
+    const bays = [
+      { cx: -2.02, cz: 1.15, w: 1.74, l: 4.05, sel: false },
+      { cx: 2.02, cz: 1.15, w: 1.74, l: 4.05, sel: true },
+    ];
+    const yBay = 0.032;
+    bays.forEach((b) => {
+      const bx = b.w * 0.5;
+      const bz = b.l * 0.5;
+      const c = b.sel ? [0.32, 0.72, 1.0] : [0.62, 0.76, 0.92];
+      quad([b.cx - bx, yBay, b.cz - bz], [b.cx + bx, yBay, b.cz - bz], [b.cx + bx, yBay, b.cz + bz], [b.cx - bx, yBay, b.cz + bz], [c[0], c[1], c[2], b.sel ? 0.18 : 0.07]);
+      const rw = b.sel ? 0.05 : 0.03;
+      const ra = b.sel ? 0.94 : 0.45;
+      quad([b.cx - bx, yBay + 0.003, b.cz - bz], [b.cx + bx, yBay + 0.003, b.cz - bz], [b.cx + bx, yBay + 0.003, b.cz - bz + rw], [b.cx - bx, yBay + 0.003, b.cz - bz + rw], [c[0], c[1], c[2], ra]);
+      quad([b.cx - bx, yBay + 0.003, b.cz + bz - rw], [b.cx + bx, yBay + 0.003, b.cz + bz - rw], [b.cx + bx, yBay + 0.003, b.cz + bz], [b.cx - bx, yBay + 0.003, b.cz + bz], [c[0], c[1], c[2], ra]);
+      quad([b.cx - bx, yBay + 0.003, b.cz - bz], [b.cx - bx + rw, yBay + 0.003, b.cz - bz], [b.cx - bx + rw, yBay + 0.003, b.cz + bz], [b.cx - bx, yBay + 0.003, b.cz + bz], [c[0], c[1], c[2], ra]);
+      quad([b.cx + bx - rw, yBay + 0.003, b.cz - bz], [b.cx + bx, yBay + 0.003, b.cz - bz], [b.cx + bx, yBay + 0.003, b.cz + bz], [b.cx + bx - rw, yBay + 0.003, b.cz + bz], [c[0], c[1], c[2], ra]);
+    });
+    const p0 = [0, halfL];
+    const p1 = [2.02, 1.50];
+    const spanZ = Math.max(1.2, Math.abs(p1[1] - p0[1]) + 1.15) * 0.85;
+    const pts: Array<[number, number]> = [];
+    const steps = 18;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      pts.push([
+        (2 * t3 - 3 * t2 + 1) * p0[0] + (-2 * t3 + 3 * t2) * p1[0],
+        (2 * t3 - 3 * t2 + 1) * p0[1] + (t3 - 2 * t2 + t) * spanZ + (-2 * t3 + 3 * t2) * p1[1] + (t3 - t2) * spanZ,
+      ]);
+    }
+    const trackHalf = halfW * 0.78;
+    for (let i = 0; i < steps; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.max(1e-4, Math.hypot(dx, dz));
+      const nx = (-dz / len) * trackHalf;
+      const nz = (dx / len) * trackHalf;
+      quad(
+        [a[0] - nx, 0.036, a[1] - nz],
+        [a[0] + nx, 0.036, a[1] + nz],
+        [b[0] + nx, 0.036, b[1] + nz],
+        [b[0] - nx, 0.036, b[1] - nz],
+        [0.32, 0.72, 1.0, 0.24 * (1 - i / steps)],
+        [0.32, 0.72, 1.0, 0.10]
+      );
     }
   }
 
@@ -1954,11 +2164,11 @@ function render3d(
   if (three.guide) {
     three.guide.geometry.dispose();
     three.guide.geometry = guideGeometry(spec, sim, r);
-    three.guide.visible = isFlagOn(flags, r, 'guidelines_3d');
+    three.guide.visible = isFlagOn(flags, r, 'guidelines_3d') && !isFlagOn(flags, r, 'apa_assist');
   }
   if (three.prox) {
     three.prox.geometry.dispose();
-    three.prox.geometry = proximity3dGeometry(spec, sim, r);
+    three.prox.geometry = proximity3dGeometry(spec, sim, r, flags);
   }
   const d = spec.view3d.bowlRadius * 1.95 * (orbit.zoom || 1);
   const e = (orbit.elevation * Math.PI) / 180;
@@ -2015,7 +2225,10 @@ export function buildHmiDom(
     body = '<div class="hmi-view hmi-3d" data-el="gl"></div>';
     chrome =
       '<div class="hmi-pill bl">360\u00B0 3D ORBIT  \u00B7  DRAG TO ROTATE</div>' +
-      '<button type="button" class="hmi-pill br action" data-hmi-flag="transparent_chassis" data-el="chassis-pill"></button>';
+      '<div class="hmi-pill br" style="display:flex;gap:8px;background:none;border:none;padding:0;box-shadow:none">' +
+      '<button type="button" class="hmi-pill action" style="position:static" data-hmi-flag="apa_assist" data-el="apa-pill"></button>' +
+      '<button type="button" class="hmi-pill action" style="position:static" data-hmi-flag="transparent_chassis" data-el="chassis-pill"></button>' +
+      '</div>';
   } else if (view === 'settings') {
     const row = (id: string, label: string, on: boolean) =>
       `<button type="button" class="hmi-row" data-hmi-flag="${id}" aria-pressed="${on}"><span>${esc(label)}</span><i></i></button>`;
@@ -2178,6 +2391,11 @@ export function paintHmiDom(
   if (opticsPill) {
     const curbOn = isFlagOn(ui.flags, r, 'curb_view');
     opticsPill.textContent = curbOn ? 'OPTICS  \u00B7  CURB WHEELS' : 'OPTICS  \u00B7  NORMAL';
+  }
+  const apaPill = el('apa-pill');
+  if (apaPill) {
+    const apaOn = isFlagOn(ui.flags, r, 'apa_assist');
+    apaPill.textContent = apaOn ? 'APA  \u00B7  BAY P2' : 'APA  \u00B7  OFF';
   }
   const chassisPill = el('chassis-pill');
   if (chassisPill) {

@@ -3,8 +3,8 @@ using Godot;
 
 /// <summary>
 /// 3D view: the 2024 Model 3 Highland inside a seamless angular-sector bowl with
-/// studio softbox IBL reflections, 3D ultrasonic PDC light-curtains, ClearSight
-/// Transparent Chassis mode, and live wheel/lamp physics.
+/// photometric 4-camera auto-exposure balancing, studio softbox IBL reflections,
+/// 3D ultrasonic PDC light-curtains, temporal ClearSight underbody memory, and 3D APA/MOD.
 /// </summary>
 public partial class View3D : Control
 {
@@ -42,20 +42,30 @@ public partial class View3D : Control
     private MeshInstance3D _carBody;
     private MarginContainer _safe;
     private Button _chassisBtn;
+    private Button _apaBtn;
+    private MeshInstance3D _assist3d;
     private MeshInstance3D _guideline;
     private MeshInstance3D _proximity3d;
 
     private readonly ShaderMaterial _material = new();
+    private readonly ClearSightMemory _clearSight = new();
+    private readonly Vector3[] _exposureGains = { Vector3.One, Vector3.One, Vector3.One, Vector3.One };
+    private readonly Vector2[] _apaCurve2D = new Vector2[24];
     private readonly List<(StandardMaterial3D Mat, float BaseAlpha)> _bodyGhostMats = new();
     private readonly List<StandardMaterial3D> _tailLampMats = new();
     private Tween _snap;
     private bool _camerasDirty;
+    private bool _assistDirty;
+    private readonly ImmediateMesh _assistMesh = new();
+    private readonly StandardMaterial3D _assistMaterial = new();
     private Node3D _wheelFl;
     private Node3D _wheelFr;
     private Node3D _wheelRl;
     private Node3D _wheelRr;
     private float _wheelSpinRad;
     private float _odometryScroll;
+    private float _odoAccumM;
+    private float _odoAccumYaw;
     private readonly List<StandardMaterial3D> _indicatorLMats = new();
     private readonly List<StandardMaterial3D> _indicatorRMats = new();
     private TurnIndicator _indicatorState = TurnIndicator.Off;
@@ -78,13 +88,19 @@ public partial class View3D : Control
         _chassisBtn = GetNodeOrNull<Button>("%ChassisBtn");
         if (_chassisBtn != null)
             _chassisBtn.Pressed += OnChassisBtnPressed;
+        _apaBtn = GetNodeOrNull<Button>("%ApaBtn");
+        if (_apaBtn != null)
+            _apaBtn.Pressed += OnApaBtnPressed;
+        _assist3d = GetNodeOrNull<MeshInstance3D>("%Assist3D");
         _guideline = GetNode<MeshInstance3D>("%Guidelines3D");
         _proximity3d = GetNode<MeshInstance3D>("%Proximity3D");
+        _clearSight.EnsureInitialized();
         _material.Shader = Projection;
         _material.SetShaderParameter("fade_color", FadeColor);
         _material.SetShaderParameter("fade_from", BowlHeightM * 0.28f);
         _material.SetShaderParameter("fade_to", BowlHeightM * 0.88f);
         _material.SetShaderParameter("car_half", new Vector2(CarWidthM, CarLengthM) * 0.5f);
+        _material.SetShaderParameter("underbody_tex", _clearSight.Texture);
         _bowl.Mesh = BowlMeshBuilder.Build(FloorRadiusM, RimRadiusM, BowlHeightM);
         _bowl.MaterialOverride = _material;
         if (!SetupCarModel())
@@ -97,7 +113,19 @@ public partial class View3D : Control
                 _bodyGhostMats.Add((dup, dup.AlbedoColor.A));
             }
         }
+        _assistMaterial.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+        _assistMaterial.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        _assistMaterial.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+        _assistMaterial.DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled;
+        _assistMaterial.VertexColorUseAsAlbedo = true;
+        _assistMaterial.RenderPriority = 4;
+        _assistMaterial.AlbedoColor = Colors.White;
+        if (_assist3d != null)
+            _assist3d.Mesh = _assistMesh;
         ApplyCameras();
+        BuildAssist3D();
+        CameraCalibration.Changed += OnCalibrationChanged;
+        ParkAssistState.Changed += OnParkAssistChanged;
         var hub = SignalHub.Instance;
         hub.Camera.FeedChanged += OnFeedChanged;
         hub.Camera.FaultChanged += OnFaultChanged;
@@ -137,6 +165,8 @@ public partial class View3D : Control
 
     public override void _ExitTree()
     {
+        CameraCalibration.Changed -= OnCalibrationChanged;
+        ParkAssistState.Changed -= OnParkAssistChanged;
         var hub = SignalHub.Instance;
         if (hub != null)
         {
@@ -152,6 +182,14 @@ public partial class View3D : Control
         if (ViewState.Instance?.Panel != null)
             ViewState.Instance.Panel.AnglePicked -= OnAnglePicked;
         VisibilityChanged -= ClaimPanel;
+    }
+
+    private void OnCalibrationChanged() => _camerasDirty = true;
+
+    private void OnParkAssistChanged()
+    {
+        _assistDirty = true;
+        RefreshApaButtonText();
     }
 
     public override void _Process(double delta)
@@ -171,15 +209,35 @@ public partial class View3D : Control
             _proxDirty = false;
             BuildProximity3D();
         }
+        if (_assistDirty)
+        {
+            _assistDirty = false;
+            BuildAssist3D();
+        }
         float speedMps = SignalHub.Instance.Vehicle.Speed / 3.6f;
         Gear g = SignalHub.Instance.Vehicle.Gear;
         float gearSign = g == Gear.Reverse ? -1.0f : (g == Gear.Park ? 0.0f : 1.0f);
-        if (Mathf.Abs(speedMps * gearSign) > 0.01f)
+        float signedVel = speedMps * gearSign;
+        if (Mathf.Abs(signedVel) > 0.01f)
         {
-            _wheelSpinRad = Mathf.Wrap(_wheelSpinRad - (speedMps * gearSign / 0.34f) * (float)delta, -Mathf.Tau, Mathf.Tau);
-            _odometryScroll = Mathf.Wrap(_odometryScroll + speedMps * gearSign * (float)delta, 0.0f, 22.0f);
+            float ds = signedVel * (float)delta;
+            _wheelSpinRad = Mathf.Wrap(_wheelSpinRad - (ds / 0.34f), -Mathf.Tau, Mathf.Tau);
+            _odometryScroll = Mathf.Wrap(_odometryScroll + ds, 0.0f, 22.0f);
             _material.SetShaderParameter("odometry_scroll", _odometryScroll);
             ApplyWheelPose();
+            _odoAccumM += ds;
+            float wheelRad = Mathf.DegToRad(SignalHub.Instance.Vehicle.SteeringAngle / SteeringRatio);
+            _odoAccumYaw += (ds / Mathf.Max(1.0f, WheelbaseM)) * Mathf.Tan(wheelRad);
+            if ((ViewState.Instance?.Settings?.TransparentChassis ?? false) && (Mathf.Abs(_odoAccumM) >= 0.035f || Mathf.Abs(_odoAccumYaw) >= 0.012f))
+            {
+                bool rev = signedVel < 0.0f;
+                Cam leadCam = rev ? Cam.Rear : Cam.Front;
+                Texture2D leadTex = SignalHub.Instance.Camera.GetFeed(leadCam);
+                _clearSight.StepOdometry(_odoAccumM, _odoAccumYaw, leadTex, rev, CarLengthM, CarWidthM, _exposureGains[(int)leadCam]);
+                _material.SetShaderParameter("underbody_tex_ready", _clearSight.IsSeeded ? 1.0f : 0.0f);
+                _odoAccumM = 0.0f;
+                _odoAccumYaw = 0.0f;
+            }
         }
         if (_indicatorState != TurnIndicator.Off)
         {
@@ -220,6 +278,33 @@ public partial class View3D : Control
         if (settings == null) return;
         settings.TransparentChassis = !settings.TransparentChassis;
         settings.Save();
+    }
+
+    private static void OnApaBtnPressed()
+    {
+        ViewSettings settings = ViewState.Instance?.Settings;
+        if (settings == null) return;
+        if (!settings.ApaAssist)
+        {
+            ParkAssistState.SelectBay(0);
+            settings.ApaAssist = true;
+        }
+        else if (ParkAssistState.SelectedBayIndex == 0)
+        {
+            ParkAssistState.SelectBay(1);
+        }
+        else
+        {
+            settings.ApaAssist = false;
+        }
+        settings.Save();
+    }
+
+    private void RefreshApaButtonText()
+    {
+        if (_apaBtn == null) return;
+        bool apaOn = ViewState.Instance?.Settings?.ApaAssist ?? false;
+        _apaBtn.Text = apaOn ? $"APA  ·  BAY {ParkAssistState.GetSelectedBay().Code}" : "APA  ·  OFF";
     }
 
     private void OrbitBy(Vector2 relative)
@@ -274,11 +359,13 @@ public partial class View3D : Control
     }
 
     private void OnFeedChanged(Cam _index, Texture2D _value) => _camerasDirty = true;
-    private void OnFaultChanged(Cam _index, bool _value) { _camerasDirty = true; _proxDirty = true; }
+    private void OnFaultChanged(Cam _index, bool _value) { _camerasDirty = true; _assistDirty = true; _proxDirty = true; }
     private void OnUltrasonicChanged(int _index, float _value) => _proxDirty = true;
 
     private void ApplyCameras()
     {
+        var feeds = new Texture2D[CameraSignals.CamCount];
+        var liveBool = new bool[CameraSignals.CamCount];
         var origins = new Vector3[CameraSignals.CamCount];
         var rights = new Vector3[CameraSignals.CamCount];
         var ups = new Vector3[CameraSignals.CamCount];
@@ -293,6 +380,7 @@ public partial class View3D : Control
             Cam cam = (Cam)i;
             Transform3D mount = CameraRig.Mount(cam, CarLengthM, CarWidthM);
             Texture2D feed = camera.GetFeed(cam);
+            feeds[i] = feed;
             float tanX = Mathf.Tan(Mathf.DegToRad(Mathf.Clamp(CameraRig.FovDeg(cam), 40.0f, 175.0f) * 0.5f));
             float aspect = 1.7778f;
             if (feed != null && feed.GetHeight() > 0)
@@ -304,9 +392,16 @@ public partial class View3D : Control
             lenses[i] = new Vector2(tanX, tanX / aspect);
             distortions[i] = CameraRig.Distortion(cam);
             k2s[i] = CameraRig.K2(cam);
-            live[i] = feed == null || camera.GetFault(cam) ? 0.0f : 1.0f;
+            liveBool[i] = feed != null && !camera.GetFault(cam);
+            live[i] = liveBool[i] ? 1.0f : 0.0f;
             _material.SetShaderParameter(Feeds[i], feed);
         }
+        bool balance = ViewState.Instance?.Settings?.PhotometricBalance ?? true;
+        if (balance)
+            PhotometricBalancer.UpdateFromFeeds(feeds, liveBool, CarLengthM, CarWidthM, _exposureGains, 0.35f);
+        Vector3[] activeGains = balance ? _exposureGains : new[] { Vector3.One, Vector3.One, Vector3.One, Vector3.One };
+        if (!_clearSight.IsSeeded && (feeds[0] != null || feeds[1] != null))
+            _clearSight.SeedFromCameras(feeds[0], feeds[1], CarLengthM, CarWidthM, activeGains[0], activeGains[1]);
         _material.SetShaderParameter("cam_origin", origins);
         _material.SetShaderParameter("cam_right", rights);
         _material.SetShaderParameter("cam_up", ups);
@@ -315,6 +410,9 @@ public partial class View3D : Control
         _material.SetShaderParameter("cam_distortion", distortions);
         _material.SetShaderParameter("cam_k2", k2s);
         _material.SetShaderParameter("cam_live", live);
+        _material.SetShaderParameter("cam_exposure_gain", activeGains);
+        _material.SetShaderParameter("underbody_tex", _clearSight.Texture);
+        _material.SetShaderParameter("underbody_tex_ready", _clearSight.IsSeeded ? 1.0f : 0.0f);
     }
 
     private void OnSettingsChanged()
@@ -322,13 +420,22 @@ public partial class View3D : Control
         ViewSettings settings = ViewState.Instance?.Settings;
         if (settings == null) return;
         _material.SetShaderParameter("brightness", settings.CameraBrightness);
-        _guideline.Visible = settings.Guidelines3d;
+        _guideline.Visible = settings.Guidelines3d && !settings.ApaAssist;
         ApplyTransparentChassis(settings.TransparentChassis);
+        RefreshApaButtonText();
+        _camerasDirty = true;
+        _assistDirty = true;
     }
 
     public void ApplyTransparentChassis(bool transparent)
     {
+        if (transparent && !_clearSight.IsSeeded)
+        {
+            var cam = SignalHub.Instance.Camera;
+            _clearSight.SeedFromCameras(cam.GetFeed(Cam.Front), cam.GetFeed(Cam.Rear), CarLengthM, CarWidthM, _exposureGains[0], _exposureGains[1]);
+        }
         _material.SetShaderParameter("transparent_chassis", transparent ? 1.0f : 0.0f);
+        _material.SetShaderParameter("underbody_tex_ready", _clearSight.IsSeeded ? 1.0f : 0.0f);
         if (_chassisBtn != null)
             _chassisBtn.Text = transparent ? "CHASSIS  ·  CLEAR VIEW" : "CHASSIS  ·  SOLID";
         foreach (var entry in _bodyGhostMats)
@@ -341,6 +448,130 @@ public partial class View3D : Control
             Color c = mat.AlbedoColor;
             mat.AlbedoColor = new Color(c.R, c.G, c.B, transparent ? Mathf.Min(baseA, 0.24f) : baseA);
         }
+    }
+
+    private void BuildAssist3D()
+    {
+        _assistMesh.ClearSurfaces();
+        bool apaOn = ViewState.Instance?.Settings?.ApaAssist ?? false;
+        bool modOn = ViewState.Instance?.Settings?.ModAlerts ?? true;
+        ModDetection mod = ParkAssistState.CurrentMod;
+        if (!apaOn && !(modOn && mod.Active)) return;
+
+        bool hasGeom = false;
+        void EnsureBegun()
+        {
+            if (!hasGeom)
+            {
+                _assistMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _assistMaterial);
+                hasGeom = true;
+            }
+        }
+
+        if (apaOn)
+        {
+            EnsureBegun();
+            ApaBaySlot[] bays = ParkAssistState.GetBays();
+            int sel = ParkAssistState.SelectedBayIndex;
+            Color sapphire = new(0.36f, 0.74f, 1.0f);
+            Color titanium = new(0.72f, 0.82f, 0.94f);
+            const float yBay = 0.034f;
+
+            for (int i = 0; i < bays.Length; i++)
+            {
+                ApaBaySlot bay = bays[i];
+                bool isSel = i == sel;
+                Vector2 bh = bay.SizeM * 0.5f;
+                Vector3 c0 = new(bay.CenterM.X - bh.X, yBay, bay.CenterM.Y - bh.Y);
+                Vector3 c1 = new(bay.CenterM.X + bh.X, yBay, bay.CenterM.Y - bh.Y);
+                Vector3 c2 = new(bay.CenterM.X + bh.X, yBay, bay.CenterM.Y + bh.Y);
+                Vector3 c3 = new(bay.CenterM.X - bh.X, yBay, bay.CenterM.Y + bh.Y);
+                Color fill = isSel ? new Color(sapphire, 0.16f) : new Color(titanium, 0.05f);
+                AddQuadTo(_assistMesh, c0, c1, c2, c3, fill, fill, fill, fill);
+                Color edge = isSel ? new Color(sapphire, 0.94f) : new Color(titanium, 0.42f);
+                float w = isSel ? 0.065f : 0.038f;
+                AddStripTo(_assistMesh, c0, c1, w, edge);
+                AddStripTo(_assistMesh, c1, c2, w, edge);
+                AddStripTo(_assistMesh, c2, c3, w, edge);
+                AddStripTo(_assistMesh, c3, c0, w, edge);
+                if (isSel)
+                {
+                    var up = new Vector3(0.0f, 0.24f, 0.0f);
+                    Color wallBtm = new(sapphire, 0.30f);
+                    Color wallTop = new(sapphire, 0.0f);
+                    AddQuadTo(_assistMesh, c0, c1, c1 + up, c0 + up, wallBtm, wallBtm, wallTop, wallTop);
+                    AddQuadTo(_assistMesh, c1, c2, c2 + up, c1 + up, wallBtm, wallBtm, wallTop, wallTop);
+                    AddQuadTo(_assistMesh, c2, c3, c3 + up, c2 + up, wallBtm, wallBtm, wallTop, wallTop);
+                    AddQuadTo(_assistMesh, c3, c0, c0 + up, c3 + up, wallBtm, wallBtm, wallTop, wallTop);
+                }
+            }
+
+            ApaBaySlot target = ParkAssistState.GetSelectedBay();
+            ParkAssistState.SampleDockingCurve(CarLengthM * 0.5f, target.CenterM, _apaCurve2D);
+            float halfTrack = CarWidthM * 0.42f;
+            const float yPath = 0.044f;
+            for (int i = 0; i < _apaCurve2D.Length - 1; i++)
+            {
+                Vector2 a2 = _apaCurve2D[i];
+                Vector2 b2 = _apaCurve2D[i + 1];
+                Vector2 dir = (b2 - a2).Normalized();
+                if (dir.LengthSquared() < 0.01f) dir = new Vector2(0.0f, 1.0f);
+                Vector2 n2 = new(-dir.Y * halfTrack, dir.X * halfTrack);
+                Vector3 al = new(a2.X - n2.X, yPath, a2.Y - n2.Y);
+                Vector3 ar = new(a2.X + n2.X, yPath, a2.Y + n2.Y);
+                Vector3 bl = new(b2.X - n2.X, yPath, b2.Y - n2.Y);
+                Vector3 br = new(b2.X + n2.X, yPath, b2.Y + n2.Y);
+                float t = (float)i / (_apaCurve2D.Length - 1);
+                Color rib = new(sapphire, Mathf.Lerp(0.28f, 0.08f, t));
+                AddQuadTo(_assistMesh, al, ar, br, bl, rib, rib, rib, rib);
+                AddStripTo(_assistMesh, al, bl, 0.064f, new Color(sapphire, 0.94f));
+                AddStripTo(_assistMesh, ar, br, 0.064f, new Color(sapphire, 0.94f));
+                if (i % 3 == 1)
+                    AddStripTo(_assistMesh, new Vector3(a2.X, yPath + 0.002f, a2.Y), new Vector3(b2.X, yPath + 0.002f, b2.Y), 0.032f, new Color(0.90f, 0.97f, 1.0f, 0.85f));
+            }
+        }
+
+        if (modOn && mod.Active)
+        {
+            if (!SignalHub.Instance.Camera.GetFault(mod.Camera))
+            {
+                EnsureBegun();
+                float halfL = CarLengthM * 0.5f;
+                float halfW = CarWidthM * 0.5f;
+                float lat = (mod.UvRect.Position.X + mod.UvRect.Size.X * 0.5f - 0.5f) * 2.4f;
+                float d = Mathf.Clamp(mod.DistanceM, 0.45f, FloorRadiusM - halfL - 0.45f);
+                Vector2 centerXz = mod.Camera switch
+                {
+                    Cam.Front => new Vector2(lat, -halfL - d),
+                    Cam.Rear => new Vector2(-lat, halfL + d),
+                    Cam.Left => new Vector2(-halfW - d, lat),
+                    _ => new Vector2(halfW + d, -lat),
+                };
+                const float r = 0.42f;
+                const float yMod = 0.038f;
+                Color amber = new(1.0f, 0.72f, 0.14f);
+                Vector3 m0 = new(centerXz.X - r, yMod, centerXz.Y - r);
+                Vector3 m1 = new(centerXz.X + r, yMod, centerXz.Y - r);
+                Vector3 m2 = new(centerXz.X + r, yMod, centerXz.Y + r);
+                Vector3 m3 = new(centerXz.X - r, yMod, centerXz.Y + r);
+                Color mFill = new(amber, 0.20f);
+                AddQuadTo(_assistMesh, m0, m1, m2, m3, mFill, mFill, mFill, mFill);
+                AddStripTo(_assistMesh, m0, m1, 0.058f, new Color(amber, 0.96f));
+                AddStripTo(_assistMesh, m1, m2, 0.058f, new Color(amber, 0.96f));
+                AddStripTo(_assistMesh, m2, m3, 0.058f, new Color(amber, 0.96f));
+                AddStripTo(_assistMesh, m3, m0, 0.058f, new Color(amber, 0.96f));
+                var beaconH = new Vector3(0.0f, 0.48f, 0.0f);
+                Color bBtm = new(amber, 0.42f);
+                Color bTop = new(amber, 0.0f);
+                AddQuadTo(_assistMesh, m0, m1, m1 + beaconH, m0 + beaconH, bBtm, bBtm, bTop, bTop);
+                AddQuadTo(_assistMesh, m1, m2, m2 + beaconH, m1 + beaconH, bBtm, bBtm, bTop, bTop);
+                AddQuadTo(_assistMesh, m2, m3, m3 + beaconH, m2 + beaconH, bBtm, bBtm, bTop, bTop);
+                AddQuadTo(_assistMesh, m3, m0, m0 + beaconH, m3 + beaconH, bBtm, bBtm, bTop, bTop);
+            }
+        }
+
+        if (hasGeom)
+            _assistMesh.SurfaceEnd();
     }
 
     private void ApplyWheelPose()

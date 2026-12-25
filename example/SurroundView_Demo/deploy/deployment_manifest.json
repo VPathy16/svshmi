@@ -111,7 +111,7 @@
     "ciWorkflow": ".github/workflows/svs_delivery.yml",
     "junitReport": "build/reports/junit_results.xml",
     "traceabilityMatrix": "deploy/traceability_matrix.json",
-    "tracedRequirements": 15
+    "tracedRequirements": 18
   },
   "targets": [
     "android_automotive",

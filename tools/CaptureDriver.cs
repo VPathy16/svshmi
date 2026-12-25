@@ -64,7 +64,12 @@ public partial class CaptureDriver : Node
                 await Shot("1b_2d_pano_180");
                 TrySet(settings, "OpticsMode", 2);
                 await Shot("1d_2d_curb_split");
+                TrySet(panel, "Camera", 1);
+                TrySet(vehicle, "SteeringAngle", 165.0f);
+                TrySet(settings, "OpticsMode", 3);
+                await Shot("1e_2d_hitch_zoom");
                 TrySet(settings, "OpticsMode", 0);
+                TrySet(vehicle, "SteeringAngle", 210.0f);
             }
 
             TrySet(panel, "Camera", 2);
@@ -75,6 +80,18 @@ public partial class CaptureDriver : Node
             TrySetEnum(vehicle, "Gear", 1);
             TrySetEnum(vehicle, "TurnIndicator", 1);
             await Shot("2_2d_reverse_mirrors");
+
+            Type parkType = _main.GetType().Assembly.GetType("ParkAssistState");
+            if (parkType != null)
+            {
+                TrySet(settings, "ModAlerts", true);
+                TrySetEnum(vehicle, "TurnIndicator", 0);
+                TrySet(panel, "Camera", 1);
+                InvokeModDetection(parkType, true, 1, new Rect2(0.37f, 0.38f, 0.20f, 0.36f), 1.4f, "MOD · PEDESTRIAN");
+                await Shot("2b_2d_mod_alert");
+                InvokeStatic(parkType, "ClearModDetection");
+            }
+
             TrySetEnum(vehicle, "Gear", 0);
             TrySetEnum(vehicle, "TurnIndicator", 0);
 
@@ -93,6 +110,21 @@ public partial class CaptureDriver : Node
                 await Frames(8);
             }
 
+            if (parkType != null && HasProp(settings, "ApaAssist"))
+            {
+                TrySet(settings, "ApaAssist", true);
+                TrySet(settings, "ModAlerts", true);
+                InvokeStatic(parkType, "SelectBay", 1);
+                InvokeModDetection(parkType, true, 1, new Rect2(0.32f, 0.42f, 0.18f, 0.32f), 1.9f, "MOD · PEDESTRIAN");
+                TryCall(panel, "PickAngle", 0);
+                await ToSignal(GetTree().CreateTimer(0.75), SceneTreeTimer.SignalName.Timeout);
+                await Shot("3e_3d_apa_mod");
+                TrySet(settings, "ApaAssist", false);
+                InvokeStatic(parkType, "ClearModDetection");
+                TryCall(panel, "PickAngle", 1);
+                await Frames(6);
+            }
+
             if (camera != null)
             {
                 TryCallEnum(camera, "SetFault", 2, true);
@@ -104,6 +136,22 @@ public partial class CaptureDriver : Node
 
             TryCall(_main, "ShowView", new StringName("settings"));
             await Shot("5_settings");
+
+            if (state.GetType().GetMethod("SetServiceCalibrationOpen") != null)
+            {
+                TryCall(state, "SetServiceCalibrationOpen", true);
+                await Frames(10);
+                if (_main.FindChild("ServiceCal", true, false) is Node scal)
+                {
+                    if (scal.FindChild("SolveBtn", true, false) is Button solveBtn)
+                        solveBtn.EmitSignal(BaseButton.SignalName.Pressed);
+                }
+                await Frames(6);
+                await Shot("5b_service_cal");
+                TryCall(state, "SetServiceCalibrationOpen", false);
+                await Frames(4);
+            }
+
             TrySetEnum(vehicle, "Gear", 3);
             TrySet(vehicle, "Speed", 22.0f);
             await Shot("6_closed");
@@ -162,6 +210,22 @@ public partial class CaptureDriver : Node
         if (pars.Length != 2) return;
         object first = pars[0].ParameterType.IsEnum ? Enum.ToObject(pars[0].ParameterType, enumArg) : enumArg;
         method.Invoke(obj, new[] { first, secondArg });
+    }
+
+    private static void InvokeStatic(Type type, string name, params object[] args)
+    {
+        MethodInfo method = type?.GetMethod(name, BindingFlags.Public | BindingFlags.Static);
+        method?.Invoke(null, args);
+    }
+
+    private static void InvokeModDetection(Type parkType, bool active, int camIdx, Rect2 uvRect, float distanceM, string label)
+    {
+        MethodInfo method = parkType?.GetMethod("SetModDetection", BindingFlags.Public | BindingFlags.Static);
+        if (method == null) return;
+        ParameterInfo[] pars = method.GetParameters();
+        if (pars.Length < 5) return;
+        object camVal = pars[1].ParameterType.IsEnum ? Enum.ToObject(pars[1].ParameterType, camIdx) : camIdx;
+        method.Invoke(null, new object[] { active, camVal, uvRect, distanceM, label });
     }
 
     private async Task Frames(int count)

@@ -5,8 +5,9 @@
  *
  * Companion to PlatformBridge.cs (127.0.0.1:45770). Any C++ Android VHAL service,
  * vsomeip / CommonAPI client, or Linux SocketCAN decoder can #include this header
- * and stream live vehicle speed, gear, steering angle, turn indicators, and 12-ch
- * ultrasonic distances into the Godot Surround View HMI with zero external deps.
+ * and stream live vehicle speed, gear, steering angle, turn indicators, doors,
+ * 12-ch ultrasonic distances, and Moving Object Detection (MOD) boxes into the
+ * Godot Surround View HMI with zero external dependencies.
  */
 
 #include <array>
@@ -25,6 +26,21 @@
 #endif
 
 namespace svs {
+
+struct VehicleTelemetryState {
+    float speed_kmh = 0.0f;
+    char gear_char = 'P';
+    float steer_deg = 0.0f;
+    std::string turn = "OFF";
+    bool has_doors = false;
+    std::array<bool, 4> doors_open{{false, false, false, false}};
+    bool has_ultrasonic = false;
+    std::array<float, 12> ultrasonic_m{{2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f}};
+    bool has_mod = false;
+    int mod_cam = 1;
+    std::array<float, 4> mod_box{{0.38f, 0.42f, 0.24f, 0.36f}};
+    float mod_dist_m = 1.8f;
+};
 
 class VehicleBusUdpPublisher {
 public:
@@ -70,6 +86,53 @@ public:
         return std::string(buf);
     }
 
+    static std::string format_full_json(const VehicleTelemetryState& st) {
+        std::string out;
+        out.reserve(512);
+        char head[256];
+        std::snprintf(
+            head,
+            sizeof(head),
+            "{\"speed\":%.2f,\"gear\":\"%c\",\"steer\":%.2f,\"turn\":\"%s\"",
+            static_cast<double>(st.speed_kmh),
+            st.gear_char,
+            static_cast<double>(st.steer_deg),
+            st.turn.empty() ? "OFF" : st.turn.c_str()
+        );
+        out += head;
+        if (st.has_doors) {
+            out += ",\"door_fl\":";
+            out += st.doors_open[0] ? "true" : "false";
+        }
+        if (st.has_ultrasonic) {
+            out += ",\"ultrasonic\":[";
+            char num[24];
+            for (size_t i = 0; i < st.ultrasonic_m.size(); ++i) {
+                if (i > 0) out += ',';
+                std::snprintf(num, sizeof(num), "%.2f", static_cast<double>(st.ultrasonic_m[i]));
+                out += num;
+            }
+            out += ']';
+        }
+        if (st.has_mod) {
+            char modBuf[160];
+            std::snprintf(
+                modBuf,
+                sizeof(modBuf),
+                ",\"mod_cam\":%d,\"mod_dist\":%.2f,\"mod_box\":[%.3f,%.3f,%.3f,%.3f]",
+                st.mod_cam,
+                static_cast<double>(st.mod_dist_m),
+                static_cast<double>(st.mod_box[0]),
+                static_cast<double>(st.mod_box[1]),
+                static_cast<double>(st.mod_box[2]),
+                static_cast<double>(st.mod_box[3])
+            );
+            out += modBuf;
+        }
+        out += '}';
+        return out;
+    }
+
     bool publish_json(const std::string& payload) {
         if (_sock < 0 && !open_socket()) return false;
         sockaddr_in addr{};
@@ -89,6 +152,10 @@ public:
 
     bool publish_state(float speed_kmh, char gear_char, float steer_deg, const char* turn = "OFF") {
         return publish_json(format_json(speed_kmh, gear_char, steer_deg, turn));
+    }
+
+    bool publish_telemetry(const VehicleTelemetryState& st) {
+        return publish_json(format_full_json(st));
     }
 
 private:

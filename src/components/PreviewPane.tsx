@@ -1,5 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, Camera, Film, Grid3x3, Pause, Play, Scan, Video, X } from 'lucide-react';
+import { Activity, Camera, Film, Grid3x3, Pause, Play, Radio, Scan, Video, X } from 'lucide-react';
+import {
+  applyHilPacketToSim,
+  HilRelayClient,
+  simToHilPayload,
+  type HilRelayStatus,
+} from '../lib/hilRelay';
 import {
   buildHmiDom,
   CAM_LABEL,
@@ -110,10 +116,52 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
   const videoInputRef = useRef<HTMLInputElement>(null);
   const [scalePct, setScalePct] = useState(100);
   const [liveTick, setLiveTick] = useState(0);
+  const [hilStatus, setHilStatus] = useState<HilRelayStatus>({
+    active: false,
+    connected: false,
+    transport: 'idle',
+    targetPort: 45770,
+    listenPort: 45771,
+    txCount: 0,
+    rxCount: 0,
+  });
+  const hilClientRef = useRef<HilRelayClient | null>(null);
+  const suppressHilTxRef = useRef<number>(0);
   const dragRef = useRef<{ x: number; y: number; yaw: number; elevation: number } | null>(null);
 
   const r = gen.resolved;
   const activeCamInfo = getLiveVideoInfo(ui.cam);
+
+  useEffect(() => {
+    const client = new HilRelayClient(
+      (st) => setHilStatus(st),
+      (pkt) => {
+        suppressHilTxRef.current = performance.now() + 80;
+        onSimChange((prev) => applyHilPacketToSim(prev, pkt));
+      }
+    );
+    hilClientRef.current = client;
+    return () => {
+      void client.stop();
+      hilClientRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!hilStatus.active || !hilClientRef.current) return;
+    if (performance.now() < suppressHilTxRef.current) return;
+    hilClientRef.current.sendTelemetry(simToHilPayload(sim));
+  }, [
+    hilStatus.active,
+    sim.speed,
+    sim.steering,
+    sim.gear,
+    sim.indicator,
+    sim.doorOpen,
+    sim.early,
+    sim.faults,
+  ]);
 
   const layoutScreen = () => {
     const body = stageRef.current;
@@ -273,17 +321,51 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
       />
 
       <div className="pane-head">
-        <h2>2D Preview</h2>
+        <h2>Live Preview</h2>
         <span className="mode-badge" data-mode={ui.mode}>{ui.mode}</span>
         {r.hwbuffer.enabled && (
           <span className="hwbuf-badge" title={`Generated C++17 HardwareBuffer pipeline (${r.hwbuffer.backend})`}>
             HWBuf • {r.hwbuffer.pixelFormat} {r.hwbuffer.frameWidth}×{r.hwbuffer.frameHeight}
           </span>
         )}
+        {hilStatus.active && (
+          <span
+            className="hwbuf-badge"
+            data-testid="hil-udp-badge"
+            title={`Live UDP Hardware-in-the-Loop Relay (TX -> 127.0.0.1:${hilStatus.targetPort}, RX <- 127.0.0.1:${hilStatus.listenPort})`}
+          >
+            HIL :{hilStatus.targetPort} • TX {hilStatus.txCount} / RX {hilStatus.rxCount}
+          </span>
+        )}
         <span className="pane-note" title={viewDesc()}>{viewDesc()}</span>
         <span className="grow" />
         <span className="pane-note" style={{ fontFamily: 'var(--font-mono)', flex: 'none' }}>{scalePct}%</span>
         <div className="btn-group">
+          <button
+            type="button"
+            data-testid="hil-udp-btn"
+            className={`btn small ${hilStatus.active ? 'active' : ''}`}
+            onClick={async () => {
+              const client = hilClientRef.current;
+              if (!client) return;
+              if (hilStatus.active) {
+                await client.stop();
+                onToast('Disconnected live UDP/CAN HIL telemetry link');
+              } else {
+                const ok = await client.start(45771, 45770);
+                if (ok) {
+                  client.sendTelemetry(simToHilPayload(sim));
+                  onToast('Live HIL UDP link active (TX :45770 -> Godot / RX :45771 <- SocketCAN)');
+                } else {
+                  onToast('HIL UDP relay unavailable in this environment');
+                }
+              }
+            }}
+            title="Toggle bidirectional UDP/SocketCAN Hardware-in-the-Loop live link (:45770 TX / :45771 RX)"
+          >
+            <Radio size={13} />
+            <span>HIL UDP</span>
+          </button>
           <button
             type="button"
             className={`btn small ${activeCamInfo.kind === 'file' ? 'active' : ''}`}

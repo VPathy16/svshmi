@@ -148,6 +148,9 @@ unique_name_in_owner = true
 [node name="Proximity3D" type="MeshInstance3D" parent="Card/ViewportContainer/Viewport/World"]
 unique_name_in_owner = true
 
+[node name="Assist3D" type="MeshInstance3D" parent="Card/ViewportContainer/Viewport/World"]
+unique_name_in_owner = true
+
 [node name="Car" type="Node3D" parent="Card/ViewportContainer/Viewport/World"]
 unique_name_in_owner = true
 
@@ -223,9 +226,7 @@ layout_mode = 2
 theme_type_variation = &"PillLabel"
 text = "360° 3D ORBIT  ·  DRAG TO ROTATE"
 
-[node name="ChassisBtn" type="Button" parent="Safe/Chrome"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 38)
+[node name="BottomTools" type="HBoxContainer" parent="Safe/Chrome"]
 layout_mode = 1
 anchors_preset = 3
 anchor_left = 1.0
@@ -238,6 +239,25 @@ offset_right = -16.0
 offset_bottom = -16.0
 grow_horizontal = 0
 grow_vertical = 0
+theme_override_constants/separation = 10
+
+[node name="ApaBtn" type="Button" parent="Safe/Chrome/BottomTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.88, 0.92, 0.98, 0.94)
+theme_override_colors/font_hover_color = Color(0.96, 0.98, 1.0, 1.0)
+theme_override_styles/normal = SubResource("StyleBoxFlat_chassis_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_chassis_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_chassis_hover")
+text = "APA  ·  OFF"
+
+[node name="ChassisBtn" type="Button" parent="Safe/Chrome/BottomTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.88, 0.92, 0.98, 0.94)

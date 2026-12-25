@@ -24,6 +24,7 @@ public partial class Main : Control
     private static readonly int[] SafeMargins = { 0, 0, 0, 0 };
     private static readonly string[] Gears = { "P", "R", "N", "D" };
     private const string EarlyRvcPath = "res://features/early_rvc/early_rvc.tscn";
+    private const string ServiceCalPath = "res://features/service_cal/service_cal.tscn";
     private const string DiagHudPath = "res://common/diagnostics/diagnostics_hud.tscn";
 
     private Control _stage;
@@ -50,6 +51,7 @@ public partial class Main : Control
     private readonly Dictionary<StringName, Control> _views = new();
     private readonly Dictionary<StringName, Control> _overlays = new();
     private Control _early;
+    private Control _serviceCal;
 
     public override void _Ready()
     {
@@ -133,6 +135,8 @@ public partial class Main : Control
         vs.ModeChanged += OnModeChanged;
         vs.ViewRequested += ShowView;
         vs.HoldChanged += OnHoldChanged;
+        vs.ServiceCalibrationChanged += OnServiceCalibrationChanged;
+        if (vs.ServiceCalibrationOpen) OnServiceCalibrationChanged(true);
         RefreshLayers();
         RefreshSafetyBanner();
     }
@@ -156,10 +160,27 @@ public partial class Main : Control
             vs.ModeChanged -= OnModeChanged;
             vs.ViewRequested -= ShowView;
             vs.HoldChanged -= OnHoldChanged;
+            vs.ServiceCalibrationChanged -= OnServiceCalibrationChanged;
         }
     }
 
     private void OnOpenButtonPressed() => ViewState.Instance.OpenView();
+
+    private void OnServiceCalibrationChanged(bool open)
+    {
+        if (open && _serviceCal == null && ResourceLoader.Exists(ServiceCalPath))
+        {
+            _serviceCal = InstantiateFeature(ServiceCalPath);
+            if (_serviceCal != null)
+            {
+                _serviceCal.ZIndex = 22;
+                AddChild(_serviceCal);
+                if (_safetyBanner != null) MoveChild(_safetyBanner, GetChildCount() - 1);
+            }
+        }
+        if (_serviceCal != null)
+            _serviceCal.Visible = open;
+    }
 
     private void OnCameraFaultChanged(Cam _index, bool _faulted) { RefreshCamHealth(); RefreshSafetyBanner(); }
 
@@ -195,8 +216,11 @@ public partial class Main : Control
 
     public override void _UnhandledKeyInput(InputEvent @event)
     {
-        if (@event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.F12)
-            ViewState.Instance.ToggleDiagnostics();
+        if (@event is InputEventKey key && key.Pressed && !key.Echo)
+        {
+            if (key.Keycode == Key.F12) ViewState.Instance.ToggleDiagnostics();
+            if (key.Keycode == Key.F9) ViewState.Instance.SetServiceCalibrationOpen(!ViewState.Instance.ServiceCalibrationOpen);
+        }
     }
 
     private void RefreshLayers()

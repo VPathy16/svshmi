@@ -366,6 +366,10 @@ export interface DesktopBridge {
     godotBinary?: string;
   }) => Promise<{ code: number; cmdLine: string }>;
   onBuildLog: (listener: (chunk: BuildLogChunk) => void) => () => void;
+  hilStart?: (listenPort?: number) => Promise<{ ok: boolean; boundPort: number; error?: string }>;
+  hilStop?: () => Promise<boolean>;
+  hilSend?: (jsonText: string, targetPort?: number, host?: string) => Promise<{ ok: boolean; bytes: number }>;
+  onHilPacket?: (listener: (jsonText: string) => void) => () => void;
 }
 
 declare global {

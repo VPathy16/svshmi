@@ -1,7 +1,7 @@
 using Godot;
 
 /// <summary>
-/// Draws one camera feed from SignalHub.Instance.Camera (or Dual-Wheel Curb Split View when enabled),
+/// Draws one camera feed from SignalHub.Instance.Camera (plus Curb Dual-Wheel Split &amp; Trailer Hitch Coupling Zoom),
 /// with GLES 3.0 lens dewarp / 180-deg panorama support, smooth cross-dissolve, and high-contrast fault cards.
 /// </summary>
 [GlobalClass]
@@ -57,7 +57,7 @@ public partial class CameraView : Control
         }
     }
 
-    /// <summary>Enables 2D Panorama 180-deg and Curb Dual-Wheel Split View modes from ViewSettings.OpticsMode.</summary>
+    /// <summary>Enables 2D Panorama 180-deg, Curb Dual-Wheel Split, and Trailer Hitch Zoom modes from ViewSettings.OpticsMode.</summary>
     [Export]
     public bool AllowOpticsModes
     {
@@ -97,6 +97,8 @@ public partial class CameraView : Control
 
         SignalHub.Instance.Camera.FeedChanged += OnFeedChanged;
         SignalHub.Instance.Camera.FaultChanged += OnFaultChanged;
+        SignalHub.Instance.Vehicle.SteeringAngleChanged += OnSteeringChanged;
+        CameraCalibration.Changed += QueueRedraw;
         if (ViewState.Instance?.Settings != null)
             ViewState.Instance.Settings.Changed += QueueRedraw;
         Resized += QueueRedraw;
@@ -108,10 +110,18 @@ public partial class CameraView : Control
         {
             SignalHub.Instance.Camera.FeedChanged -= OnFeedChanged;
             SignalHub.Instance.Camera.FaultChanged -= OnFaultChanged;
+            SignalHub.Instance.Vehicle.SteeringAngleChanged -= OnSteeringChanged;
         }
+        CameraCalibration.Changed -= QueueRedraw;
         if (ViewState.Instance?.Settings != null)
             ViewState.Instance.Settings.Changed -= QueueRedraw;
         Resized -= QueueRedraw;
+    }
+
+    private void OnSteeringChanged(float _angle)
+    {
+        if (_allowOpticsModes && (ViewState.Instance?.Settings?.OpticsMode ?? 0) == 3)
+            QueueRedraw();
     }
 
     public override void _Process(double delta)
@@ -129,14 +139,14 @@ public partial class CameraView : Control
     private void OnFeedChanged(Cam index, Texture2D _value)
     {
         int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
-        if (index == _cam || index == _prevCam || (mode == 2 && (index == Cam.Left || index == Cam.Right)))
+        if (index == _cam || index == _prevCam || (mode == 2 && (index == Cam.Left || index == Cam.Right)) || (mode == 3 && index == Cam.Rear))
             QueueRedraw();
     }
 
     private void OnFaultChanged(Cam index, bool _value)
     {
         int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
-        if (index == _cam || (mode == 2 && (index == Cam.Left || index == Cam.Right)))
+        if (index == _cam || (mode == 2 && (index == Cam.Left || index == Cam.Right)) || (mode == 3 && index == Cam.Rear))
             QueueRedraw();
     }
 
@@ -149,6 +159,12 @@ public partial class CameraView : Control
         {
             DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
             DrawCurbSplit(area);
+            return;
+        }
+        if (mode == 3)
+        {
+            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
+            DrawHitchZoom(area);
             return;
         }
 
@@ -174,6 +190,87 @@ public partial class CameraView : Control
                 DrawFeedRegion(prevTex, _prevCam, area, _focus, 1.0f, mode);
         }
         DrawFeedRegion(texture, _cam, area, _focus, _crossFade, mode);
+    }
+
+    private void DrawHitchZoom(Rect2 area)
+    {
+        Material = null;
+        var camera = SignalHub.Instance.Camera;
+        Texture2D tex = camera.GetFeed(Cam.Rear);
+        if (camera.GetFault(Cam.Rear))
+        {
+            DrawFaultCard(area, "Rear hitch camera fault", "Check trailer coupling directly", new Color(0.95f, 0.34f, 0.32f));
+            return;
+        }
+        if (tex == null)
+        {
+            DrawFaultCard(area, "Rear hitch camera waiting", "No video stream", new Color(0.9f, 0.68f, 0.24f));
+            return;
+        }
+
+        Vector2 texSize = tex.GetSize();
+        if (texSize.X <= 0.0f || texSize.Y <= 0.0f) return;
+        float zoom = Mathf.Max(area.Size.X / texSize.X, area.Size.Y / texSize.Y) * 2.35f;
+        Vector2 srcSize = area.Size / zoom;
+        var srcPos = new Vector2(
+            Mathf.Clamp((texSize.X - srcSize.X) * 0.50f, 0.0f, Mathf.Max(0.0f, texSize.X - srcSize.X)),
+            Mathf.Clamp((texSize.Y - srcSize.Y) * 0.92f, 0.0f, Mathf.Max(0.0f, texSize.Y - srcSize.Y)));
+        float level = ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f;
+        DrawTextureRectRegion(tex, area, new Rect2(srcPos, srcSize), new Color(level, level, level, 1.0f));
+
+        float steerNorm = Mathf.Clamp(SignalHub.Instance.Vehicle.SteeringAngle / 540.0f, -1.0f, 1.0f);
+        Vector2 ball = new(area.Size.X * 0.5f, area.Size.Y * 0.84f);
+        Color sapphire = new(0.38f, 0.76f, 1.0f, 0.94f);
+        Color emerald = new(0.20f, 0.92f, 0.60f, 0.92f);
+
+        // Steering-driven hitch coupler docking spine
+        const int segs = 20;
+        Vector2 prev = ball;
+        for (int i = 1; i <= segs; i++)
+        {
+            float t = (float)i / segs;
+            Vector2 pt = new(
+                ball.X + steerNorm * area.Size.X * 0.20f * t * t,
+                Mathf.Lerp(ball.Y, area.Size.Y * 0.26f, t));
+            DrawLine(prev, pt, new Color(0.01f, 0.02f, 0.03f, 0.48f), 6.5f, true);
+            DrawLine(prev, pt, new Color(sapphire.R, sapphire.G, sapphire.B, Mathf.Lerp(0.95f, 0.35f, t)), 2.8f, true);
+            prev = pt;
+        }
+
+        // Precision coupling distance rungs (10 CM Ruby / 25 CM Amber / 50 CM Emerald)
+        (float T, string Tag, Color Col)[] rungs =
+        {
+            (0.22f, "10 CM", new Color(1.0f, 0.28f, 0.30f, 0.94f)),
+            (0.50f, "25 CM", new Color(1.0f, 0.76f, 0.20f, 0.92f)),
+            (0.82f, "50 CM", emerald),
+        };
+        Font font = GetThemeDefaultFont();
+        int fsize = Mathf.Max(11, (int)(area.Size.Y * 0.020f));
+        foreach (var r in rungs)
+        {
+            float cx = ball.X + steerNorm * area.Size.X * 0.20f * r.T * r.T;
+            float cy = Mathf.Lerp(ball.Y, area.Size.Y * 0.26f, r.T);
+            float halfSpan = Mathf.Lerp(56.0f, 34.0f, r.T);
+            DrawLine(new Vector2(cx - halfSpan, cy), new Vector2(cx + halfSpan, cy), new Color(0.01f, 0.02f, 0.03f, 0.50f), 5.0f, true);
+            DrawLine(new Vector2(cx - halfSpan, cy), new Vector2(cx + halfSpan, cy), r.Col, 2.4f, true);
+            DrawString(font, new Vector2(cx + halfSpan + 10.0f, cy + fsize * 0.35f), r.Tag, HorizontalAlignment.Left, -1, fsize, r.Col);
+        }
+
+        // Tow-ball bullseye coupling lock ring
+        DrawArc(ball, 34.0f, 0.0f, Mathf.Tau, 48, new Color(0.01f, 0.02f, 0.03f, 0.55f), 6.0f, true);
+        DrawArc(ball, 34.0f, 0.0f, Mathf.Tau, 48, sapphire, 2.4f, true);
+        DrawArc(ball, 14.0f, 0.0f, Mathf.Tau, 32, emerald, 2.2f, true);
+        DrawCircle(ball, 3.8f, Colors.White);
+        DrawLine(ball + new Vector2(-52.0f, 0.0f), ball + new Vector2(-20.0f, 0.0f), sapphire, 2.0f, true);
+        DrawLine(ball + new Vector2(20.0f, 0.0f), ball + new Vector2(52.0f, 0.0f), sapphire, 2.0f, true);
+
+        const string badge = "TRAILER HITCH  ·  2.4× COUPLING ZOOM";
+        int bSize = Mathf.Max(12, (int)(area.Size.Y * 0.021f));
+        Vector2 dim = font.GetStringSize(badge, HorizontalAlignment.Left, -1, bSize);
+        var pad = new Vector2(12.0f, 6.0f);
+        var bRect = new Rect2(new Vector2(16.0f, 16.0f), dim + pad * 2.0f);
+        DrawStyleBox(_badgeBox, bRect);
+        DrawString(font, bRect.Position + new Vector2(pad.X, pad.Y + bSize * 0.82f), badge, HorizontalAlignment.Left, -1, bSize, new Color(0.92f, 0.96f, 1.0f, 0.96f));
     }
 
     private void DrawCurbSplit(Rect2 area)

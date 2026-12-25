@@ -13,6 +13,7 @@ uniform vec2 cam_lens[4];
 uniform float cam_distortion[4];
 uniform float cam_k2[4];
 uniform float cam_live[4];
+uniform vec3 cam_exposure_gain[4];
 uniform vec2 car_half = vec2(0.95, 2.3);
 uniform vec2 world_half = vec2(3.05, 4.4);
 uniform float brightness = 1.0;
@@ -34,7 +35,8 @@ vec4 tap_ground(sampler2D feed, int cam, vec3 point) {
         return vec4(0.0);
     }
     float view_w = pow(clamp(depth / length(ray), 0.0, 1.0), 1.2);
-    return vec4(texture(feed, plane * vec2(0.5, -0.5) + 0.5).rgb, frame_w * view_w);
+    vec3 gain = dot(cam_exposure_gain[cam], cam_exposure_gain[cam]) > 0.001 ? cam_exposure_gain[cam] : vec3(1.0);
+    return vec4(texture(feed, plane * vec2(0.5, -0.5) + 0.5).rgb * gain, frame_w * view_w);
 }
 
 void fragment() {

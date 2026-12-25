@@ -368,6 +368,9 @@
     if (on('view_2d')) flags.push({ id: 'curb_view', label: 'Curb dual-wheel split view', def: false });
     if (on('view_3d')) flags.push({ id: 'transparent_chassis', label: 'Transparent chassis (3D)', def: false });
     if (anyCamera) flags.push({ id: 'live_bev_stitch', label: 'Live 4-cam top-view stitch', def: false });
+    if (anyCamera) flags.push({ id: 'photometric_balance', label: 'Photometric seam auto-exposure', def: true });
+    if (on('view_2d') || on('view_3d')) flags.push({ id: 'apa_assist', label: 'Auto-Park (APA) bay & trajectory', def: false });
+    if (on('view_2d') || on('view_3d')) flags.push({ id: 'mod_alerts', label: 'Moving Object Detection (MOD)', def: true });
 
     const safety = {
       signalWatchdog: spec.safety.signalWatchdog !== false,
@@ -1004,9 +1007,10 @@ public enum HmiMode
           '            }',
         ),
         h('sensor.ultrasonic_distance') && block(
-          '            if (dict.ContainsKey("uss") && dict["uss"].VariantType == Variant.Type.Array)',
+          '            string ussKey = dict.ContainsKey("uss") ? "uss" : (dict.ContainsKey("ultrasonic") ? "ultrasonic" : string.Empty);',
+          '            if (ussKey.Length > 0 && dict[ussKey].VariantType == Variant.Type.Array)',
           '            {',
-          '                Godot.Collections.Array arr = dict["uss"].AsGodotArray();',
+          '                Godot.Collections.Array arr = dict[ussKey].AsGodotArray();',
           '                int n = Mathf.Min(arr.Count, SensorSignals.UltrasonicDistanceCount);',
           '                for (int i = 0; i < n; i++)',
           '                    hub.Sensor.SetUltrasonicDistance(i, (float)arr[i].AsDouble());',
@@ -1020,6 +1024,13 @@ public enum HmiMode
           '                for (int i = 0; i < n; i++)',
           '                    hub.Body.SetDoorOpen((Door)i, arr[i].AsBool());',
           '            }',
+          '            else',
+          '            {',
+          '                if (dict.ContainsKey("door_fl")) hub.Body.SetDoorOpen(Door.FrontLeft, dict["door_fl"].AsBool());',
+          '                if (dict.ContainsKey("door_fr")) hub.Body.SetDoorOpen(Door.FrontRight, dict["door_fr"].AsBool());',
+          '                if (dict.ContainsKey("door_rl")) hub.Body.SetDoorOpen(Door.RearLeft, dict["door_rl"].AsBool());',
+          '                if (dict.ContainsKey("door_rr")) hub.Body.SetDoorOpen(Door.RearRight, dict["door_rr"].AsBool());',
+          '            }',
         ),
         h('camera.early_rvc') && '            if (dict.ContainsKey("early_rvc")) hub.Camera.EarlyRvc = dict["early_rvc"].AsBool();',
         h('camera.fault') && block(
@@ -1032,8 +1043,36 @@ public enum HmiMode
           '                if (cf.ContainsKey("right")) hub.Camera.SetFault(Cam.Right, cf["right"].AsBool());',
           '            }',
         ),
+        r.anyCamera && block(
+          '            if (dict.ContainsKey("mod_cam"))',
+          '            {',
+          '                int mc = dict["mod_cam"].AsInt32();',
+          '                if (mc >= 0 && mc < 4)',
+          '                {',
+          '                    float md = dict.ContainsKey("mod_dist") ? (float)dict["mod_dist"].AsDouble() : 1.8f;',
+          '                    var box = new Rect2(0.40f, 0.44f, 0.20f, 0.32f);',
+          '                    if (dict.ContainsKey("mod_box") && dict["mod_box"].VariantType == Variant.Type.Array)',
+          '                    {',
+          '                        Godot.Collections.Array mb = dict["mod_box"].AsGodotArray();',
+          '                        if (mb.Count >= 4)',
+          '                            box = new Rect2((float)mb[0].AsDouble(), (float)mb[1].AsDouble(), (float)mb[2].AsDouble(), (float)mb[3].AsDouble());',
+          '                    }',
+          '                    ParkAssistState.SetModDetection(true, (Cam)mc, box, md, "MOD · HAZARD");',
+          '                }',
+          '                else',
+          '                {',
+          '                    ParkAssistState.ClearModDetection();',
+          '                }',
+          '            }',
+          '            if (dict.ContainsKey("apa_bay"))',
+          '                ParkAssistState.SelectBay(dict["apa_bay"].AsInt32());',
+          '            if (dict.ContainsKey("service_cal") && ViewState.Instance != null)',
+          '                ViewState.Instance.SetServiceCalibrationOpen(dict["service_cal"].AsBool());',
+        ),
         (r.hasSettings && r.anyCamera) && '            if (dict.ContainsKey("night_mode") && ViewState.Instance?.Settings != null)',
         (r.hasSettings && r.anyCamera) && '                ViewState.Instance.Settings.NightMode = dict["night_mode"].AsBool();',
+        (r.hasSettings && r.anyCamera) && '            if (dict.ContainsKey("optics_mode") && ViewState.Instance?.Settings != null)',
+        (r.hasSettings && r.anyCamera) && '                ViewState.Instance.Settings.OpticsMode = dict["optics_mode"].AsInt32();',
         '            if (dict.ContainsKey("fault_code"))',
         '                hub.RecordFault(dict["fault_code"].AsString(), dict.ContainsKey("fault_msg") ? dict["fault_msg"].AsString() : "External bus fault");',
       ].filter(Boolean)),
@@ -1152,14 +1191,14 @@ public enum HmiMode
       r.flags.map(toggle),
       r.anyCamera && block(
         '    private int _opticsMode;',
-        '    /// <summary>2D optical lens mode: 0 = Dewarped Normal, 1 = 180-deg Panorama, 2 = Curb Dual-Wheel Split.</summary>',
-        '    [Export(PropertyHint.Range, "0,2,1")]',
+        '    /// <summary>2D optical lens mode: 0 = Dewarped Normal, 1 = 180-deg Panorama, 2 = Curb Dual-Wheel Split, 3 = Trailer Hitch Zoom.</summary>',
+        '    [Export(PropertyHint.Range, "0,3,1")]',
         '    public int OpticsMode',
         '    {',
         '        get => _opticsMode;',
         '        set',
         '        {',
-        '            int clamped = Mathf.Clamp(value, 0, 2);',
+        '            int clamped = Mathf.Clamp(value, 0, 3);',
         '            if (_opticsMode == clamped) return;',
         '            _opticsMode = clamped;',
         hasCurb && '            _curbView = clamped == 2;',
@@ -1261,6 +1300,8 @@ public enum HmiMode
       hold && '    [Signal] public delegate void HoldChangedEventHandler(float remainingSec);',
       diag && '    /// <summary>Toggles the engineering diagnostics HUD.</summary>',
       diag && '    [Signal] public delegate void DiagnosticsToggledEventHandler(bool visible);',
+      r.anyCamera && '    /// <summary>Toggles the on-target EOL 4-point touchscreen camera calibration console.</summary>',
+      r.anyCamera && '    [Signal] public delegate void ServiceCalibrationChangedEventHandler(bool open);',
       '',
       b.closeAboveSpeed && `    public const float CloseSpeedKmh = ${num(b.closeSpeed)}f;`,
       b.closeAboveSpeed && `    public const float ReopenSpeedKmh = ${num(b.reopenSpeed)}f;`,
@@ -1274,6 +1315,7 @@ public enum HmiMode
       '    public string DegradedReason { get; private set; } = string.Empty;',
       hold && '    public float ReverseHoldRemaining { get; private set; }',
       diag && '    public bool DiagnosticsVisible { get; private set; }',
+      r.anyCamera && '    public bool ServiceCalibrationOpen { get; private set; }',
       b.closeAboveSpeed && '    private bool _speedLocked;',
       `    private bool _open = ${b.openOnReverse ? 'false' : 'true'};`,
       '',
@@ -1357,6 +1399,7 @@ public enum HmiMode
       '    public void CloseView()',
       '    {',
       hold && '        CancelHold();',
+      r.anyCamera && '        if (ServiceCalibrationOpen) SetServiceCalibrationOpen(false);',
       '        Open = false;',
       '    }',
       diag && block(
@@ -1365,6 +1408,16 @@ public enum HmiMode
         '    {',
         '        DiagnosticsVisible = !DiagnosticsVisible;',
         '        EmitSignal(SignalName.DiagnosticsToggled, DiagnosticsVisible);',
+        '    }',
+      ),
+      r.anyCamera && block(
+        '',
+        '    public void SetServiceCalibrationOpen(bool open)',
+        '    {',
+        '        if (ServiceCalibrationOpen == open) return;',
+        '        ServiceCalibrationOpen = open;',
+        '        if (open && !_open) OpenView();',
+        '        EmitSignal(SignalName.ServiceCalibrationChanged, open);',
         '    }',
       ),
       hold && block(
@@ -1651,6 +1704,21 @@ public partial class PanelState : Resource
         '        for (int side = 0; side < SensorSignals.CrossTrafficDistanceCount; side++)',
         '            hub.Sensor.SetCrossTrafficDistance(side, (float)Mathf.Snapped(Mathf.Max(1.0, 11.0 + 10.0 * Mathf.Sin(_time * Mathf.Tau / 12.0 + side * 1.6)), 0.5));',
       ),
+      r.anyCamera && block(
+        '        bool modWindow = (_time >= 3.0f && _time < 9.5f) || (_time >= 14.0f && _time < 17.2f);',
+        '        if (modWindow)',
+        '        {',
+        '            Cam modCam = _time < 10.0f ? Cam.Rear : Cam.Front;',
+        '            float phase = _time < 10.0f ? (_time - 3.0f) / 6.5f : (_time - 14.0f) / 3.2f;',
+        '            float ux = Mathf.Lerp(0.18f, 0.66f, phase);',
+        '            float dist = (float)Mathf.Snapped(1.35 + 1.15 * Mathf.Abs(phase - 0.5) * 2.0, 0.1);',
+        '            ParkAssistState.SetModDetection(true, modCam, new Rect2(ux, 0.44f, 0.16f, 0.30f), dist, "MOD · PEDESTRIAN");',
+        '        }',
+        '        else',
+        '        {',
+        '            ParkAssistState.ClearModDetection();',
+        '        }',
+      ),
       '    }',
       '}',
     ));
@@ -1744,6 +1812,7 @@ public partial class AndroidCameraSource : Node
     const c = r.calibration;
     const entry = (cam) => `new CameraCalProfile(${num(cam.height)}f, ${num(cam.pitch)}f, ${num(cam.fov)}f, ${num(cam.outset)}f, ${num(cam.ahead ?? 0)}f, ${num(cam.distortion || 0)}f, ${num(cam.k2 ?? 0)}f, ${num(cam.roll ?? 0)}f, ${num(cam.yawOffset ?? 0)}f, ${num(cam.principalX ?? 0)}f, ${num(cam.principalY ?? 0)}f)`;
     return cs(block(
+      'using System;',
       'using System.Collections.Generic;',
       'using Godot;',
       '',
@@ -1787,11 +1856,14 @@ public partial class AndroidCameraSource : Node
       '        PrincipalX = principalX;',
       '        PrincipalY = principalY;',
       '    }',
+      '',
+      '    public CameraCalProfile Clone() => new(',
+      '        HeightM, PitchDeg, FovDeg, OutsetM, AheadM, K1, K2, RollDeg, YawOffsetDeg, PrincipalX, PrincipalY);',
       '}',
       '',
       '/// <summary>',
-      '/// Per-camera extrinsic and intrinsic calibration loader.',
-      '/// Defaults are baked from the builder spec; optional runtime overrides live at user://camera_calibration.json.',
+      '/// Per-camera extrinsic and intrinsic calibration loader &amp; runtime persistence manager.',
+      '/// Defaults are baked from the builder spec; EOL / dealership overrides persist at user://camera_calibration.json.',
       '/// </summary>',
       'public static class CameraCalibration',
       '{',
@@ -1799,6 +1871,8 @@ public partial class AndroidCameraSource : Node
       '    public const string OverridePath = "user://camera_calibration.json";',
       `    public const bool AllowOverride = ${c.runtimeOverride ? 'true' : 'false'};`,
       `    public const float Aspect = ${num(CAMERA.aspect, 4)}f;`,
+      '',
+      '    public static event Action Changed;',
       '',
       '    private static readonly string[] Keys = { "front", "rear", "left", "right" };',
       '    private static Dictionary<string, CameraCalProfile> _cache;',
@@ -1818,6 +1892,58 @@ public partial class AndroidCameraSource : Node
       '        if (_cache == null) Reload();',
       '        string key = Keys[Mathf.Clamp(cam, 0, 3)];',
       '        return _cache.TryGetValue(key, out var profile) ? profile : Defaults()[key];',
+      '    }',
+      '',
+      '    public static void SetCamera(Cam cam, CameraCalProfile updated)',
+      '    {',
+      '        if (updated == null) return;',
+      '        if (_cache == null) Reload();',
+      '        string key = Keys[Mathf.Clamp((int)cam, 0, 3)];',
+      '        _cache[key] = updated.Clone();',
+      '        Changed?.Invoke();',
+      '    }',
+      '',
+      '    public static Error SaveOverride(string path = OverridePath)',
+      '    {',
+      '        if (_cache == null) Reload();',
+      '        var cams = new Godot.Collections.Dictionary();',
+      '        foreach (string key in Keys)',
+      '        {',
+      '            CameraCalProfile p = _cache[key];',
+      '            cams[key] = new Godot.Collections.Dictionary',
+      '            {',
+      '                ["height_m"] = p.HeightM,',
+      '                ["pitch_deg"] = p.PitchDeg,',
+      '                ["roll_deg"] = p.RollDeg,',
+      '                ["yaw_offset_deg"] = p.YawOffsetDeg,',
+      '                ["fov_deg"] = p.FovDeg,',
+      '                ["outset_m"] = p.OutsetM,',
+      '                ["ahead_m"] = p.AheadM,',
+      '                ["k1"] = p.K1,',
+      '                ["k2"] = p.K2,',
+      '                ["cx"] = p.PrincipalX,',
+      '                ["cy"] = p.PrincipalY,',
+      '            };',
+      '        }',
+      '        var root = new Godot.Collections.Dictionary',
+      '        {',
+      '            ["schema"] = "svs.calibration.v1",',
+      '            ["aspect"] = Aspect,',
+      '            ["cameras"] = cams,',
+      '        };',
+      '        using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);',
+      '        if (file == null) return FileAccess.GetOpenError();',
+      '        file.StoreString(Json.Stringify(root, "  ") + "\\n");',
+      '        Changed?.Invoke();',
+      '        return Error.Ok;',
+      '    }',
+      '',
+      '    public static void ResetOverrides(string path = OverridePath)',
+      '    {',
+      '        if (FileAccess.FileExists(path))',
+      '            DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(path));',
+      '        Reload();',
+      '        Changed?.Invoke();',
       '    }',
       '',
       '    public static void Reload()',
@@ -1866,6 +1992,748 @@ public partial class AndroidCameraSource : Node
       '    }',
       '}',
     ));
+  }
+
+  function homographyCalibratorCs() {
+    return cs(`
+using System;
+using Godot;
+
+/// <summary>Result of a 4-point ground target 6-DoF + Kannala-Brandt calibration solve.</summary>
+public readonly struct CalSolveResult
+{
+    public CameraCalProfile Profile { get; init; }
+    public float RmseNorm { get; init; }
+    public float RmsePx { get; init; }
+    public bool Converged { get; init; }
+}
+
+/// <summary>
+/// On-target EOL factory &amp; dealership 4-point ground target homography / 6-DoF solver.
+/// Solves (PitchDeg, FovDeg, RollDeg, YawOffsetDeg, K1) against four floor-mat target corners.
+/// </summary>
+public static class HomographyCalibrator
+{
+    /// <summary>Canonical 4-corner calibration mat coordinates (X, Z) in car-space metres (Y = 0) ordered clockwise [NL, NR, FR, FL] on screen.</summary>
+    public static Vector2[] DefaultTargetQuadMeters(Cam cam, float carLengthM, float carWidthM)
+    {
+        float halfL = carLengthM * 0.5f;
+        float halfW = carWidthM * 0.5f;
+        return cam switch
+        {
+            Cam.Front => new Vector2[]
+            {
+                new(-0.90f, -(halfL + 0.90f)),
+                new( 0.90f, -(halfL + 0.90f)),
+                new( 0.90f, -(halfL + 2.95f)),
+                new(-0.90f, -(halfL + 2.95f)),
+            },
+            Cam.Rear => new Vector2[]
+            {
+                new( 0.90f, halfL + 0.90f),
+                new(-0.90f, halfL + 0.90f),
+                new(-0.90f, halfL + 2.95f),
+                new( 0.90f, halfL + 2.95f),
+            },
+            Cam.Left => new Vector2[]
+            {
+                new(-(halfW + 0.85f),  0.95f),
+                new(-(halfW + 0.85f), -0.95f),
+                new(-(halfW + 2.75f), -0.95f),
+                new(-(halfW + 2.75f),  0.95f),
+            },
+            _ => new Vector2[]
+            {
+                new(halfW + 0.85f, -0.95f),
+                new(halfW + 0.85f,  0.95f),
+                new(halfW + 2.75f,  0.95f),
+                new(halfW + 2.75f, -0.95f),
+            },
+        };
+    }
+
+    public static Transform3D BuildPose(Cam cam, CameraCalProfile cal, float carLengthM, float carWidthM)
+    {
+        float halfL = carLengthM * 0.5f;
+        float halfW = carWidthM * 0.5f;
+        Vector3 origin = cam switch
+        {
+            Cam.Front => new Vector3(0.0f, cal.HeightM, -halfL - cal.OutsetM),
+            Cam.Rear => new Vector3(0.0f, cal.HeightM, halfL + cal.OutsetM),
+            Cam.Left => new Vector3(-halfW - cal.OutsetM, cal.HeightM, -cal.AheadM),
+            _ => new Vector3(halfW + cal.OutsetM, cal.HeightM, -cal.AheadM),
+        };
+        float baseYaw = cam switch
+        {
+            Cam.Front => 0.0f,
+            Cam.Rear => 180.0f,
+            Cam.Left => 90.0f,
+            _ => -90.0f,
+        };
+        Basis basis = Basis.FromEuler(new Vector3(
+            Mathf.DegToRad(-cal.PitchDeg),
+            Mathf.DegToRad(baseYaw + cal.YawOffsetDeg),
+            Mathf.DegToRad(cal.RollDeg)));
+        return new Transform3D(basis, origin);
+    }
+
+    public static bool TryProjectGroundToUv(
+        Vector2 groundXz,
+        Cam cam,
+        CameraCalProfile cal,
+        float carLengthM,
+        float carWidthM,
+        out Vector2 uv)
+    {
+        Transform3D mount = BuildPose(cam, cal, carLengthM, carWidthM);
+        Vector3 ray = new Vector3(groundXz.X, 0.0f, groundXz.Y) - mount.Origin;
+        Vector3 forward = -mount.Basis.Z;
+        float depth = ray.Dot(forward);
+        if (depth <= 0.05f)
+        {
+            uv = new Vector2(0.5f, 0.5f);
+            return false;
+        }
+        float tanX = Mathf.Tan(Mathf.DegToRad(Mathf.Clamp(cal.FovDeg, 50.0f, 185.0f) * 0.5f));
+        float tanY = tanX / CameraCalibration.Aspect;
+        float px = ray.Dot(mount.Basis.X) / (depth * tanX);
+        float py = ray.Dot(mount.Basis.Y) / (depth * tanY);
+        float r2 = Mathf.Min(px * px + py * py, 2.6f);
+        float radial = 1.0f + cal.K1 * r2 + cal.K2 * r2 * r2;
+        uv = new Vector2(
+            px * radial * 0.5f + 0.5f + cal.PrincipalX * 0.5f,
+            -py * radial * 0.5f + 0.5f + cal.PrincipalY * 0.5f);
+        return true;
+    }
+
+    public static Vector2[] ProjectQuadToUv(Cam cam, CameraCalProfile cal, float carLengthM, float carWidthM)
+    {
+        Vector2[] world = DefaultTargetQuadMeters(cam, carLengthM, carWidthM);
+        var uvs = new Vector2[4];
+        for (int i = 0; i < 4; i++)
+        {
+            if (!TryProjectGroundToUv(world[i], cam, cal, carLengthM, carWidthM, out Vector2 uv))
+                uv = new Vector2(0.5f, 0.5f);
+            uvs[i] = new Vector2(Mathf.Clamp(uv.X, 0.04f, 0.96f), Mathf.Clamp(uv.Y, 0.06f, 0.96f));
+        }
+        return uvs;
+    }
+
+    public static CalSolveResult SolveFromQuad(
+        Cam cam,
+        CameraCalProfile seed,
+        Vector2[] observedUvs,
+        float carLengthM,
+        float carWidthM,
+        int referenceWidthPx = 1280)
+    {
+        if (seed == null || observedUvs == null || observedUvs.Length < 4)
+            throw new ArgumentException("Requires seed profile and 4 observed UV target corners.");
+
+        Vector2[] world = DefaultTargetQuadMeters(cam, carLengthM, carWidthM);
+        CameraCalProfile best = seed.Clone();
+
+        float EvalCost(CameraCalProfile candidate)
+        {
+            float sumSq = 0.0f;
+            for (int i = 0; i < 4; i++)
+            {
+                if (!TryProjectGroundToUv(world[i], cam, candidate, carLengthM, carWidthM, out Vector2 pred))
+                    return 1e6f;
+                Vector2 diff = pred - observedUvs[i];
+                sumSq += diff.LengthSquared();
+            }
+            return sumSq * 0.25f;
+        }
+
+        float bestCost = EvalCost(best);
+        float[] baseSteps = { 4.0f, 6.0f, 2.0f, 2.5f, 0.04f };
+        for (int scaleIdx = 0; scaleIdx < 8; scaleIdx++)
+        {
+            float scale = Mathf.Pow(0.48f, scaleIdx);
+            for (int sweep = 0; sweep < 5; sweep++)
+            {
+                for (int param = 0; param < 5; param++)
+                {
+                    float delta = baseSteps[param] * scale;
+                    bool improved = false;
+                    foreach (float dir in new[] { -1.0f, 1.0f })
+                    {
+                        CameraCalProfile cand = best.Clone();
+                        switch (param)
+                        {
+                            case 0: cand.PitchDeg = Mathf.Clamp(cand.PitchDeg + dir * delta, 2.0f, 65.0f); break;
+                            case 1: cand.FovDeg = Mathf.Clamp(cand.FovDeg + dir * delta, 60.0f, 185.0f); break;
+                            case 2: cand.RollDeg = Mathf.Clamp(cand.RollDeg + dir * delta, -15.0f, 15.0f); break;
+                            case 3: cand.YawOffsetDeg = Mathf.Clamp(cand.YawOffsetDeg + dir * delta, -18.0f, 18.0f); break;
+                            case 4: cand.K1 = Mathf.Clamp(cand.K1 + dir * delta, -0.48f, 0.35f); break;
+                        }
+                        float cost = EvalCost(cand);
+                        if (cost + 1e-9f < bestCost)
+                        {
+                            bestCost = cost;
+                            best = cand;
+                            improved = true;
+                            break;
+                        }
+                    }
+                    if (improved) continue;
+                }
+            }
+        }
+
+        float rmseNorm = Mathf.Sqrt(Mathf.Max(0.0f, bestCost));
+        float rmsePx = rmseNorm * referenceWidthPx;
+        return new CalSolveResult
+        {
+            Profile = best,
+            RmseNorm = rmseNorm,
+            RmsePx = rmsePx,
+            Converged = rmsePx < 6.0f,
+        };
+    }
+}
+`);
+  }
+
+  function photometricBalancerCs() {
+    return cs(`
+using Godot;
+
+/// <summary>
+/// Closed-loop 4-camera photometric seam auto-exposure &amp; white-balance equalizer.
+/// Solves per-camera RGB exposure gains across the four diagonal ground overlap zones
+/// (Front-Left, Front-Right, Rear-Left, Rear-Right) with damped log-space Gauss-Seidel iterations.
+/// </summary>
+public static class PhotometricBalancer
+{
+    public const float MinGain = 0.72f;
+    public const float MaxGain = 1.38f;
+    private static readonly (int CamA, int CamB)[] Pairs = { (0, 2), (0, 3), (1, 2), (1, 3) };
+
+    /// <summary>Pure deterministic solver from measured RGB means in the 4 diagonal overlap zones.</summary>
+    public static void SolveFromOverlapMeans(Vector3[] meansA, Vector3[] meansB, bool[] pairValid, Vector3[] outGains)
+    {
+        if (outGains == null || outGains.Length < 4) return;
+        for (int c = 0; c < 4; c++) outGains[c] = Vector3.One;
+        if (meansA == null || meansB == null || meansA.Length < 4 || meansB.Length < 4) return;
+
+        for (int ch = 0; ch < 3; ch++)
+        {
+            float[] logG = new float[4];
+            for (int iter = 0; iter < 8; iter++)
+            {
+                for (int cam = 0; cam < 4; cam++)
+                {
+                    float sumTarget = 0.0f;
+                    float weight = 0.14f; // Tikhonov regularization toward unity gain
+                    for (int p = 0; p < 4; p++)
+                    {
+                        if (pairValid != null && p < pairValid.Length && !pairValid[p]) continue;
+                        var (a, b) = Pairs[p];
+                        if (a != cam && b != cam) continue;
+                        float ma = Mathf.Max(0.02f, Channel(meansA[p], ch));
+                        float mb = Mathf.Max(0.02f, Channel(meansB[p], ch));
+                        if (a == cam)
+                            sumTarget += logG[b] + Mathf.Log(mb / ma);
+                        else
+                            sumTarget += logG[a] + Mathf.Log(ma / mb);
+                        weight += 1.0f;
+                    }
+                    logG[cam] = sumTarget / weight;
+                }
+                float meanLog = (logG[0] + logG[1] + logG[2] + logG[3]) * 0.25f;
+                for (int cam = 0; cam < 4; cam++) logG[cam] -= meanLog;
+            }
+            for (int cam = 0; cam < 4; cam++)
+            {
+                float g = Mathf.Clamp(Mathf.Exp(logG[cam]), MinGain, MaxGain);
+                outGains[cam] = SetChannel(outGains[cam], ch, g);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Samples the 4 overlap zones from live camera textures (safely guarding GPU ExternalTextures where GetImage() is null)
+    /// and smooths the solved RGB gains into smoothedGains[0..3].
+    /// </summary>
+    public static bool UpdateFromFeeds(
+        Texture2D[] feeds,
+        bool[] live,
+        float carLengthM,
+        float carWidthM,
+        Vector3[] smoothedGains,
+        float lerpFactor = 0.25f)
+    {
+        if (smoothedGains == null || smoothedGains.Length < 4) return false;
+        if (feeds == null || feeds.Length < 4) return false;
+
+        var images = new Image[4];
+        for (int i = 0; i < 4; i++)
+        {
+            if (live != null && i < live.Length && !live[i]) continue;
+            Texture2D tex = feeds[i];
+            if (tex == null) continue;
+            Image img = tex.GetImage();
+            if (img != null && !img.IsEmpty())
+                images[i] = img;
+        }
+
+        Vector2[] zones =
+        {
+            new(-carWidthM * 0.68f, -carLengthM * 0.62f),
+            new( carWidthM * 0.68f, -carLengthM * 0.62f),
+            new(-carWidthM * 0.68f,  carLengthM * 0.62f),
+            new( carWidthM * 0.68f,  carLengthM * 0.62f),
+        };
+
+        var meansA = new Vector3[4];
+        var meansB = new Vector3[4];
+        var valid = new bool[4];
+        bool anyPair = false;
+
+        for (int p = 0; p < 4; p++)
+        {
+            var (ca, cb) = Pairs[p];
+            if (images[ca] == null || images[cb] == null) continue;
+            if (!SampleGroundPatch(images[ca], (Cam)ca, zones[p], carLengthM, carWidthM, out Vector3 ma)) continue;
+            if (!SampleGroundPatch(images[cb], (Cam)cb, zones[p], carLengthM, carWidthM, out Vector3 mb)) continue;
+            meansA[p] = ma;
+            meansB[p] = mb;
+            valid[p] = true;
+            anyPair = true;
+        }
+
+        if (!anyPair) return false;
+        var solved = new Vector3[4];
+        SolveFromOverlapMeans(meansA, meansB, valid, solved);
+        float t = Mathf.Clamp(lerpFactor, 0.01f, 1.0f);
+        for (int i = 0; i < 4; i++)
+            smoothedGains[i] = smoothedGains[i].Lerp(solved[i], t);
+        return true;
+    }
+
+    private static bool SampleGroundPatch(Image img, Cam cam, Vector2 groundXz, float carLengthM, float carWidthM, out Vector3 rgb)
+    {
+        CameraCalProfile cal = CameraCalibration.GetCamera(cam);
+        if (!HomographyCalibrator.TryProjectGroundToUv(groundXz, cam, cal, carLengthM, carWidthM, out Vector2 uv))
+        {
+            rgb = Vector3.One * 0.5f;
+            return false;
+        }
+        int w = img.GetWidth();
+        int h = img.GetHeight();
+        if (w < 4 || h < 4)
+        {
+            rgb = Vector3.One * 0.5f;
+            return false;
+        }
+        int cx = Mathf.Clamp(Mathf.RoundToInt(uv.X * (w - 1)), 1, w - 2);
+        int cy = Mathf.Clamp(Mathf.RoundToInt(uv.Y * (h - 1)), 1, h - 2);
+        Vector3 acc = Vector3.Zero;
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                Color c = img.GetPixel(cx + dx, cy + dy);
+                acc += new Vector3(c.R, c.G, c.B);
+            }
+        }
+        rgb = acc / 9.0f;
+        return true;
+    }
+
+    private static float Channel(Vector3 v, int ch) => ch == 0 ? v.X : (ch == 1 ? v.Y : v.Z);
+
+    private static Vector3 SetChannel(Vector3 v, int ch, float val) =>
+        ch == 0 ? new Vector3(val, v.Y, v.Z) : (ch == 1 ? new Vector3(v.X, val, v.Z) : new Vector3(v.X, v.Y, val));
+}
+`);
+  }
+
+  function clearSightMemoryCs() {
+    return cs(`
+using System;
+using Godot;
+
+/// <summary>
+/// True temporal ClearSight Transparent Chassis underbody ground-history memory (100% GLES 3.0 compatible).
+/// Maintains a zero-GC 128x256 RGBA8 double-buffered ground texture under the vehicle footprint,
+/// advecting and rotating historical road pixels by wheel-speed &amp; steering yaw odometry while
+/// sampling newly uncovered leading-edge asphalt from the live Front or Rear camera.
+/// </summary>
+public sealed class ClearSightMemory
+{
+    public const int Width = 128;
+    public const int Height = 256;
+
+    public ImageTexture Texture { get; private set; }
+    public bool IsSeeded { get; private set; }
+    public int AdvectedSteps { get; private set; }
+
+    private byte[] _bufA = new byte[Width * Height * 4];
+    private byte[] _bufB = new byte[Width * Height * 4];
+
+    public void EnsureInitialized()
+    {
+        if (Texture != null) return;
+        FillNeutralAsphalt(_bufA);
+        Image img = Image.CreateFromData(Width, Height, false, Image.Format.Rgba8, _bufA);
+        Texture = ImageTexture.CreateFromImage(img);
+    }
+
+    public void SeedFromCameras(
+        Texture2D frontFeed,
+        Texture2D rearFeed,
+        float carLengthM,
+        float carWidthM,
+        Vector3 frontGain,
+        Vector3 rearGain)
+    {
+        EnsureInitialized();
+        Image frontImg = SafeGetImage(frontFeed);
+        Image rearImg = SafeGetImage(rearFeed);
+        Vector2 halfExt = new(carWidthM * 0.5f * 1.12f, carLengthM * 0.5f * 1.07f);
+        float frontProbeZ = -(carLengthM * 0.5f + 0.55f);
+        float rearProbeZ = carLengthM * 0.5f + 0.55f;
+
+        for (int iy = 0; iy < Height; iy++)
+        {
+            float v = (iy + 0.5f) / Height;
+            float z = (v - 0.5f) * 2.0f * halfExt.Y;
+            bool useFront = z <= 0.0f || rearImg == null;
+            Image src = useFront ? frontImg : rearImg;
+            Cam cam = useFront ? Cam.Front : Cam.Rear;
+            Vector3 gain = useFront ? frontGain : rearGain;
+            float sampleZ = useFront
+                ? frontProbeZ - Mathf.Abs(z) * 0.35f
+                : rearProbeZ + Mathf.Abs(z) * 0.35f;
+
+            for (int ix = 0; ix < Width; ix++)
+            {
+                float u = (ix + 0.5f) / Width;
+                float x = (u - 0.5f) * 2.0f * halfExt.X;
+                int dst = (iy * Width + ix) * 4;
+                if (src != null && TrySampleCameraGround(src, cam, new Vector2(x * 0.92f, sampleZ), carLengthM, carWidthM, gain, out Color col))
+                {
+                    WriteRgba(_bufA, dst, col);
+                }
+                else
+                {
+                    byte baseVal = (byte)Mathf.Clamp(34 + ((ix * 7 + iy * 13) % 11), 24, 54);
+                    _bufA[dst + 0] = baseVal;
+                    _bufA[dst + 1] = (byte)(baseVal + 2);
+                    _bufA[dst + 2] = (byte)(baseVal + 6);
+                    _bufA[dst + 3] = 255;
+                }
+            }
+        }
+
+        IsSeeded = true;
+        Upload();
+    }
+
+    public void StepOdometry(
+        float deltaForwardM,
+        float deltaYawRad,
+        Texture2D leadFeed,
+        bool reversing,
+        float carLengthM,
+        float carWidthM,
+        Vector3 leadGain)
+    {
+        EnsureInitialized();
+        if (!IsSeeded)
+            SeedFromCameras(reversing ? null : leadFeed, reversing ? leadFeed : null, carLengthM, carWidthM, leadGain, leadGain);
+        if (Mathf.Abs(deltaForwardM) < 1e-4f && Mathf.Abs(deltaYawRad) < 1e-4f)
+            return;
+
+        Image leadImg = SafeGetImage(leadFeed);
+        Cam leadCam = reversing ? Cam.Rear : Cam.Front;
+        Vector2 halfExt = new(carWidthM * 0.5f * 1.12f, carLengthM * 0.5f * 1.07f);
+        float c = Mathf.Cos(deltaYawRad);
+        float s = Mathf.Sin(deltaYawRad);
+        float leadEdgeZ = reversing ? (carLengthM * 0.5f + 0.50f) : -(carLengthM * 0.5f + 0.50f);
+
+        for (int iy = 0; iy < Height; iy++)
+        {
+            float v = (iy + 0.5f) / Height;
+            float z = (v - 0.5f) * 2.0f * halfExt.Y;
+            for (int ix = 0; ix < Width; ix++)
+            {
+                float u = (ix + 0.5f) / Width;
+                float x = (u - 0.5f) * 2.0f * halfExt.X;
+
+                // Previous car-local coordinate of the ground patch currently at (x, z)
+                float prevX = x * c + z * s;
+                float prevZ = -x * s + z * c - deltaForwardM;
+                float pu = prevX / (2.0f * halfExt.X) + 0.5f;
+                float pv = prevZ / (2.0f * halfExt.Y) + 0.5f;
+                int dst = (iy * Width + ix) * 4;
+
+                if (pu >= 0.0f && pu <= 1.0f && pv >= 0.0f && pv <= 1.0f)
+                {
+                    BilinearCopy(_bufA, pu, pv, _bufB, dst);
+                }
+                else
+                {
+                    float probeZ = reversing ? Mathf.Max(prevZ, leadEdgeZ) : Mathf.Min(prevZ, leadEdgeZ);
+                    if (leadImg != null && TrySampleCameraGround(leadImg, leadCam, new Vector2(prevX * 0.94f, probeZ), carLengthM, carWidthM, leadGain, out Color col))
+                    {
+                        WriteRgba(_bufB, dst, col);
+                    }
+                    else
+                    {
+                        float cu = Mathf.Clamp(pu, 0.0f, 1.0f);
+                        float cv = Mathf.Clamp(pv, 0.0f, 1.0f);
+                        BilinearCopy(_bufA, cu, cv, _bufB, dst);
+                    }
+                }
+            }
+        }
+
+        (_bufA, _bufB) = (_bufB, _bufA);
+        AdvectedSteps++;
+        Upload();
+    }
+
+    public Color PeekNormalized(float u, float v)
+    {
+        int ix = Mathf.Clamp(Mathf.RoundToInt(u * (Width - 1)), 0, Width - 1);
+        int iy = Mathf.Clamp(Mathf.RoundToInt(v * (Height - 1)), 0, Height - 1);
+        int idx = (iy * Width + ix) * 4;
+        return new Color(_bufA[idx] / 255.0f, _bufA[idx + 1] / 255.0f, _bufA[idx + 2] / 255.0f, 1.0f);
+    }
+
+    private void Upload()
+    {
+        Image updated = Image.CreateFromData(Width, Height, false, Image.Format.Rgba8, _bufA);
+        Texture.Update(updated);
+    }
+
+    private static Image SafeGetImage(Texture2D tex)
+    {
+        if (tex == null) return null;
+        Image img = tex.GetImage();
+        return (img != null && !img.IsEmpty()) ? img : null;
+    }
+
+    private static bool TrySampleCameraGround(
+        Image img,
+        Cam cam,
+        Vector2 groundXz,
+        float carLengthM,
+        float carWidthM,
+        Vector3 gain,
+        out Color color)
+    {
+        CameraCalProfile cal = CameraCalibration.GetCamera(cam);
+        if (!HomographyCalibrator.TryProjectGroundToUv(groundXz, cam, cal, carLengthM, carWidthM, out Vector2 uv))
+        {
+            color = Colors.Black;
+            return false;
+        }
+        int w = img.GetWidth();
+        int h = img.GetHeight();
+        int px = Mathf.Clamp(Mathf.RoundToInt(uv.X * (w - 1)), 0, w - 1);
+        int py = Mathf.Clamp(Mathf.RoundToInt(uv.Y * (h - 1)), 0, h - 1);
+        Color raw = img.GetPixel(px, py);
+        color = new Color(
+            Mathf.Clamp(raw.R * gain.X, 0.0f, 1.0f),
+            Mathf.Clamp(raw.G * gain.Y, 0.0f, 1.0f),
+            Mathf.Clamp(raw.B * gain.Z, 0.0f, 1.0f),
+            1.0f);
+        return true;
+    }
+
+    private static void BilinearCopy(byte[] src, float u, float v, byte[] dst, int dstOffset)
+    {
+        float fx = Mathf.Clamp(u * (Width - 1), 0.0f, Width - 1.001f);
+        float fy = Mathf.Clamp(v * (Height - 1), 0.0f, Height - 1.001f);
+        int x0 = (int)fx;
+        int y0 = (int)fy;
+        int x1 = Math.Min(x0 + 1, Width - 1);
+        int y1 = Math.Min(y0 + 1, Height - 1);
+        float tx = fx - x0;
+        float ty = fy - y0;
+
+        int i00 = (y0 * Width + x0) * 4;
+        int i10 = (y0 * Width + x1) * 4;
+        int i01 = (y1 * Width + x0) * 4;
+        int i11 = (y1 * Width + x1) * 4;
+
+        for (int c = 0; c < 3; c++)
+        {
+            float top = Mathf.Lerp(src[i00 + c], src[i10 + c], tx);
+            float bot = Mathf.Lerp(src[i01 + c], src[i11 + c], tx);
+            dst[dstOffset + c] = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(top, bot, ty)), 0, 255);
+        }
+        dst[dstOffset + 3] = 255;
+    }
+
+    private static void WriteRgba(byte[] buf, int idx, Color c)
+    {
+        buf[idx + 0] = (byte)Mathf.Clamp(Mathf.RoundToInt(c.R * 255.0f), 0, 255);
+        buf[idx + 1] = (byte)Mathf.Clamp(Mathf.RoundToInt(c.G * 255.0f), 0, 255);
+        buf[idx + 2] = (byte)Mathf.Clamp(Mathf.RoundToInt(c.B * 255.0f), 0, 255);
+        buf[idx + 3] = 255;
+    }
+
+    private static void FillNeutralAsphalt(byte[] buf)
+    {
+        for (int i = 0; i < buf.Length; i += 4)
+        {
+            buf[i + 0] = 32;
+            buf[i + 1] = 35;
+            buf[i + 2] = 42;
+            buf[i + 3] = 255;
+        }
+    }
+}
+`);
+  }
+
+  function parkAssistModelCs() {
+    return cs(`
+using System;
+using Godot;
+
+/// <summary>Candidate Automated Parking Assist (APA) slot in car-space metres (X right, Y rearwards +Z).</summary>
+public readonly struct ApaBaySlot
+{
+    public int Id { get; }
+    public string Code { get; }
+    public Vector2 CenterM { get; }
+    public Vector2 SizeM { get; }
+    public bool Occupied { get; }
+
+    public ApaBaySlot(int id, string code, Vector2 centerM, Vector2 sizeM, bool occupied = false)
+    {
+        Id = id;
+        Code = code;
+        CenterM = centerM;
+        SizeM = sizeM;
+        Occupied = occupied;
+    }
+}
+
+/// <summary>Moving Object Detection (MOD) active target bounding box &amp; ground range.</summary>
+public readonly struct ModDetection
+{
+    public bool Active { get; init; }
+    public Cam Camera { get; init; }
+    public Rect2 UvRect { get; init; }
+    public float DistanceM { get; init; }
+    public string Label { get; init; }
+}
+
+/// <summary>
+/// Shared Auto-Park (APA) touch bay selection, cubic Hermite S-curve docking planner,
+/// and Moving Object Detection (MOD) state shared across 2D, 3D, and 360° Top View.
+/// </summary>
+public static class ParkAssistState
+{
+    public static event Action Changed;
+
+    private static readonly ApaBaySlot[] Bays =
+    {
+        new(0, "P1", new Vector2(-2.02f, 1.15f), new Vector2(1.74f, 4.05f), false),
+        new(1, "P2", new Vector2( 2.02f, 1.15f), new Vector2(1.74f, 4.05f), false),
+    };
+
+    public static int SelectedBayIndex { get; private set; } = 1;
+    public static ModDetection CurrentMod { get; private set; }
+
+    public static ApaBaySlot[] GetBays() => Bays;
+
+    public static ApaBaySlot GetSelectedBay() => Bays[Mathf.Clamp(SelectedBayIndex, 0, Bays.Length - 1)];
+
+    public static void SelectBay(int index)
+    {
+        int clamped = Mathf.Clamp(index, 0, Bays.Length - 1);
+        if (SelectedBayIndex == clamped) return;
+        SelectedBayIndex = clamped;
+        Changed?.Invoke();
+    }
+
+    public static int HitTestBay(Vector2 carSpaceMeters)
+    {
+        for (int i = 0; i < Bays.Length; i++)
+        {
+            ApaBaySlot bay = Bays[i];
+            if (bay.Occupied) continue;
+            Vector2 half = bay.SizeM * 0.56f;
+            if (Mathf.Abs(carSpaceMeters.X - bay.CenterM.X) <= half.X &&
+                Mathf.Abs(carSpaceMeters.Y - bay.CenterM.Y) <= half.Y)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>Samples a C1-continuous cubic Hermite S-curve docking path from rear bumper center into the selected bay.</summary>
+    public static void SampleDockingCurve(float startZ, Vector2 targetCenterM, Vector2[] outPoints)
+    {
+        if (outPoints == null || outPoints.Length < 2) return;
+        var p0 = new Vector2(0.0f, startZ);
+        var p1 = new Vector2(targetCenterM.X, targetCenterM.Y + 0.35f);
+        float spanZ = Mathf.Max(1.2f, Mathf.Abs(p1.Y - p0.Y) + 1.15f);
+        var m0 = new Vector2(0.0f, spanZ * 0.85f);
+        var m1 = new Vector2(0.0f, spanZ * 0.85f);
+
+        int last = outPoints.Length - 1;
+        for (int i = 0; i <= last; i++)
+        {
+            float t = (float)i / last;
+            float t2 = t * t;
+            float t3 = t2 * t;
+            float h00 = 2.0f * t3 - 3.0f * t2 + 1.0f;
+            float h10 = t3 - 2.0f * t2 + t;
+            float h01 = -2.0f * t3 + 3.0f * t2;
+            float h11 = t3 - t2;
+            outPoints[i] = h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1;
+        }
+    }
+
+    public static void SetModDetection(bool active, Cam cam, Rect2 uvRect, float distanceM, string label = "MOD · OBJECT")
+    {
+        var clampedRect = new Rect2(
+            Mathf.Clamp(uvRect.Position.X, 0.02f, 0.90f),
+            Mathf.Clamp(uvRect.Position.Y, 0.04f, 0.90f),
+            Mathf.Clamp(uvRect.Size.X, 0.06f, 0.65f),
+            Mathf.Clamp(uvRect.Size.Y, 0.06f, 0.65f));
+        float clampedDist = Mathf.Clamp(distanceM, 0.2f, 15.0f);
+        bool changed = CurrentMod.Active != active
+            || CurrentMod.Camera != cam
+            || !Mathf.IsEqualApprox(CurrentMod.DistanceM, clampedDist)
+            || !CurrentMod.UvRect.IsEqualApprox(clampedRect);
+        CurrentMod = new ModDetection
+        {
+            Active = active,
+            Camera = cam,
+            UvRect = clampedRect,
+            DistanceM = clampedDist,
+            Label = string.IsNullOrWhiteSpace(label) ? "MOD · OBJECT" : label,
+        };
+        if (changed) Changed?.Invoke();
+    }
+
+    public static void ClearModDetection()
+    {
+        if (!CurrentMod.Active) return;
+        CurrentMod = default;
+        Changed?.Invoke();
+    }
+
+    public static void Reset()
+    {
+        SelectedBayIndex = 1;
+        CurrentMod = default;
+        Changed?.Invoke();
+    }
+}
+`);
   }
 
   function cameraPipeline(r) {
@@ -2265,8 +3133,9 @@ SVS_API uint32_t svs_get_gl_texture_id(int32_t cam_id);
  *
  * Companion to PlatformBridge.cs (127.0.0.1:45770). Any C++ Android VHAL service,
  * vsomeip / CommonAPI client, or Linux SocketCAN decoder can #include this header
- * and stream live vehicle speed, gear, steering angle, turn indicators, and 12-ch
- * ultrasonic distances into the Godot Surround View HMI with zero external deps.
+ * and stream live vehicle speed, gear, steering angle, turn indicators, doors,
+ * 12-ch ultrasonic distances, and Moving Object Detection (MOD) boxes into the
+ * Godot Surround View HMI with zero external dependencies.
  */
 
 #include <array>
@@ -2285,6 +3154,21 @@ SVS_API uint32_t svs_get_gl_texture_id(int32_t cam_id);
 #endif
 
 namespace svs {
+
+struct VehicleTelemetryState {
+    float speed_kmh = 0.0f;
+    char gear_char = 'P';
+    float steer_deg = 0.0f;
+    std::string turn = "OFF";
+    bool has_doors = false;
+    std::array<bool, 4> doors_open{{false, false, false, false}};
+    bool has_ultrasonic = false;
+    std::array<float, 12> ultrasonic_m{{2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f, 2.5f}};
+    bool has_mod = false;
+    int mod_cam = 1;
+    std::array<float, 4> mod_box{{0.38f, 0.42f, 0.24f, 0.36f}};
+    float mod_dist_m = 1.8f;
+};
 
 class VehicleBusUdpPublisher {
 public:
@@ -2330,6 +3214,53 @@ public:
         return std::string(buf);
     }
 
+    static std::string format_full_json(const VehicleTelemetryState& st) {
+        std::string out;
+        out.reserve(512);
+        char head[256];
+        std::snprintf(
+            head,
+            sizeof(head),
+            "{\\"speed\\":%.2f,\\"gear\\":\\"%c\\",\\"steer\\":%.2f,\\"turn\\":\\"%s\\"",
+            static_cast<double>(st.speed_kmh),
+            st.gear_char,
+            static_cast<double>(st.steer_deg),
+            st.turn.empty() ? "OFF" : st.turn.c_str()
+        );
+        out += head;
+        if (st.has_doors) {
+            out += ",\\"door_fl\\":";
+            out += st.doors_open[0] ? "true" : "false";
+        }
+        if (st.has_ultrasonic) {
+            out += ",\\"ultrasonic\\":[";
+            char num[24];
+            for (size_t i = 0; i < st.ultrasonic_m.size(); ++i) {
+                if (i > 0) out += ',';
+                std::snprintf(num, sizeof(num), "%.2f", static_cast<double>(st.ultrasonic_m[i]));
+                out += num;
+            }
+            out += ']';
+        }
+        if (st.has_mod) {
+            char modBuf[160];
+            std::snprintf(
+                modBuf,
+                sizeof(modBuf),
+                ",\\"mod_cam\\":%d,\\"mod_dist\\":%.2f,\\"mod_box\\":[%.3f,%.3f,%.3f,%.3f]",
+                st.mod_cam,
+                static_cast<double>(st.mod_dist_m),
+                static_cast<double>(st.mod_box[0]),
+                static_cast<double>(st.mod_box[1]),
+                static_cast<double>(st.mod_box[2]),
+                static_cast<double>(st.mod_box[3])
+            );
+            out += modBuf;
+        }
+        out += '}';
+        return out;
+    }
+
     bool publish_json(const std::string& payload) {
         if (_sock < 0 && !open_socket()) return false;
         sockaddr_in addr{};
@@ -2351,12 +3282,955 @@ public:
         return publish_json(format_json(speed_kmh, gear_char, steer_deg, turn));
     }
 
+    bool publish_telemetry(const VehicleTelemetryState& st) {
+        return publish_json(format_full_json(st));
+    }
+
 private:
     uint16_t _port = 45770;
     int _sock = -1;
 };
 
 } // namespace svs
+`;
+  }
+
+  function hwbufferV4l2Header(r) {
+    return `#pragma once
+/**
+ * svs_v4l2_capture.h — Zero-Copy Linux V4L2 VIDIOC_EXPBUF (DMA-BUF) Camera Driver
+ * Generated by SVS HMI Studio ${VERSION} for ${r.name}
+ *
+ * Captures live MIPI CSI-2 / GMSL2 / UVC frames from /dev/videoN, exports kernel
+ * DMA-BUF descriptors via VIDIOC_EXPBUF (with automatic mmap CPU fallback for
+ * non-DMABUF USB webcams), and pushes them into svs::CameraBufferHub.
+ */
+
+#include "svs_camera_buffer_api.h"
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace svs {
+
+struct V4l2CaptureConfig {
+    std::string device_path = "/dev/video0";
+    CameraId camera = CameraId::Front;
+    uint32_t width = ${r.hwbuffer.frameWidth}U;
+    uint32_t height = ${r.hwbuffer.frameHeight}U;
+    uint32_t fps = ${r.hwbuffer.targetFps}U;
+    PixelFormat format = PixelFormat::${r.hwbuffer.pixelFormat};
+    uint32_t ring_buffers = 4U;
+    bool prefer_dmabuf_expbuf = true;
+};
+
+struct V4l2DeviceProbe {
+    bool accessible = false;
+    bool supports_video_capture = false;
+    bool supports_streaming = false;
+    std::string driver_name;
+    std::string card_name;
+    std::string error;
+};
+
+SVS_API uint32_t v4l2_fourcc_for_format(PixelFormat fmt) noexcept;
+SVS_API uint32_t drm_fourcc_for_format(PixelFormat fmt) noexcept;
+SVS_API PixelFormat pixel_format_from_v4l2_fourcc(uint32_t fourcc) noexcept;
+
+class SVS_API V4l2DmaBufCapture {
+public:
+    V4l2DmaBufCapture();
+    ~V4l2DmaBufCapture();
+
+    V4l2DmaBufCapture(const V4l2DmaBufCapture&) = delete;
+    V4l2DmaBufCapture& operator=(const V4l2DmaBufCapture&) = delete;
+
+    static V4l2DeviceProbe probe_device(const std::string& device_path);
+
+    bool start(const V4l2CaptureConfig& cfg);
+    void stop();
+
+    bool is_running() const noexcept;
+    bool using_zero_copy_dmabuf() const noexcept;
+    uint64_t frames_captured() const noexcept;
+    std::string last_error() const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> _impl;
+};
+
+} // namespace svs
+`;
+  }
+
+  function hwbufferV4l2Cpp() {
+    return `#include "svs_v4l2_capture.h"
+
+#include <cstring>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+#if defined(__linux__)
+  #include <cerrno>
+  #include <ctime>
+  #include <fcntl.h>
+  #include <linux/videodev2.h>
+  #include <poll.h>
+  #include <sys/ioctl.h>
+  #include <sys/mman.h>
+  #include <unistd.h>
+#endif
+
+namespace svs {
+
+namespace {
+constexpr uint32_t make_fourcc(char a, char b, char c, char d) noexcept {
+    return static_cast<uint32_t>(static_cast<uint8_t>(a)) |
+           (static_cast<uint32_t>(static_cast<uint8_t>(b)) << 8U) |
+           (static_cast<uint32_t>(static_cast<uint8_t>(c)) << 16U) |
+           (static_cast<uint32_t>(static_cast<uint8_t>(d)) << 24U);
+}
+
+#if defined(__linux__)
+int xioctl(int fd, unsigned long request, void* arg) noexcept {
+    int r = 0;
+    do {
+        r = ::ioctl(fd, request, arg);
+    } while (r == -1 && errno == EINTR);
+    return r;
+}
+#endif
+} // namespace
+
+uint32_t v4l2_fourcc_for_format(PixelFormat fmt) noexcept {
+    switch (fmt) {
+        case PixelFormat::NV12: return make_fourcc('N', 'V', '1', '2');
+        case PixelFormat::YUYV: return make_fourcc('Y', 'U', 'Y', 'V');
+        case PixelFormat::RGB888: return make_fourcc('R', 'G', 'B', '3');
+        case PixelFormat::RGBX8888: return make_fourcc('X', 'B', '2', '4');
+        case PixelFormat::RGBA8888:
+        default: return make_fourcc('A', 'B', '2', '4');
+    }
+}
+
+uint32_t drm_fourcc_for_format(PixelFormat fmt) noexcept {
+    switch (fmt) {
+        case PixelFormat::NV12: return make_fourcc('N', 'V', '1', '2');
+        case PixelFormat::YUYV: return make_fourcc('Y', 'U', 'Y', 'V');
+        case PixelFormat::RGB888: return make_fourcc('R', 'G', '2', '4');
+        case PixelFormat::RGBX8888: return make_fourcc('X', 'B', '2', '4');
+        case PixelFormat::RGBA8888:
+        default: return make_fourcc('A', 'B', '2', '4');
+    }
+}
+
+PixelFormat pixel_format_from_v4l2_fourcc(uint32_t fourcc) noexcept {
+    if (fourcc == make_fourcc('N', 'V', '1', '2')) return PixelFormat::NV12;
+    if (fourcc == make_fourcc('Y', 'U', 'Y', 'V')) return PixelFormat::YUYV;
+    if (fourcc == make_fourcc('R', 'G', 'B', '3')) return PixelFormat::RGB888;
+    if (fourcc == make_fourcc('X', 'B', '2', '4') || fourcc == make_fourcc('B', 'G', 'R', '4')) return PixelFormat::RGBX8888;
+    return PixelFormat::RGBA8888;
+}
+
+struct V4l2DmaBufCapture::Impl {
+    struct RingSlot {
+        void* mmap_ptr = nullptr;
+        size_t length = 0U;
+        int exp_dmabuf_fd = -1;
+    };
+
+    int fd = -1;
+    V4l2CaptureConfig cfg;
+    uint32_t negotiated_stride = 0U;
+    uint32_t negotiated_drm_fourcc = 0U;
+    PixelFormat negotiated_format = PixelFormat::NV12;
+    std::vector<RingSlot> ring;
+    std::atomic<bool> running{false};
+    std::atomic<bool> zero_copy_dmabuf{false};
+    std::atomic<uint64_t> captured{0ULL};
+    mutable std::mutex err_mutex;
+    std::string error;
+    std::thread worker;
+
+    void set_error(const std::string& msg) {
+        std::lock_guard<std::mutex> lock(err_mutex);
+        error = msg;
+    }
+
+    void cleanup_device() {
+#if defined(__linux__)
+        if (fd >= 0) {
+            v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            (void)xioctl(fd, VIDIOC_STREAMOFF, &type);
+        }
+        for (auto& slot : ring) {
+            if (slot.exp_dmabuf_fd >= 0) {
+                ::close(slot.exp_dmabuf_fd);
+                slot.exp_dmabuf_fd = -1;
+            }
+            if (slot.mmap_ptr != nullptr && slot.mmap_ptr != MAP_FAILED && slot.length > 0U) {
+                ::munmap(slot.mmap_ptr, slot.length);
+                slot.mmap_ptr = nullptr;
+            }
+        }
+        ring.clear();
+        if (fd >= 0) {
+            ::close(fd);
+            fd = -1;
+        }
+#endif
+    }
+};
+
+V4l2DmaBufCapture::V4l2DmaBufCapture() : _impl(std::make_unique<Impl>()) {}
+
+V4l2DmaBufCapture::~V4l2DmaBufCapture() {
+    stop();
+}
+
+V4l2DeviceProbe V4l2DmaBufCapture::probe_device(const std::string& device_path) {
+    V4l2DeviceProbe out;
+#if defined(__linux__)
+    if (device_path.empty()) {
+        out.error = "Empty V4L2 device path";
+        return out;
+    }
+    const int fd = ::open(device_path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        out.error = std::strerror(errno);
+        return out;
+    }
+    out.accessible = true;
+    v4l2_capability cap{};
+    if (xioctl(fd, VIDIOC_QUERYCAP, &cap) == 0) {
+        const uint32_t caps = (cap.capabilities & V4L2_CAP_DEVICE_CAPS) != 0U ? cap.device_caps : cap.capabilities;
+        out.supports_video_capture = (caps & V4L2_CAP_VIDEO_CAPTURE) != 0U;
+        out.supports_streaming = (caps & V4L2_CAP_STREAMING) != 0U;
+        out.driver_name = reinterpret_cast<const char*>(cap.driver);
+        out.card_name = reinterpret_cast<const char*>(cap.card);
+    } else {
+        out.error = std::strerror(errno);
+    }
+    ::close(fd);
+#else
+    (void)device_path;
+    out.error = "V4L2 supported on Linux targets only";
+#endif
+    return out;
+}
+
+bool V4l2DmaBufCapture::start(const V4l2CaptureConfig& cfg) {
+    stop();
+#if defined(__linux__)
+    if (cfg.device_path.empty() || cfg.width < 2U || cfg.height < 2U) {
+        _impl->set_error("Invalid V4L2 capture configuration");
+        return false;
+    }
+    const int fd = ::open(cfg.device_path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        _impl->set_error(std::string("open(") + cfg.device_path + ") failed: " + std::strerror(errno));
+        CameraBufferHub::instance().set_camera_fault(cfg.camera, true, "V4L2 device open failed");
+        return false;
+    }
+    _impl->fd = fd;
+    _impl->cfg = cfg;
+
+    v4l2_format fmt{};
+    fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    fmt.fmt.pix.width = cfg.width;
+    fmt.fmt.pix.height = cfg.height;
+    fmt.fmt.pix.pixelformat = v4l2_fourcc_for_format(cfg.format);
+    fmt.fmt.pix.field = V4L2_FIELD_NONE;
+    if (xioctl(fd, VIDIOC_S_FMT, &fmt) < 0) {
+        _impl->set_error(std::string("VIDIOC_S_FMT failed: ") + std::strerror(errno));
+        _impl->cleanup_device();
+        CameraBufferHub::instance().set_camera_fault(cfg.camera, true, "V4L2 format negotiation failed");
+        return false;
+    }
+
+    _impl->cfg.width = fmt.fmt.pix.width;
+    _impl->cfg.height = fmt.fmt.pix.height;
+    _impl->negotiated_format = pixel_format_from_v4l2_fourcc(fmt.fmt.pix.pixelformat);
+    _impl->negotiated_drm_fourcc = drm_fourcc_for_format(_impl->negotiated_format);
+    _impl->negotiated_stride = fmt.fmt.pix.bytesperline > 0U ? fmt.fmt.pix.bytesperline : fmt.fmt.pix.width;
+
+    v4l2_requestbuffers req{};
+    req.count = cfg.ring_buffers >= 2U ? cfg.ring_buffers : 4U;
+    req.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    req.memory = V4L2_MEMORY_MMAP;
+    if (xioctl(fd, VIDIOC_REQBUFS, &req) < 0 || req.count < 2U) {
+        _impl->set_error("VIDIOC_REQBUFS failed");
+        _impl->cleanup_device();
+        return false;
+    }
+
+    _impl->ring.resize(req.count);
+    bool all_expbuf = cfg.prefer_dmabuf_expbuf;
+    for (uint32_t i = 0U; i < req.count; ++i) {
+        v4l2_buffer buf{};
+        buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        buf.memory = V4L2_MEMORY_MMAP;
+        buf.index = i;
+        if (xioctl(fd, VIDIOC_QUERYBUF, &buf) < 0) {
+            _impl->set_error("VIDIOC_QUERYBUF failed");
+            _impl->cleanup_device();
+            return false;
+        }
+        _impl->ring[i].length = buf.length;
+        if (all_expbuf) {
+            v4l2_exportbuffer exp{};
+            exp.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            exp.index = i;
+            exp.flags = O_CLOEXEC | O_RDONLY;
+            if (xioctl(fd, VIDIOC_EXPBUF, &exp) == 0 && exp.fd >= 0) {
+                _impl->ring[i].exp_dmabuf_fd = exp.fd;
+            } else {
+                all_expbuf = false;
+            }
+        }
+        void* mapped = ::mmap(nullptr, buf.length, PROT_READ | PROT_WRITE, MAP_SHARED, fd, buf.m.offset);
+        if (mapped != MAP_FAILED) {
+            _impl->ring[i].mmap_ptr = mapped;
+        } else if (!all_expbuf) {
+            _impl->set_error("mmap fallback failed");
+            _impl->cleanup_device();
+            return false;
+        }
+        if (xioctl(fd, VIDIOC_QBUF, &buf) < 0) {
+            _impl->set_error("Initial VIDIOC_QBUF failed");
+            _impl->cleanup_device();
+            return false;
+        }
+    }
+
+    v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    if (xioctl(fd, VIDIOC_STREAMON, &type) < 0) {
+        _impl->set_error("VIDIOC_STREAMON failed");
+        _impl->cleanup_device();
+        return false;
+    }
+
+    _impl->zero_copy_dmabuf.store(all_expbuf, std::memory_order_relaxed);
+    _impl->running.store(true, std::memory_order_release);
+    CameraBufferHub::instance().set_camera_fault(cfg.camera, false, "");
+
+    _impl->worker = std::thread([this]() {
+        while (_impl->running.load(std::memory_order_acquire)) {
+            pollfd pfd{};
+            pfd.fd = _impl->fd;
+            pfd.events = POLLIN;
+            const int pr = ::poll(&pfd, 1, 150);
+            if (pr <= 0) continue;
+
+            v4l2_buffer buf{};
+            buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            buf.memory = V4L2_MEMORY_MMAP;
+            if (xioctl(_impl->fd, VIDIOC_DQBUF, &buf) < 0) {
+                if (errno == EAGAIN) continue;
+                CameraBufferHub::instance().set_camera_fault(_impl->cfg.camera, true, "V4L2 VIDIOC_DQBUF link lost");
+                break;
+            }
+
+            uint64_t ts_ns = static_cast<uint64_t>(buf.timestamp.tv_sec) * 1000000000ULL +
+                             static_cast<uint64_t>(buf.timestamp.tv_usec) * 1000ULL;
+            if (ts_ns == 0ULL) {
+                timespec ts{};
+                ::clock_gettime(CLOCK_MONOTONIC, &ts);
+                ts_ns = static_cast<uint64_t>(ts.tv_sec) * 1000000000ULL + static_cast<uint64_t>(ts.tv_nsec);
+            }
+
+            if (buf.index < _impl->ring.size()) {
+                const auto& slot = _impl->ring[buf.index];
+                if (_impl->zero_copy_dmabuf.load(std::memory_order_relaxed) && slot.exp_dmabuf_fd >= 0) {
+                    CameraBufferHub::instance().push_dmabuf(
+                        _impl->cfg.camera,
+                        slot.exp_dmabuf_fd,
+                        _impl->cfg.width,
+                        _impl->cfg.height,
+                        _impl->negotiated_stride,
+                        _impl->negotiated_drm_fourcc,
+                        _impl->negotiated_format,
+                        ts_ns
+                    );
+                } else if (slot.mmap_ptr != nullptr) {
+                    const size_t used = buf.bytesused > 0U ? static_cast<size_t>(buf.bytesused) : slot.length;
+                    CameraBufferHub::instance().push_cpu_frame(
+                        _impl->cfg.camera,
+                        static_cast<const uint8_t*>(slot.mmap_ptr),
+                        used,
+                        _impl->cfg.width,
+                        _impl->cfg.height,
+                        _impl->negotiated_stride,
+                        _impl->negotiated_format,
+                        ts_ns
+                    );
+                }
+                _impl->captured.fetch_add(1ULL, std::memory_order_relaxed);
+            }
+            (void)xioctl(_impl->fd, VIDIOC_QBUF, &buf);
+        }
+    });
+    return true;
+#else
+    (void)cfg;
+    _impl->set_error("V4L2 supported on Linux targets only");
+    return false;
+#endif
+}
+
+void V4l2DmaBufCapture::stop() {
+    if (_impl->running.exchange(false, std::memory_order_acq_rel)) {
+        if (_impl->worker.joinable()) {
+            _impl->worker.join();
+        }
+    }
+    _impl->cleanup_device();
+}
+
+bool V4l2DmaBufCapture::is_running() const noexcept {
+    return _impl->running.load(std::memory_order_acquire);
+}
+
+bool V4l2DmaBufCapture::using_zero_copy_dmabuf() const noexcept {
+    return _impl->zero_copy_dmabuf.load(std::memory_order_relaxed);
+}
+
+uint64_t V4l2DmaBufCapture::frames_captured() const noexcept {
+    return _impl->captured.load(std::memory_order_relaxed);
+}
+
+std::string V4l2DmaBufCapture::last_error() const {
+    std::lock_guard<std::mutex> lock(_impl->err_mutex);
+    return _impl->error;
+}
+
+} // namespace svs
+`;
+  }
+
+  function hwbufferSocketCanHeader(r) {
+    return `#pragma once
+/**
+ * svs_socketcan_bridge.h — Linux SocketCAN (PF_CAN) + Deterministic DBC Decoder
+ * Generated by SVS HMI Studio ${VERSION} for ${r.name}
+ *
+ * Unpacks automotive CAN 2.0B / CAN-FD frames (Intel little-endian & Motorola
+ * big-endian bitfields) and forwards live vehicle telemetry over UDP to
+ * Godot PlatformBridge.cs (127.0.0.1:45770).
+ */
+
+#include "svs_camera_buffer_api.h"
+#include "svs_vehicle_bus_api.h"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace svs {
+
+struct SocketCanDbcProfile {
+    uint32_t steering_can_id = 0x0C2U;     // Intel LE int16 @ bit 0, scale 0.1 deg (-540..+540)
+    uint32_t powertrain_can_id = 0x130U;   // Intel LE uint16 speed @ bit 0 (0.01 km/h), uint8 gear @ bit 16 (0=P,1=R,2=N,3=D)
+    uint32_t body_can_id = 0x1A4U;         // byte 0 bits 0..1 turn (0=OFF,1=L,2=R), bits 2..5 doors (FL,FR,RL,RR)
+    uint32_t uss_front_can_id = 0x220U;    // 6x uint8 front ultrasonic sensors (scale 0.02 m, 0..5.10 m)
+    uint32_t uss_rear_can_id = 0x221U;     // 6x uint8 rear ultrasonic sensors (scale 0.02 m, 0..5.10 m)
+};
+
+SVS_API uint64_t extract_intel_unsigned(const uint8_t* data, uint8_t dlc, uint16_t start_bit, uint8_t bit_len) noexcept;
+SVS_API int64_t extract_intel_signed(const uint8_t* data, uint8_t dlc, uint16_t start_bit, uint8_t bit_len) noexcept;
+SVS_API uint64_t extract_motorola_unsigned(const uint8_t* data, uint8_t dlc, uint16_t start_bit, uint8_t bit_len) noexcept;
+SVS_API int64_t extract_motorola_signed(const uint8_t* data, uint8_t dlc, uint16_t start_bit, uint8_t bit_len) noexcept;
+
+SVS_API bool decode_can_frame(
+    uint32_t can_id,
+    const uint8_t* payload,
+    uint8_t dlc,
+    const SocketCanDbcProfile& dbc,
+    VehicleTelemetryState& state
+) noexcept;
+
+class SVS_API SocketCanBridge {
+public:
+    SocketCanBridge();
+    ~SocketCanBridge();
+
+    SocketCanBridge(const SocketCanBridge&) = delete;
+    SocketCanBridge& operator=(const SocketCanBridge&) = delete;
+
+    bool start(const std::string& ifname = "can0", uint16_t udp_port = 45770, const SocketCanDbcProfile& dbc = {});
+    void stop();
+
+    bool is_running() const noexcept;
+    uint64_t frames_decoded() const noexcept;
+    std::string last_error() const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> _impl;
+};
+
+} // namespace svs
+`;
+  }
+
+  function hwbufferSocketCanCpp() {
+    return `#include "svs_socketcan_bridge.h"
+
+#include <atomic>
+#include <cstring>
+#include <mutex>
+#include <thread>
+
+#if defined(__linux__)
+  #include <cerrno>
+  #include <linux/can.h>
+  #include <linux/can/raw.h>
+  #include <net/if.h>
+  #include <poll.h>
+  #include <sys/ioctl.h>
+  #include <sys/socket.h>
+  #include <unistd.h>
+#endif
+
+namespace svs {
+
+uint64_t extract_intel_unsigned(const uint8_t* data, uint8_t dlc, uint16_t start_bit, uint8_t bit_len) noexcept {
+    if (data == nullptr || bit_len == 0U || bit_len > 64U) return 0ULL;
+    const uint16_t total_bits = static_cast<uint16_t>(dlc) * 8U;
+    if (start_bit + bit_len > total_bits) return 0ULL;
+    uint64_t out = 0ULL;
+    for (uint8_t i = 0U; i < bit_len; ++i) {
+        const uint16_t bit_idx = start_bit + i;
+        const uint8_t byte_val = data[bit_idx >> 3U];
+        const uint64_t bit = (static_cast<uint64_t>(byte_val) >> (bit_idx & 7U)) & 1ULL;
+        out |= (bit << i);
+    }
+    return out;
+}
+
+int64_t extract_intel_signed(const uint8_t* data, uint8_t dlc, uint16_t start_bit, uint8_t bit_len) noexcept {
+    if (bit_len == 0U || bit_len > 64U) return 0LL;
+    const uint64_t raw = extract_intel_unsigned(data, dlc, start_bit, bit_len);
+    if (bit_len == 64U) return static_cast<int64_t>(raw);
+    const uint64_t sign_bit = 1ULL << (bit_len - 1U);
+    if ((raw & sign_bit) != 0ULL) {
+        const uint64_t mask = (~0ULL) << bit_len;
+        return static_cast<int64_t>(raw | mask);
+    }
+    return static_cast<int64_t>(raw);
+}
+
+uint64_t extract_motorola_unsigned(const uint8_t* data, uint8_t dlc, uint16_t start_bit, uint8_t bit_len) noexcept {
+    if (data == nullptr || bit_len == 0U || bit_len > 64U) return 0ULL;
+    const uint16_t total_bits = static_cast<uint16_t>(dlc) * 8U;
+    uint64_t out = 0ULL;
+    uint16_t byte_idx = start_bit >> 3U;
+    int bit_in_byte = static_cast<int>(start_bit & 7U);
+    for (uint8_t i = 0U; i < bit_len; ++i) {
+        if (byte_idx * 8U >= total_bits) return 0ULL;
+        const uint64_t bit = (static_cast<uint64_t>(data[byte_idx]) >> static_cast<uint8_t>(bit_in_byte)) & 1ULL;
+        out = (out << 1U) | bit;
+        --bit_in_byte;
+        if (bit_in_byte < 0) {
+            bit_in_byte = 7;
+            ++byte_idx;
+        }
+    }
+    return out;
+}
+
+int64_t extract_motorola_signed(const uint8_t* data, uint8_t dlc, uint16_t start_bit, uint8_t bit_len) noexcept {
+    if (bit_len == 0U || bit_len > 64U) return 0LL;
+    const uint64_t raw = extract_motorola_unsigned(data, dlc, start_bit, bit_len);
+    if (bit_len == 64U) return static_cast<int64_t>(raw);
+    const uint64_t sign_bit = 1ULL << (bit_len - 1U);
+    if ((raw & sign_bit) != 0ULL) {
+        const uint64_t mask = (~0ULL) << bit_len;
+        return static_cast<int64_t>(raw | mask);
+    }
+    return static_cast<int64_t>(raw);
+}
+
+bool decode_can_frame(
+    uint32_t can_id,
+    const uint8_t* payload,
+    uint8_t dlc,
+    const SocketCanDbcProfile& dbc,
+    VehicleTelemetryState& state
+) noexcept {
+    if (payload == nullptr || dlc == 0U) return false;
+    const uint32_t std_id = can_id & 0x1FFFFFFFU;
+
+    if (std_id == dbc.steering_can_id && dlc >= 2U) {
+        const int64_t raw_steer = extract_intel_signed(payload, dlc, 0U, 16U);
+        float deg = static_cast<float>(raw_steer) * 0.1f;
+        if (deg < -540.0f) deg = -540.0f;
+        if (deg > 540.0f) deg = 540.0f;
+        state.steer_deg = deg;
+        return true;
+    }
+    if (std_id == dbc.powertrain_can_id && dlc >= 3U) {
+        const uint64_t raw_spd = extract_intel_unsigned(payload, dlc, 0U, 16U);
+        const uint64_t raw_gear = extract_intel_unsigned(payload, dlc, 16U, 4U);
+        state.speed_kmh = static_cast<float>(raw_spd) * 0.01f;
+        switch (raw_gear) {
+            case 1U: state.gear_char = 'R'; break;
+            case 2U: state.gear_char = 'N'; break;
+            case 3U: state.gear_char = 'D'; break;
+            default: state.gear_char = 'P'; break;
+        }
+        return true;
+    }
+    if (std_id == dbc.body_can_id && dlc >= 1U) {
+        const uint64_t raw_turn = extract_intel_unsigned(payload, dlc, 0U, 2U);
+        state.turn = raw_turn == 1U ? "L" : (raw_turn == 2U ? "R" : "OFF");
+        state.has_doors = true;
+        for (uint8_t d = 0U; d < 4U; ++d) {
+            state.doors_open[d] = extract_intel_unsigned(payload, dlc, static_cast<uint16_t>(2U + d), 1U) != 0ULL;
+        }
+        return true;
+    }
+    if (std_id == dbc.uss_front_can_id && dlc >= 6U) {
+        state.has_ultrasonic = true;
+        for (size_t i = 0U; i < 6U; ++i) {
+            state.ultrasonic_m[i] = static_cast<float>(payload[i]) * 0.02f;
+        }
+        return true;
+    }
+    if (std_id == dbc.uss_rear_can_id && dlc >= 6U) {
+        state.has_ultrasonic = true;
+        for (size_t i = 0U; i < 6U; ++i) {
+            state.ultrasonic_m[6U + i] = static_cast<float>(payload[i]) * 0.02f;
+        }
+        return true;
+    }
+    return false;
+}
+
+struct SocketCanBridge::Impl {
+    int sock = -1;
+    std::atomic<bool> running{false};
+    std::atomic<uint64_t> decoded{0ULL};
+    mutable std::mutex err_mutex;
+    std::string error;
+    std::thread worker;
+
+    void set_error(const std::string& msg) {
+        std::lock_guard<std::mutex> lock(err_mutex);
+        error = msg;
+    }
+};
+
+SocketCanBridge::SocketCanBridge() : _impl(std::make_unique<Impl>()) {}
+
+SocketCanBridge::~SocketCanBridge() {
+    stop();
+}
+
+bool SocketCanBridge::start(const std::string& ifname, uint16_t udp_port, const SocketCanDbcProfile& dbc) {
+    stop();
+#if defined(__linux__)
+    const int s = ::socket(PF_CAN, SOCK_RAW | SOCK_CLOEXEC, CAN_RAW);
+    if (s < 0) {
+        _impl->set_error(std::string("socket(PF_CAN) failed: ") + std::strerror(errno));
+        return false;
+    }
+    ifreq ifr{};
+    std::snprintf(ifr.ifr_name, IFNAMSIZ, "%s", ifname.c_str());
+    if (::ioctl(s, SIOCGIFINDEX, &ifr) < 0) {
+        _impl->set_error(std::string("SIOCGIFINDEX(") + ifname + ") failed: " + std::strerror(errno));
+        ::close(s);
+        return false;
+    }
+    sockaddr_can addr{};
+    addr.can_family = AF_CAN;
+    addr.can_ifindex = ifr.ifr_ifindex;
+    if (::bind(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
+        _impl->set_error(std::string("bind(AF_CAN) failed: ") + std::strerror(errno));
+        ::close(s);
+        return false;
+    }
+
+    _impl->sock = s;
+    _impl->running.store(true, std::memory_order_release);
+    _impl->worker = std::thread([this, udp_port, dbc]() {
+        VehicleBusUdpPublisher pub(udp_port);
+        (void)pub.open_socket();
+        VehicleTelemetryState state;
+        while (_impl->running.load(std::memory_order_acquire)) {
+            pollfd pfd{};
+            pfd.fd = _impl->sock;
+            pfd.events = POLLIN;
+            if (::poll(&pfd, 1, 100) <= 0) continue;
+
+            can_frame frame{};
+            const auto nbytes = ::read(_impl->sock, &frame, sizeof(frame));
+            if (nbytes < static_cast<ssize_t>(sizeof(can_frame))) continue;
+            if (decode_can_frame(frame.can_id, frame.data, frame.can_dlc, dbc, state)) {
+                _impl->decoded.fetch_add(1ULL, std::memory_order_relaxed);
+                (void)pub.publish_telemetry(state);
+            }
+        }
+    });
+    return true;
+#else
+    (void)ifname;
+    (void)udp_port;
+    (void)dbc;
+    _impl->set_error("SocketCAN supported on Linux targets only");
+    return false;
+#endif
+}
+
+void SocketCanBridge::stop() {
+    if (_impl->running.exchange(false, std::memory_order_acq_rel)) {
+        if (_impl->worker.joinable()) {
+            _impl->worker.join();
+        }
+    }
+#if defined(__linux__)
+    if (_impl->sock >= 0) {
+        ::close(_impl->sock);
+        _impl->sock = -1;
+    }
+#endif
+}
+
+bool SocketCanBridge::is_running() const noexcept {
+    return _impl->running.load(std::memory_order_acquire);
+}
+
+uint64_t SocketCanBridge::frames_decoded() const noexcept {
+    return _impl->decoded.load(std::memory_order_relaxed);
+}
+
+std::string SocketCanBridge::last_error() const {
+    std::lock_guard<std::mutex> lock(_impl->err_mutex);
+    return _impl->error;
+}
+
+} // namespace svs
+`;
+  }
+
+  function hwbufferAaosEvsHeader(r) {
+    return `#pragma once
+/**
+ * svs_aaos_evs_adapter.h — Android Automotive OS Extended View System (EVS) Adapter
+ * Generated by SVS HMI Studio ${VERSION} for ${r.name}
+ *
+ * Bridges AAOS IEvsCameraStream / Camera2 NDK AHardwareBuffer* frames directly into
+ * svs::CameraBufferHub with automatic NDK format inspection and C/JNI entrypoints.
+ */
+
+#include "svs_camera_buffer_api.h"
+
+namespace svs {
+
+struct EvsBufferInfo {
+    uint32_t width = ${r.hwbuffer.frameWidth}U;
+    uint32_t height = ${r.hwbuffer.frameHeight}U;
+    uint32_t stride = ${r.hwbuffer.frameWidth}U;
+    uint32_t android_hal_format = 0x23U; // HAL_PIXEL_FORMAT_YCbCr_420_888 / NV12
+    uint64_t timestamp_ns = 0ULL;
+};
+
+SVS_API PixelFormat pixel_format_from_android_hal(uint32_t hal_format) noexcept;
+
+class SVS_API AaosEvsCameraAdapter {
+public:
+    static bool on_evs_frame(CameraId cam, void* ahardware_buffer, const EvsBufferInfo& info) noexcept;
+    static void on_evs_stream_event(CameraId cam, bool stream_stopped, const char* reason = nullptr);
+};
+
+} // namespace svs
+
+extern "C" {
+SVS_API int svs_evs_push_hardware_buffer(
+    int cam_id,
+    void* ahardware_buffer,
+    uint32_t width,
+    uint32_t height,
+    uint32_t hal_format,
+    uint64_t timestamp_ns
+);
+}
+`;
+  }
+
+  function hwbufferAaosEvsCpp() {
+    return `#include "svs_aaos_evs_adapter.h"
+
+#if defined(__ANDROID__)
+  #include <android/hardware_buffer.h>
+#endif
+
+namespace svs {
+
+PixelFormat pixel_format_from_android_hal(uint32_t hal_format) noexcept {
+    switch (hal_format) {
+        case 0x11U: // HAL_PIXEL_FORMAT_YCrCb_420_SP
+        case 0x23U: // AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420 / YUV_420_888
+        case 0x32315659U:
+            return PixelFormat::NV12;
+        case 0x14U: // HAL_PIXEL_FORMAT_YCbCr_422_I (YUYV)
+            return PixelFormat::YUYV;
+        case 0x02U: // AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM
+            return PixelFormat::RGBX8888;
+        case 0x03U: // AHARDWAREBUFFER_FORMAT_R8G8B8_UNORM
+            return PixelFormat::RGB888;
+        case 0x01U: // AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM
+        default:
+            return PixelFormat::RGBA8888;
+    }
+}
+
+bool AaosEvsCameraAdapter::on_evs_frame(CameraId cam, void* ahardware_buffer, const EvsBufferInfo& info) noexcept {
+    if (ahardware_buffer == nullptr) return false;
+    uint32_t w = info.width;
+    uint32_t h = info.height;
+    uint32_t hal_fmt = info.android_hal_format;
+#if defined(__ANDROID__)
+    AHardwareBuffer_Desc desc{};
+    AHardwareBuffer_describe(static_cast<const AHardwareBuffer*>(ahardware_buffer), &desc);
+    if (desc.width > 0U && desc.height > 0U) {
+        w = desc.width;
+        h = desc.height;
+        hal_fmt = desc.format;
+    }
+#endif
+    return CameraBufferHub::instance().push_hardware_buffer(
+        cam,
+        ahardware_buffer,
+        w,
+        h,
+        pixel_format_from_android_hal(hal_fmt),
+        info.timestamp_ns
+    );
+}
+
+void AaosEvsCameraAdapter::on_evs_stream_event(CameraId cam, bool stream_stopped, const char* reason) {
+    CameraBufferHub::instance().set_camera_fault(
+        cam,
+        stream_stopped,
+        stream_stopped ? (reason != nullptr ? reason : "AAOS EVS camera stream interrupted") : ""
+    );
+}
+
+} // namespace svs
+
+extern "C" {
+
+int svs_evs_push_hardware_buffer(
+    int cam_id,
+    void* ahardware_buffer,
+    uint32_t width,
+    uint32_t height,
+    uint32_t hal_format,
+    uint64_t timestamp_ns
+) {
+    if (cam_id < 0 || cam_id >= 4) return 0;
+    svs::EvsBufferInfo info{};
+    info.width = width;
+    info.height = height;
+    info.stride = width;
+    info.android_hal_format = hal_format;
+    info.timestamp_ns = timestamp_ns;
+    return svs::AaosEvsCameraAdapter::on_evs_frame(static_cast<svs::CameraId>(cam_id), ahardware_buffer, info) ? 1 : 0;
+}
+
+} // extern "C"
+`;
+  }
+
+  function hwbufferTargetDaemonCpp(r) {
+    return `#include "svs_aaos_evs_adapter.h"
+#include "svs_camera_buffer_api.h"
+#include "svs_socketcan_bridge.h"
+#include "svs_v4l2_capture.h"
+
+#include <array>
+#include <chrono>
+#include <csignal>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <thread>
+
+namespace {
+volatile std::sig_atomic_t g_stop = 0;
+void handle_sigint(int) { g_stop = 1; }
+} // namespace
+
+int main(int argc, char** argv) {
+    std::array<std::string, 4> devs = {"/dev/video0", "/dev/video1", "/dev/video2", "/dev/video3"};
+    std::string can_if = "can0";
+    uint16_t udp_port = 45770U;
+    bool probe_only = false;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--probe" || arg == "--dry-run") {
+            probe_only = true;
+        } else if (arg == "--front" && i + 1 < argc) {
+            devs[0] = argv[++i];
+        } else if (arg == "--rear" && i + 1 < argc) {
+            devs[1] = argv[++i];
+        } else if (arg == "--left" && i + 1 < argc) {
+            devs[2] = argv[++i];
+        } else if (arg == "--right" && i + 1 < argc) {
+            devs[3] = argv[++i];
+        } else if (arg == "--can" && i + 1 < argc) {
+            can_if = argv[++i];
+        } else if (arg == "--udp-port" && i + 1 < argc) {
+            udp_port = static_cast<uint16_t>(std::atoi(argv[++i]));
+        }
+    }
+
+    std::cout << "[SVS Target Bring-Up Daemon] Project=${r.name} Resolution=${r.hwbuffer.frameWidth}x${r.hwbuffer.frameHeight}@${r.hwbuffer.targetFps} Format=${r.hwbuffer.pixelFormat}\\n";
+    const char* labels[4] = {"Front", "Rear", "Left", "Right"};
+    for (size_t i = 0U; i < 4U; ++i) {
+        const auto probe = svs::V4l2DmaBufCapture::probe_device(devs[i]);
+        std::cout << "  V4L2[" << labels[i] << "] " << devs[i] << ": "
+                  << (probe.accessible ? ("READY (" + probe.driver_name + " / " + probe.card_name + ")") : ("UNAVAILABLE (" + probe.error + ")"))
+                  << "\\n";
+    }
+    if (probe_only) {
+        return 0;
+    }
+
+    std::signal(SIGINT, handle_sigint);
+    std::signal(SIGTERM, handle_sigint);
+
+    std::array<svs::V4l2DmaBufCapture, 4> cams;
+    for (size_t i = 0U; i < 4U; ++i) {
+        svs::V4l2CaptureConfig cfg;
+        cfg.device_path = devs[i];
+        cfg.camera = static_cast<svs::CameraId>(i);
+        if (cams[i].start(cfg)) {
+            std::cout << "  Started " << labels[i] << " (" << (cams[i].using_zero_copy_dmabuf() ? "Zero-Copy VIDIOC_EXPBUF DMA-BUF" : "mmap CPU fallback") << ")\\n";
+        }
+    }
+
+    svs::SocketCanBridge can_bridge;
+    if (can_bridge.start(can_if, udp_port)) {
+        std::cout << "  Started SocketCAN bridge on " << can_if << " -> 127.0.0.1:" << udp_port << "\\n";
+    } else {
+        std::cout << "  SocketCAN (" << can_if << ") inactive: " << can_bridge.last_error() << "\\n";
+    }
+
+    while (g_stop == 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+
+    can_bridge.stop();
+    for (auto& c : cams) c.stop();
+    return 0;
+}
 `;
   }
 
@@ -3416,9 +5290,13 @@ int main() {
  *   TC-CPP-003: Zero file-descriptor leak verification across 2,000 DMA-BUF overwrites
  *   TC-CPP-004: Fault dirty-flag propagation & atomic OpenGL ExternalTexture registry
  *   TC-CPP-005: ITU-R BT.709 NV12/YUYV conversion, frozen-frame CRC64 watchdog & vehicle bus JSON
+ *   TC-CPP-006: V4L2/DRM FourCC mapping, SocketCAN DBC Intel/Motorola bitfield decoder & AAOS EVS adapter
  */
 
+#include "svs_aaos_evs_adapter.h"
 #include "svs_camera_buffer_api.h"
+#include "svs_socketcan_bridge.h"
+#include "svs_v4l2_capture.h"
 #include "svs_vehicle_bus_api.h"
 
 #include <atomic>
@@ -3655,6 +5533,63 @@ void test_nv12_yuyv_bt709_and_frozen_crc64_watchdog() {
     hub.reset();
 }
 
+void test_v4l2_fourcc_socketcan_dbc_and_aaos_evs() {
+    auto& hub = svs::CameraBufferHub::instance();
+    hub.reset();
+
+    // 1. V4L2 & DRM FourCC bidirectional mapping
+    const uint32_t nv12_4cc = svs::v4l2_fourcc_for_format(svs::PixelFormat::NV12);
+    const uint32_t yuyv_4cc = svs::v4l2_fourcc_for_format(svs::PixelFormat::YUYV);
+    require_true(nv12_4cc == 0x3231564EU, "V4L2 NV12 FourCC matches 'NV12'");
+    require_true(svs::drm_fourcc_for_format(svs::PixelFormat::NV12) == 0x3231564EU, "DRM NV12 FourCC matches");
+    require_true(svs::pixel_format_from_v4l2_fourcc(yuyv_4cc) == svs::PixelFormat::YUYV, "V4L2 YUYV roundtrip");
+
+    // 2. SocketCAN DBC Intel LE & Motorola BE signed/unsigned bitfield decoders
+    const uint8_t steer_payload[2] = {0x9C, 0xFF}; // -100 -> -10.0 deg
+    svs::VehicleTelemetryState st;
+    svs::SocketCanDbcProfile dbc;
+    require_true(svs::decode_can_frame(0x0C2U, steer_payload, 2U, dbc, st), "decode 0x0C2 steering CAN frame");
+    require_true(st.steer_deg < -9.95f && st.steer_deg > -10.05f, "signed Intel LE steering -10.0 deg");
+
+    // 0x130: speed = 1450 (14.50 km/h) -> 0x05AA => {0xAA, 0x05}, gear = 1 ('R') @ byte 2
+    const uint8_t pt_payload[3] = {0xAA, 0x05, 0x01};
+    require_true(svs::decode_can_frame(0x130U, pt_payload, 3U, dbc, st), "decode 0x130 powertrain CAN frame");
+    require_true(st.gear_char == 'R' && st.speed_kmh > 14.45f && st.speed_kmh < 14.55f, "speed 14.50 km/h + Reverse gear");
+
+    // 0x1A4: turn = 2 ('R') + door_fl = 1 (bit 2 -> 0x04) => 0x06
+    const uint8_t bcm_payload[1] = {0x06};
+    require_true(svs::decode_can_frame(0x1A4U, bcm_payload, 1U, dbc, st), "decode 0x1A4 BCM CAN frame");
+    require_true(st.turn == "R" && st.doors_open[0] && !st.doors_open[1], "turn RIGHT + front-left door open");
+
+    // 0x220 + 0x221: 12-ch ultrasonic distances (25 -> 0.50 m)
+    const uint8_t uss_f[6] = {25, 30, 40, 50, 60, 70};
+    const uint8_t uss_r[6] = {20, 22, 24, 26, 28, 30};
+    require_true(svs::decode_can_frame(0x220U, uss_f, 6U, dbc, st), "decode 0x220 front USS CAN frame");
+    require_true(svs::decode_can_frame(0x221U, uss_r, 6U, dbc, st), "decode 0x221 rear USS CAN frame");
+    require_true(st.has_ultrasonic && st.ultrasonic_m[0] > 0.49f && st.ultrasonic_m[6] < 0.41f, "12-ch USS scaled to meters");
+
+    // Motorola big-endian signed 12-bit extraction test (-2048..+2047): -500 = 0xE0C -> byte0 start_bit 7: 0xE0, byte1 top nibble: 0xC0
+    const uint8_t moto_buf[2] = {0xE0U, 0xC0U};
+    require_true(svs::extract_motorola_signed(moto_buf, 2U, 7U, 12U) == -500LL, "Motorola BE signed 12-bit extraction (-500)");
+
+    const std::string full_json = svs::VehicleBusUdpPublisher::format_full_json(st);
+    require_true(full_json.find("\\"ultrasonic\\":[") != std::string::npos && full_json.find("\\"door_fl\\":true") != std::string::npos, "full telemetry JSON includes USS & door_fl");
+
+    // 3. AAOS EVS HardwareBuffer adapter & C/JNI entrypoint
+    int dummy_evs_buf = 99;
+    require_true(svs_evs_push_hardware_buffer(1, &dummy_evs_buf, 1280U, 800U, 0x23U, 777000ULL) == 1, "AAOS EVS C ABI push succeeds");
+    svs::FrameDescriptor evs_out;
+    require_true(hub.consume_latest(svs::CameraId::Rear, evs_out), "consume AAOS EVS Rear frame");
+    require_true(evs_out.format == svs::PixelFormat::NV12 && evs_out.width == 1280U, "AAOS EVS HAL_PIXEL_FORMAT_YCbCr_420_888 mapped to NV12");
+    hub.release_frame(evs_out);
+
+    svs::AaosEvsCameraAdapter::on_evs_stream_event(svs::CameraId::Rear, true, "EVS camera unplugged");
+    bool faulted = false;
+    std::string reason;
+    require_true(hub.consume_fault_update(svs::CameraId::Rear, faulted, reason) && faulted, "AAOS EVS stream fault propagated");
+    hub.reset();
+}
+
 } // namespace
 
 int main() {
@@ -3663,8 +5598,9 @@ int main() {
     test_zero_fd_leak_on_dmabuf_overwrites();
     test_fault_and_gl_texture_registry();
     test_nv12_yuyv_bt709_and_frozen_crc64_watchdog();
+    test_v4l2_fourcc_socketcan_dbc_and_aaos_evs();
 
-    std::cout << "SVS_HWBUFFER_TESTS: PASS suites=5 assertions=" << g_assertions << " frames=20000 fd_leaks=0" << std::endl;
+    std::cout << "SVS_HWBUFFER_TESTS: PASS suites=6 assertions=" << g_assertions << " frames=20000 fd_leaks=0" << std::endl;
     return 0;
 }
 `;
@@ -3678,10 +5614,16 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# 1. Standalone C++17 HardwareBuffer Core Library (zero Godot dependency).
-#    Link ANY C++ vehicle HAL, EVS daemon, or V4L2 service against svs_hwbuffer_core.
+if(UNIX AND NOT ANDROID)
+    find_package(Threads REQUIRED)
+endif()
+
+# 1. Standalone C++17 HardwareBuffer + V4L2 DMA-BUF + SocketCAN + AAOS EVS Core Library.
 add_library(svs_hwbuffer_core SHARED
     src/camera_buffer_hub.cpp
+    src/v4l2_dmabuf_capture.cpp
+    src/socketcan_bridge.cpp
+    src/aaos_evs_adapter.cpp
 )
 target_include_directories(svs_hwbuffer_core PUBLIC
     \${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -3695,14 +5637,21 @@ endif()
 
 if(ANDROID)
     target_link_libraries(svs_hwbuffer_core PRIVATE android log)
+elseif(UNIX)
+    target_link_libraries(svs_hwbuffer_core PUBLIC Threads::Threads)
 endif()
 
 # Standalone C++ caller verification executable
 add_executable(svs_cpp_caller_demo examples/sample_cpp_caller.cpp)
 target_link_libraries(svs_cpp_caller_demo PRIVATE svs_hwbuffer_core)
-if(UNIX AND NOT ANDROID)
-    find_package(Threads REQUIRED)
-    target_link_libraries(svs_cpp_caller_demo PRIVATE Threads::Threads)
+
+# Target SoC V4L2 (/dev/video0..3 DMA-BUF) + SocketCAN (can0) bring-up daemon
+add_executable(svs_target_bringup_daemon examples/svs_target_bringup_daemon.cpp)
+target_link_libraries(svs_target_bringup_daemon PRIVATE svs_hwbuffer_core)
+if(MSVC)
+    target_compile_options(svs_target_bringup_daemon PRIVATE /W4)
+else()
+    target_compile_options(svs_target_bringup_daemon PRIVATE -Wall -Wextra -Werror)
 endif()
 
 # Automated C++17 multi-threaded & zero-FD-leak unit test suite (ctest)
@@ -3713,9 +5662,6 @@ if(MSVC)
     target_compile_options(svs_hwbuffer_tests PRIVATE /W4)
 else()
     target_compile_options(svs_hwbuffer_tests PRIVATE -Wall -Wextra -Werror)
-endif()
-if(UNIX AND NOT ANDROID)
-    target_link_libraries(svs_hwbuffer_tests PRIVATE Threads::Threads)
 endif()
 add_test(NAME svs_hwbuffer_tests COMMAND svs_hwbuffer_tests)
 
@@ -3814,341 +5760,443 @@ void fragment() {
 `;
   }
 
-  function cameraView() {
-    return cs(`
-using Godot;
-
-/// <summary>
-/// Draws one camera feed from SignalHub.Instance.Camera (or Dual-Wheel Curb Split View when enabled),
-/// with GLES 3.0 lens dewarp / 180-deg panorama support, smooth cross-dissolve, and high-contrast fault cards.
-/// </summary>
-[GlobalClass]
-public partial class CameraView : Control
-{
-    private const string DewarpShaderPath = "res://common/camera/camera_dewarp.gdshader";
-    private static readonly string[] Names = { "Front", "Rear", "Left", "Right" };
-
-    private Cam _cam = Cam.Front;
-    private Cam _prevCam = Cam.Front;
-    private float _crossFade = 1.0f;
-    private bool _mirrored;
-    private bool _allowOpticsModes;
-    private Vector2 _focus = new(0.5f, 0.5f);
-    private ShaderMaterial _dewarpMat;
-    private StyleBoxFlat _badgeBox;
-    private readonly Vector2[] _triPts = new Vector2[3];
-    private readonly Vector2[] _triLoop = new Vector2[4];
-
-    /// <summary>Camera shown by this view.</summary>
-    [Export]
-    public Cam Cam
-    {
-        get => _cam;
-        set
-        {
-            if (_cam == value) return;
-            if (IsInsideTree() && IsVisibleInTree())
-            {
-                _prevCam = _cam;
-                _crossFade = 0.0f;
-                SetProcess(true);
-            }
-            else
-            {
-                _prevCam = value;
-                _crossFade = 1.0f;
-            }
-            _cam = value;
-            QueueRedraw();
-        }
-    }
-
-    /// <summary>Flip the image left to right, as a mirror shows it.</summary>
-    [Export]
-    public bool Mirrored
-    {
-        get => _mirrored;
-        set
-        {
-            _mirrored = value;
-            QueueRedraw();
-        }
-    }
-
-    /// <summary>Enables 2D Panorama 180-deg and Curb Dual-Wheel Split View modes from ViewSettings.OpticsMode.</summary>
-    [Export]
-    public bool AllowOpticsModes
-    {
-        get => _allowOpticsModes;
-        set
-        {
-            _allowOpticsModes = value;
-            QueueRedraw();
-        }
-    }
-
-    /// <summary>Which part of the frame stays in view when it is cropped: 0 keeps left/top, 1 right/bottom.</summary>
-    [Export]
-    public Vector2 Focus
-    {
-        get => _focus;
-        set
-        {
-            _focus = value;
-            QueueRedraw();
-        }
-    }
-
-    public override void _Ready()
-    {
-        _prevCam = _cam;
-        SetProcess(false);
-        _badgeBox = new StyleBoxFlat
-        {
-            BgColor = new Color(0.03f, 0.04f, 0.06f, 0.84f),
-            BorderColor = new Color(0.76f, 0.86f, 0.98f, 0.24f),
-        };
-        _badgeBox.SetBorderWidthAll(1);
-        _badgeBox.SetCornerRadiusAll(8);
-        if (ResourceLoader.Exists(DewarpShaderPath) && GD.Load<Shader>(DewarpShaderPath) is Shader sh)
-            _dewarpMat = new ShaderMaterial { Shader = sh };
-
-        SignalHub.Instance.Camera.FeedChanged += OnFeedChanged;
-        SignalHub.Instance.Camera.FaultChanged += OnFaultChanged;
-        if (ViewState.Instance?.Settings != null)
-            ViewState.Instance.Settings.Changed += QueueRedraw;
-        Resized += QueueRedraw;
-    }
-
-    public override void _ExitTree()
-    {
-        if (SignalHub.Instance != null)
-        {
-            SignalHub.Instance.Camera.FeedChanged -= OnFeedChanged;
-            SignalHub.Instance.Camera.FaultChanged -= OnFaultChanged;
-        }
-        if (ViewState.Instance?.Settings != null)
-            ViewState.Instance.Settings.Changed -= QueueRedraw;
-        Resized -= QueueRedraw;
-    }
-
-    public override void _Process(double delta)
-    {
-        if (_crossFade >= 1.0f)
-        {
-            SetProcess(false);
-            return;
-        }
-        _crossFade = Mathf.Min(1.0f, _crossFade + (float)(delta / 0.16));
-        QueueRedraw();
-        if (_crossFade >= 1.0f) SetProcess(false);
-    }
-
-    private void OnFeedChanged(Cam index, Texture2D _value)
-    {
-        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
-        if (index == _cam || index == _prevCam || (mode == 2 && (index == Cam.Left || index == Cam.Right)))
-            QueueRedraw();
-    }
-
-    private void OnFaultChanged(Cam index, bool _value)
-    {
-        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
-        if (index == _cam || (mode == 2 && (index == Cam.Left || index == Cam.Right)))
-            QueueRedraw();
-    }
-
-    public override void _Draw()
-    {
-        Material = null;
-        var area = new Rect2(Vector2.Zero, Size);
-        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;
-        if (mode == 2)
-        {
-            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
-            DrawCurbSplit(area);
-            return;
-        }
-
-        var camera = SignalHub.Instance.Camera;
-        Texture2D texture = camera.GetFeed(_cam);
-        if (camera.GetFault(_cam))
-        {
-            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
-            DrawFaultCard(area, $"{Names[(int)_cam]} camera unavailable", "Check surroundings directly", new Color(0.95f, 0.34f, 0.32f));
-            return;
-        }
-        if (texture == null)
-        {
-            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));
-            DrawFaultCard(area, $"{Names[(int)_cam]} camera: no video signal", "Waiting for camera stream", new Color(0.9f, 0.68f, 0.24f));
-            return;
-        }
-
-        if (_crossFade < 0.995f && _prevCam != _cam && !camera.GetFault(_prevCam))
-        {
-            Texture2D prevTex = camera.GetFeed(_prevCam);
-            if (prevTex != null)
-                DrawFeedRegion(prevTex, _prevCam, area, _focus, 1.0f, mode);
-        }
-        DrawFeedRegion(texture, _cam, area, _focus, _crossFade, mode);
-    }
-
-    private void DrawCurbSplit(Rect2 area)
-    {
-        Material = null;
-        float mid = Mathf.Floor(area.Size.X * 0.5f);
-        var leftRect = new Rect2(0.0f, 0.0f, mid - 2.0f, area.Size.Y);
-        var rightRect = new Rect2(mid + 2.0f, 0.0f, area.Size.X - mid - 2.0f, area.Size.Y);
-        var camera = SignalHub.Instance.Camera;
-
-        DrawCurbPane(camera, Cam.Left, leftRect, new Vector2(0.56f, 0.78f), "LEFT WHEEL  ·  CURB", true);
-        DrawCurbPane(camera, Cam.Right, rightRect, new Vector2(0.44f, 0.78f), "RIGHT WHEEL  ·  CURB", false);
-
-        // Machined brushed-titanium center divider pillar
-        DrawRect(new Rect2(mid - 2.0f, 0.0f, 4.0f, area.Size.Y), new Color(0.02f, 0.025f, 0.035f, 0.96f));
-        DrawLine(new Vector2(mid - 2.0f, 0.0f), new Vector2(mid - 2.0f, area.Size.Y), new Color(0.72f, 0.84f, 0.98f, 0.28f), 1.0f);
-        DrawLine(new Vector2(mid + 2.0f, 0.0f), new Vector2(mid + 2.0f, area.Size.Y), new Color(0.72f, 0.84f, 0.98f, 0.28f), 1.0f);
-    }
-
-    private void DrawCurbPane(CameraSignals camera, Cam sideCam, Rect2 pane, Vector2 focus, string badge, bool isLeft)
-    {
-        Texture2D tex = camera.GetFeed(sideCam);
-        if (camera.GetFault(sideCam))
-        {
-            DrawFaultCard(pane, $"{Names[(int)sideCam]} curb camera fault", "Check wheel clearance", new Color(0.95f, 0.34f, 0.32f));
-            return;
-        }
-        if (tex == null)
-        {
-            DrawFaultCard(pane, $"{Names[(int)sideCam]} camera waiting", "No video stream", new Color(0.9f, 0.68f, 0.24f));
-            return;
-        }
-        DrawCoverDirect(tex, pane, focus, 1.0f);
-
-        // Laser-etched rim-saver curb clearance gauge lines (0.15 m Ruby / 0.30 m Amber / 0.50 m Emerald)
-        float baseY = pane.Position.Y + pane.Size.Y * 0.82f;
-        float topY = pane.Position.Y + pane.Size.Y * 0.44f;
-        float edgeX = isLeft ? pane.Position.X + pane.Size.X * 0.74f : pane.Position.X + pane.Size.X * 0.26f;
-        float dir = isLeft ? -1.0f : 1.0f;
-        Color[] gaugeCols = { new(1.0f, 0.26f, 0.30f, 0.92f), new(1.0f, 0.74f, 0.18f, 0.88f), new(0.18f, 0.90f, 0.56f, 0.84f) };
-        float[] offsets = { 0.0f, pane.Size.X * 0.14f, pane.Size.X * 0.28f };
-        for (int i = 0; i < 3; i++)
-        {
-            float x0 = edgeX + dir * offsets[i];
-            float x1 = x0 + dir * pane.Size.X * 0.04f;
-            DrawLine(new Vector2(x0, baseY), new Vector2(x1, topY), new Color(0.01f, 0.02f, 0.03f, 0.45f), 5.0f, true);
-            DrawLine(new Vector2(x0, baseY), new Vector2(x1, topY), gaugeCols[i], 2.4f, true);
-        }
-
-        Font font = GetThemeDefaultFont();
-        int fsize = Mathf.Max(11, (int)(pane.Size.Y * 0.022f));
-        Vector2 dim = font.GetStringSize(badge, HorizontalAlignment.Left, -1, fsize);
-        var pad = new Vector2(10.0f, 5.0f);
-        var bRect = new Rect2(pane.Position + new Vector2(14.0f, 14.0f), dim + pad * 2.0f);
-        DrawStyleBox(_badgeBox, bRect);
-        DrawString(font, bRect.Position + new Vector2(pad.X, pad.Y + fsize * 0.82f), badge, HorizontalAlignment.Left, -1, fsize, new Color(0.92f, 0.96f, 1.0f, 0.95f));
-    }
-
-    private void DrawFeedRegion(Texture2D texture, Cam cam, Rect2 area, Vector2 focus, float alpha, int opticMode)
-    {
-        CameraCalProfile cal = CameraCalibration.GetCamera(cam);
-        bool needsShader = _dewarpMat != null && (opticMode == 1
-            || Mathf.Abs(cal.K1) > 0.0005f
-            || Mathf.Abs(cal.K2) > 0.0005f
-            || Mathf.Abs(cal.RollDeg) > 0.01f
-            || Mathf.Abs(cal.PrincipalX) > 0.0005f
-            || Mathf.Abs(cal.PrincipalY) > 0.0005f);
-
-        if (!needsShader)
-        {
-            Material = null;
-            DrawCoverDirect(texture, area, focus, alpha);
-            return;
-        }
-
-        Vector2 texSz = texture.GetSize();
-        if (texSz.X <= 0.0f || texSz.Y <= 0.0f) return;
-        float zoom = Mathf.Max(area.Size.X / texSz.X, area.Size.Y / texSz.Y);
-        Vector2 srcSz = area.Size / zoom;
-        Vector2 srcPos = (texSz - srcSz) * focus;
-        Vector2 uvPos = srcPos / texSz;
-        Vector2 uvSize = srcSz / texSz;
-        if (opticMode == 1)
-        {
-            uvPos.X = 0.0f;
-            uvSize.X = 1.0f;
-            uvPos.Y = Mathf.Clamp(uvPos.Y * 0.65f, 0.0f, 0.25f);
-            uvSize.Y = Mathf.Clamp(1.0f - uvPos.Y * 2.0f, 0.5f, 1.0f);
-        }
-        float level = ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f;
-
-        _dewarpMat.SetShaderParameter("source_uv_pos", uvPos);
-        _dewarpMat.SetShaderParameter("source_uv_size", uvSize);
-        _dewarpMat.SetShaderParameter("k1", -cal.K1);
-        _dewarpMat.SetShaderParameter("k2", -cal.K2);
-        _dewarpMat.SetShaderParameter("principal_offset", new Vector2(cal.PrincipalX, cal.PrincipalY));
-        _dewarpMat.SetShaderParameter("roll_rad", Mathf.DegToRad(-cal.RollDeg));
-        _dewarpMat.SetShaderParameter("optic_mode", opticMode);
-        _dewarpMat.SetShaderParameter("brightness", level);
-        _dewarpMat.SetShaderParameter("mirrored", _mirrored ? 1.0f : 0.0f);
-        _dewarpMat.SetShaderParameter("alpha_mul", alpha);
-        Material = _dewarpMat;
-        DrawTextureRect(texture, area, false, new Color(1.0f, 1.0f, 1.0f, alpha));
-    }
-
-    private void DrawCoverDirect(Texture2D texture, Rect2 area, Vector2 focus, float alpha)
-    {
-        Vector2 textureSize = texture.GetSize();
-        if (textureSize.X <= 0.0f || textureSize.Y <= 0.0f) return;
-        float zoom = Mathf.Max(area.Size.X / textureSize.X, area.Size.Y / textureSize.Y);
-        Vector2 sourceSize = area.Size / zoom;
-        var source = new Rect2((textureSize - sourceSize) * focus, sourceSize);
-        if (_mirrored)
-            DrawSetTransform(new Vector2(area.Position.X * 2.0f + area.Size.X, 0.0f), 0.0f, new Vector2(-1.0f, 1.0f));
-        float level = ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f;
-        DrawTextureRectRegion(texture, area, source, new Color(level, level, level, alpha));
-        if (_mirrored)
-            DrawSetTransform(Vector2.Zero, 0.0f, Vector2.One);
-    }
-
-    private void DrawFaultCard(Rect2 area, string title, string subtitle, Color accent)
-    {
-        Material = null;
-        Font font = GetThemeDefaultFont();
-        int titleSize = Mathf.Max(13, Mathf.Min(GetThemeDefaultFontSize(), (int)(area.Size.Y * 0.14f)));
-        int subSize = Mathf.Max(11, (int)(titleSize * 0.72f));
-        Vector2 tDim = font.GetStringSize(title, HorizontalAlignment.Left, -1, titleSize);
-        if (tDim.X > area.Size.X * 0.92f) return;
-        Vector2 center = area.Position + area.Size * 0.5f;
-        float triR = Mathf.Clamp(area.Size.Y * 0.07f, 10.0f, 22.0f);
-        if (area.Size.Y >= 110.0f)
-        {
-            float topY = center.Y - titleSize * 1.4f;
-            _triPts[0] = new Vector2(center.X, topY - triR);
-            _triPts[1] = new Vector2(center.X - triR * 1.05f, topY + triR * 0.8f);
-            _triPts[2] = new Vector2(center.X + triR * 1.05f, topY + triR * 0.8f);
-            _triLoop[0] = _triPts[0];
-            _triLoop[1] = _triPts[1];
-            _triLoop[2] = _triPts[2];
-            _triLoop[3] = _triPts[0];
-            DrawColoredPolygon(_triPts, new Color(accent, 0.2f));
-            DrawPolyline(_triLoop, accent, 2.0f, true);
-        }
-        var tOrigin = new Vector2(center.X - tDim.X * 0.5f, center.Y + font.GetAscent(titleSize) * 0.35f);
-        DrawString(font, tOrigin, title, HorizontalAlignment.Left, -1, titleSize, new Color(0.97f, 0.95f, 0.95f));
-        if (area.Size.Y >= 110.0f)
-        {
-            Vector2 sDim = font.GetStringSize(subtitle, HorizontalAlignment.Left, -1, subSize);
-            if (sDim.X <= area.Size.X * 0.92f)
-            {
-                var sOrigin = new Vector2(center.X - sDim.X * 0.5f, tOrigin.Y + subSize * 1.45f);
-                DrawString(font, sOrigin, subtitle, HorizontalAlignment.Left, -1, subSize, new Color(0.68f, 0.73f, 0.8f));
-            }
-        }
-    }
-}
-`);
+  function cameraView(r) {
+    const hasSteer = r.has('vehicle.steering_angle');
+    return cs(block(
+      'using Godot;',
+      '',
+      '/// <summary>',
+      '/// Draws one camera feed from SignalHub.Instance.Camera (plus Curb Dual-Wheel Split &amp; Trailer Hitch Coupling Zoom),',
+      '/// with GLES 3.0 lens dewarp / 180-deg panorama support, smooth cross-dissolve, and high-contrast fault cards.',
+      '/// </summary>',
+      '[GlobalClass]',
+      'public partial class CameraView : Control',
+      '{',
+      '    private const string DewarpShaderPath = "res://common/camera/camera_dewarp.gdshader";',
+      '    private static readonly string[] Names = { "Front", "Rear", "Left", "Right" };',
+      '',
+      '    private Cam _cam = Cam.Front;',
+      '    private Cam _prevCam = Cam.Front;',
+      '    private float _crossFade = 1.0f;',
+      '    private bool _mirrored;',
+      '    private bool _allowOpticsModes;',
+      '    private Vector2 _focus = new(0.5f, 0.5f);',
+      '    private ShaderMaterial _dewarpMat;',
+      '    private StyleBoxFlat _badgeBox;',
+      '    private readonly Vector2[] _triPts = new Vector2[3];',
+      '    private readonly Vector2[] _triLoop = new Vector2[4];',
+      '',
+      '    /// <summary>Camera shown by this view.</summary>',
+      '    [Export]',
+      '    public Cam Cam',
+      '    {',
+      '        get => _cam;',
+      '        set',
+      '        {',
+      '            if (_cam == value) return;',
+      '            if (IsInsideTree() && IsVisibleInTree())',
+      '            {',
+      '                _prevCam = _cam;',
+      '                _crossFade = 0.0f;',
+      '                SetProcess(true);',
+      '            }',
+      '            else',
+      '            {',
+      '                _prevCam = value;',
+      '                _crossFade = 1.0f;',
+      '            }',
+      '            _cam = value;',
+      '            QueueRedraw();',
+      '        }',
+      '    }',
+      '',
+      '    /// <summary>Flip the image left to right, as a mirror shows it.</summary>',
+      '    [Export]',
+      '    public bool Mirrored',
+      '    {',
+      '        get => _mirrored;',
+      '        set',
+      '        {',
+      '            _mirrored = value;',
+      '            QueueRedraw();',
+      '        }',
+      '    }',
+      '',
+      '    /// <summary>Enables 2D Panorama 180-deg, Curb Dual-Wheel Split, and Trailer Hitch Zoom modes from ViewSettings.OpticsMode.</summary>',
+      '    [Export]',
+      '    public bool AllowOpticsModes',
+      '    {',
+      '        get => _allowOpticsModes;',
+      '        set',
+      '        {',
+      '            _allowOpticsModes = value;',
+      '            QueueRedraw();',
+      '        }',
+      '    }',
+      '',
+      '    /// <summary>Which part of the frame stays in view when it is cropped: 0 keeps left/top, 1 right/bottom.</summary>',
+      '    [Export]',
+      '    public Vector2 Focus',
+      '    {',
+      '        get => _focus;',
+      '        set',
+      '        {',
+      '            _focus = value;',
+      '            QueueRedraw();',
+      '        }',
+      '    }',
+      '',
+      '    public override void _Ready()',
+      '    {',
+      '        _prevCam = _cam;',
+      '        SetProcess(false);',
+      '        _badgeBox = new StyleBoxFlat',
+      '        {',
+      '            BgColor = new Color(0.03f, 0.04f, 0.06f, 0.84f),',
+      '            BorderColor = new Color(0.76f, 0.86f, 0.98f, 0.24f),',
+      '        };',
+      '        _badgeBox.SetBorderWidthAll(1);',
+      '        _badgeBox.SetCornerRadiusAll(8);',
+      '        if (ResourceLoader.Exists(DewarpShaderPath) && GD.Load<Shader>(DewarpShaderPath) is Shader sh)',
+      '            _dewarpMat = new ShaderMaterial { Shader = sh };',
+      '',
+      '        SignalHub.Instance.Camera.FeedChanged += OnFeedChanged;',
+      '        SignalHub.Instance.Camera.FaultChanged += OnFaultChanged;',
+      hasSteer && '        SignalHub.Instance.Vehicle.SteeringAngleChanged += OnSteeringChanged;',
+      '        CameraCalibration.Changed += QueueRedraw;',
+      '        if (ViewState.Instance?.Settings != null)',
+      '            ViewState.Instance.Settings.Changed += QueueRedraw;',
+      '        Resized += QueueRedraw;',
+      '    }',
+      '',
+      '    public override void _ExitTree()',
+      '    {',
+      '        if (SignalHub.Instance != null)',
+      '        {',
+      '            SignalHub.Instance.Camera.FeedChanged -= OnFeedChanged;',
+      '            SignalHub.Instance.Camera.FaultChanged -= OnFaultChanged;',
+      hasSteer && '            SignalHub.Instance.Vehicle.SteeringAngleChanged -= OnSteeringChanged;',
+      '        }',
+      '        CameraCalibration.Changed -= QueueRedraw;',
+      '        if (ViewState.Instance?.Settings != null)',
+      '            ViewState.Instance.Settings.Changed -= QueueRedraw;',
+      '        Resized -= QueueRedraw;',
+      '    }',
+      '',
+      hasSteer && block(
+        '    private void OnSteeringChanged(float _angle)',
+        '    {',
+        '        if (_allowOpticsModes && (ViewState.Instance?.Settings?.OpticsMode ?? 0) == 3)',
+        '            QueueRedraw();',
+        '    }',
+        '',
+      ),
+      '    public override void _Process(double delta)',
+      '    {',
+      '        if (_crossFade >= 1.0f)',
+      '        {',
+      '            SetProcess(false);',
+      '            return;',
+      '        }',
+      '        _crossFade = Mathf.Min(1.0f, _crossFade + (float)(delta / 0.16));',
+      '        QueueRedraw();',
+      '        if (_crossFade >= 1.0f) SetProcess(false);',
+      '    }',
+      '',
+      '    private void OnFeedChanged(Cam index, Texture2D _value)',
+      '    {',
+      '        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;',
+      '        if (index == _cam || index == _prevCam || (mode == 2 && (index == Cam.Left || index == Cam.Right)) || (mode == 3 && index == Cam.Rear))',
+      '            QueueRedraw();',
+      '    }',
+      '',
+      '    private void OnFaultChanged(Cam index, bool _value)',
+      '    {',
+      '        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;',
+      '        if (index == _cam || (mode == 2 && (index == Cam.Left || index == Cam.Right)) || (mode == 3 && index == Cam.Rear))',
+      '            QueueRedraw();',
+      '    }',
+      '',
+      '    public override void _Draw()',
+      '    {',
+      '        Material = null;',
+      '        var area = new Rect2(Vector2.Zero, Size);',
+      '        int mode = _allowOpticsModes ? (ViewState.Instance?.Settings?.OpticsMode ?? 0) : 0;',
+      '        if (mode == 2)',
+      '        {',
+      '            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));',
+      '            DrawCurbSplit(area);',
+      '            return;',
+      '        }',
+      '        if (mode == 3)',
+      '        {',
+      '            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));',
+      '            DrawHitchZoom(area);',
+      '            return;',
+      '        }',
+      '',
+      '        var camera = SignalHub.Instance.Camera;',
+      '        Texture2D texture = camera.GetFeed(_cam);',
+      '        if (camera.GetFault(_cam))',
+      '        {',
+      '            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));',
+      '            DrawFaultCard(area, $"{Names[(int)_cam]} camera unavailable", "Check surroundings directly", new Color(0.95f, 0.34f, 0.32f));',
+      '            return;',
+      '        }',
+      '        if (texture == null)',
+      '        {',
+      '            DrawRect(area, new Color(0.035f, 0.045f, 0.060f));',
+      '            DrawFaultCard(area, $"{Names[(int)_cam]} camera: no video signal", "Waiting for camera stream", new Color(0.9f, 0.68f, 0.24f));',
+      '            return;',
+      '        }',
+      '',
+      '        if (_crossFade < 0.995f && _prevCam != _cam && !camera.GetFault(_prevCam))',
+      '        {',
+      '            Texture2D prevTex = camera.GetFeed(_prevCam);',
+      '            if (prevTex != null)',
+      '                DrawFeedRegion(prevTex, _prevCam, area, _focus, 1.0f, mode);',
+      '        }',
+      '        DrawFeedRegion(texture, _cam, area, _focus, _crossFade, mode);',
+      '    }',
+      '',
+      '    private void DrawHitchZoom(Rect2 area)',
+      '    {',
+      '        Material = null;',
+      '        var camera = SignalHub.Instance.Camera;',
+      '        Texture2D tex = camera.GetFeed(Cam.Rear);',
+      '        if (camera.GetFault(Cam.Rear))',
+      '        {',
+      '            DrawFaultCard(area, "Rear hitch camera fault", "Check trailer coupling directly", new Color(0.95f, 0.34f, 0.32f));',
+      '            return;',
+      '        }',
+      '        if (tex == null)',
+      '        {',
+      '            DrawFaultCard(area, "Rear hitch camera waiting", "No video stream", new Color(0.9f, 0.68f, 0.24f));',
+      '            return;',
+      '        }',
+      '',
+      '        Vector2 texSize = tex.GetSize();',
+      '        if (texSize.X <= 0.0f || texSize.Y <= 0.0f) return;',
+      '        float zoom = Mathf.Max(area.Size.X / texSize.X, area.Size.Y / texSize.Y) * 2.35f;',
+      '        Vector2 srcSize = area.Size / zoom;',
+      '        var srcPos = new Vector2(',
+      '            Mathf.Clamp((texSize.X - srcSize.X) * 0.50f, 0.0f, Mathf.Max(0.0f, texSize.X - srcSize.X)),',
+      '            Mathf.Clamp((texSize.Y - srcSize.Y) * 0.92f, 0.0f, Mathf.Max(0.0f, texSize.Y - srcSize.Y)));',
+      '        float level = ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f;',
+      '        DrawTextureRectRegion(tex, area, new Rect2(srcPos, srcSize), new Color(level, level, level, 1.0f));',
+      '',
+      hasSteer
+        ? '        float steerNorm = Mathf.Clamp(SignalHub.Instance.Vehicle.SteeringAngle / 540.0f, -1.0f, 1.0f);'
+        : '        const float steerNorm = 0.0f;',
+      '        Vector2 ball = new(area.Size.X * 0.5f, area.Size.Y * 0.84f);',
+      '        Color sapphire = new(0.38f, 0.76f, 1.0f, 0.94f);',
+      '        Color emerald = new(0.20f, 0.92f, 0.60f, 0.92f);',
+      '',
+      '        // Steering-driven hitch coupler docking spine',
+      '        const int segs = 20;',
+      '        Vector2 prev = ball;',
+      '        for (int i = 1; i <= segs; i++)',
+      '        {',
+      '            float t = (float)i / segs;',
+      '            Vector2 pt = new(',
+      '                ball.X + steerNorm * area.Size.X * 0.20f * t * t,',
+      '                Mathf.Lerp(ball.Y, area.Size.Y * 0.26f, t));',
+      '            DrawLine(prev, pt, new Color(0.01f, 0.02f, 0.03f, 0.48f), 6.5f, true);',
+      '            DrawLine(prev, pt, new Color(sapphire.R, sapphire.G, sapphire.B, Mathf.Lerp(0.95f, 0.35f, t)), 2.8f, true);',
+      '            prev = pt;',
+      '        }',
+      '',
+      '        // Precision coupling distance rungs (10 CM Ruby / 25 CM Amber / 50 CM Emerald)',
+      '        (float T, string Tag, Color Col)[] rungs =',
+      '        {',
+      '            (0.22f, "10 CM", new Color(1.0f, 0.28f, 0.30f, 0.94f)),',
+      '            (0.50f, "25 CM", new Color(1.0f, 0.76f, 0.20f, 0.92f)),',
+      '            (0.82f, "50 CM", emerald),',
+      '        };',
+      '        Font font = GetThemeDefaultFont();',
+      '        int fsize = Mathf.Max(11, (int)(area.Size.Y * 0.020f));',
+      '        foreach (var r in rungs)',
+      '        {',
+      '            float cx = ball.X + steerNorm * area.Size.X * 0.20f * r.T * r.T;',
+      '            float cy = Mathf.Lerp(ball.Y, area.Size.Y * 0.26f, r.T);',
+      '            float halfSpan = Mathf.Lerp(56.0f, 34.0f, r.T);',
+      '            DrawLine(new Vector2(cx - halfSpan, cy), new Vector2(cx + halfSpan, cy), new Color(0.01f, 0.02f, 0.03f, 0.50f), 5.0f, true);',
+      '            DrawLine(new Vector2(cx - halfSpan, cy), new Vector2(cx + halfSpan, cy), r.Col, 2.4f, true);',
+      '            DrawString(font, new Vector2(cx + halfSpan + 10.0f, cy + fsize * 0.35f), r.Tag, HorizontalAlignment.Left, -1, fsize, r.Col);',
+      '        }',
+      '',
+      '        // Tow-ball bullseye coupling lock ring',
+      '        DrawArc(ball, 34.0f, 0.0f, Mathf.Tau, 48, new Color(0.01f, 0.02f, 0.03f, 0.55f), 6.0f, true);',
+      '        DrawArc(ball, 34.0f, 0.0f, Mathf.Tau, 48, sapphire, 2.4f, true);',
+      '        DrawArc(ball, 14.0f, 0.0f, Mathf.Tau, 32, emerald, 2.2f, true);',
+      '        DrawCircle(ball, 3.8f, Colors.White);',
+      '        DrawLine(ball + new Vector2(-52.0f, 0.0f), ball + new Vector2(-20.0f, 0.0f), sapphire, 2.0f, true);',
+      '        DrawLine(ball + new Vector2(20.0f, 0.0f), ball + new Vector2(52.0f, 0.0f), sapphire, 2.0f, true);',
+      '',
+      '        const string badge = "TRAILER HITCH  ·  2.4× COUPLING ZOOM";',
+      '        int bSize = Mathf.Max(12, (int)(area.Size.Y * 0.021f));',
+      '        Vector2 dim = font.GetStringSize(badge, HorizontalAlignment.Left, -1, bSize);',
+      '        var pad = new Vector2(12.0f, 6.0f);',
+      '        var bRect = new Rect2(new Vector2(16.0f, 16.0f), dim + pad * 2.0f);',
+      '        DrawStyleBox(_badgeBox, bRect);',
+      '        DrawString(font, bRect.Position + new Vector2(pad.X, pad.Y + bSize * 0.82f), badge, HorizontalAlignment.Left, -1, bSize, new Color(0.92f, 0.96f, 1.0f, 0.96f));',
+      '    }',
+      '',
+      '    private void DrawCurbSplit(Rect2 area)',
+      '    {',
+      '        Material = null;',
+      '        float mid = Mathf.Floor(area.Size.X * 0.5f);',
+      '        var leftRect = new Rect2(0.0f, 0.0f, mid - 2.0f, area.Size.Y);',
+      '        var rightRect = new Rect2(mid + 2.0f, 0.0f, area.Size.X - mid - 2.0f, area.Size.Y);',
+      '        var camera = SignalHub.Instance.Camera;',
+      '',
+      '        DrawCurbPane(camera, Cam.Left, leftRect, new Vector2(0.56f, 0.78f), "LEFT WHEEL  ·  CURB", true);',
+      '        DrawCurbPane(camera, Cam.Right, rightRect, new Vector2(0.44f, 0.78f), "RIGHT WHEEL  ·  CURB", false);',
+      '',
+      '        // Machined brushed-titanium center divider pillar',
+      '        DrawRect(new Rect2(mid - 2.0f, 0.0f, 4.0f, area.Size.Y), new Color(0.02f, 0.025f, 0.035f, 0.96f));',
+      '        DrawLine(new Vector2(mid - 2.0f, 0.0f), new Vector2(mid - 2.0f, area.Size.Y), new Color(0.72f, 0.84f, 0.98f, 0.28f), 1.0f);',
+      '        DrawLine(new Vector2(mid + 2.0f, 0.0f), new Vector2(mid + 2.0f, area.Size.Y), new Color(0.72f, 0.84f, 0.98f, 0.28f), 1.0f);',
+      '    }',
+      '',
+      '    private void DrawCurbPane(CameraSignals camera, Cam sideCam, Rect2 pane, Vector2 focus, string badge, bool isLeft)',
+      '    {',
+      '        Texture2D tex = camera.GetFeed(sideCam);',
+      '        if (camera.GetFault(sideCam))',
+      '        {',
+      '            DrawFaultCard(pane, $"{Names[(int)sideCam]} curb camera fault", "Check wheel clearance", new Color(0.95f, 0.34f, 0.32f));',
+      '            return;',
+      '        }',
+      '        if (tex == null)',
+      '        {',
+      '            DrawFaultCard(pane, $"{Names[(int)sideCam]} camera waiting", "No video stream", new Color(0.9f, 0.68f, 0.24f));',
+      '            return;',
+      '        }',
+      '        DrawCoverDirect(tex, pane, focus, 1.0f);',
+      '',
+      '        // Laser-etched rim-saver curb clearance gauge lines (0.15 m Ruby / 0.30 m Amber / 0.50 m Emerald)',
+      '        float baseY = pane.Position.Y + pane.Size.Y * 0.82f;',
+      '        float topY = pane.Position.Y + pane.Size.Y * 0.44f;',
+      '        float edgeX = isLeft ? pane.Position.X + pane.Size.X * 0.74f : pane.Position.X + pane.Size.X * 0.26f;',
+      '        float dir = isLeft ? -1.0f : 1.0f;',
+      '        Color[] gaugeCols = { new(1.0f, 0.26f, 0.30f, 0.92f), new(1.0f, 0.74f, 0.18f, 0.88f), new(0.18f, 0.90f, 0.56f, 0.84f) };',
+      '        float[] offsets = { 0.0f, pane.Size.X * 0.14f, pane.Size.X * 0.28f };',
+      '        for (int i = 0; i < 3; i++)',
+      '        {',
+      '            float x0 = edgeX + dir * offsets[i];',
+      '            float x1 = x0 + dir * pane.Size.X * 0.04f;',
+      '            DrawLine(new Vector2(x0, baseY), new Vector2(x1, topY), new Color(0.01f, 0.02f, 0.03f, 0.45f), 5.0f, true);',
+      '            DrawLine(new Vector2(x0, baseY), new Vector2(x1, topY), gaugeCols[i], 2.4f, true);',
+      '        }',
+      '',
+      '        Font font = GetThemeDefaultFont();',
+      '        int fsize = Mathf.Max(11, (int)(pane.Size.Y * 0.022f));',
+      '        Vector2 dim = font.GetStringSize(badge, HorizontalAlignment.Left, -1, fsize);',
+      '        var pad = new Vector2(10.0f, 5.0f);',
+      '        var bRect = new Rect2(pane.Position + new Vector2(14.0f, 14.0f), dim + pad * 2.0f);',
+      '        DrawStyleBox(_badgeBox, bRect);',
+      '        DrawString(font, bRect.Position + new Vector2(pad.X, pad.Y + fsize * 0.82f), badge, HorizontalAlignment.Left, -1, fsize, new Color(0.92f, 0.96f, 1.0f, 0.95f));',
+      '    }',
+      '',
+      '    private void DrawFeedRegion(Texture2D texture, Cam cam, Rect2 area, Vector2 focus, float alpha, int opticMode)',
+      '    {',
+      '        CameraCalProfile cal = CameraCalibration.GetCamera(cam);',
+      '        bool needsShader = _dewarpMat != null && (opticMode == 1',
+      '            || Mathf.Abs(cal.K1) > 0.0005f',
+      '            || Mathf.Abs(cal.K2) > 0.0005f',
+      '            || Mathf.Abs(cal.RollDeg) > 0.01f',
+      '            || Mathf.Abs(cal.PrincipalX) > 0.0005f',
+      '            || Mathf.Abs(cal.PrincipalY) > 0.0005f);',
+      '',
+      '        if (!needsShader)',
+      '        {',
+      '            Material = null;',
+      '            DrawCoverDirect(texture, area, focus, alpha);',
+      '            return;',
+      '        }',
+      '',
+      '        Vector2 texSz = texture.GetSize();',
+      '        if (texSz.X <= 0.0f || texSz.Y <= 0.0f) return;',
+      '        float zoom = Mathf.Max(area.Size.X / texSz.X, area.Size.Y / texSz.Y);',
+      '        Vector2 srcSz = area.Size / zoom;',
+      '        Vector2 srcPos = (texSz - srcSz) * focus;',
+      '        Vector2 uvPos = srcPos / texSz;',
+      '        Vector2 uvSize = srcSz / texSz;',
+      '        if (opticMode == 1)',
+      '        {',
+      '            uvPos.X = 0.0f;',
+      '            uvSize.X = 1.0f;',
+      '            uvPos.Y = Mathf.Clamp(uvPos.Y * 0.65f, 0.0f, 0.25f);',
+      '            uvSize.Y = Mathf.Clamp(1.0f - uvPos.Y * 2.0f, 0.5f, 1.0f);',
+      '        }',
+      '        float level = ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f;',
+      '',
+      '        _dewarpMat.SetShaderParameter("source_uv_pos", uvPos);',
+      '        _dewarpMat.SetShaderParameter("source_uv_size", uvSize);',
+      '        _dewarpMat.SetShaderParameter("k1", -cal.K1);',
+      '        _dewarpMat.SetShaderParameter("k2", -cal.K2);',
+      '        _dewarpMat.SetShaderParameter("principal_offset", new Vector2(cal.PrincipalX, cal.PrincipalY));',
+      '        _dewarpMat.SetShaderParameter("roll_rad", Mathf.DegToRad(-cal.RollDeg));',
+      '        _dewarpMat.SetShaderParameter("optic_mode", opticMode);',
+      '        _dewarpMat.SetShaderParameter("brightness", level);',
+      '        _dewarpMat.SetShaderParameter("mirrored", _mirrored ? 1.0f : 0.0f);',
+      '        _dewarpMat.SetShaderParameter("alpha_mul", alpha);',
+      '        Material = _dewarpMat;',
+      '        DrawTextureRect(texture, area, false, new Color(1.0f, 1.0f, 1.0f, alpha));',
+      '    }',
+      '',
+      '    private void DrawCoverDirect(Texture2D texture, Rect2 area, Vector2 focus, float alpha)',
+      '    {',
+      '        Vector2 textureSize = texture.GetSize();',
+      '        if (textureSize.X <= 0.0f || textureSize.Y <= 0.0f) return;',
+      '        float zoom = Mathf.Max(area.Size.X / textureSize.X, area.Size.Y / textureSize.Y);',
+      '        Vector2 sourceSize = area.Size / zoom;',
+      '        var source = new Rect2((textureSize - sourceSize) * focus, sourceSize);',
+      '        if (_mirrored)',
+      '            DrawSetTransform(new Vector2(area.Position.X * 2.0f + area.Size.X, 0.0f), 0.0f, new Vector2(-1.0f, 1.0f));',
+      '        float level = ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f;',
+      '        DrawTextureRectRegion(texture, area, source, new Color(level, level, level, alpha));',
+      '        if (_mirrored)',
+      '            DrawSetTransform(Vector2.Zero, 0.0f, Vector2.One);',
+      '    }',
+      '',
+      '    private void DrawFaultCard(Rect2 area, string title, string subtitle, Color accent)',
+      '    {',
+      '        Material = null;',
+      '        Font font = GetThemeDefaultFont();',
+      '        int titleSize = Mathf.Max(13, Mathf.Min(GetThemeDefaultFontSize(), (int)(area.Size.Y * 0.14f)));',
+      '        int subSize = Mathf.Max(11, (int)(titleSize * 0.72f));',
+      '        Vector2 tDim = font.GetStringSize(title, HorizontalAlignment.Left, -1, titleSize);',
+      '        if (tDim.X > area.Size.X * 0.92f) return;',
+      '        Vector2 center = area.Position + area.Size * 0.5f;',
+      '        float triR = Mathf.Clamp(area.Size.Y * 0.07f, 10.0f, 22.0f);',
+      '        if (area.Size.Y >= 110.0f)',
+      '        {',
+      '            float topY = center.Y - titleSize * 1.4f;',
+      '            _triPts[0] = new Vector2(center.X, topY - triR);',
+      '            _triPts[1] = new Vector2(center.X - triR * 1.05f, topY + triR * 0.8f);',
+      '            _triPts[2] = new Vector2(center.X + triR * 1.05f, topY + triR * 0.8f);',
+      '            _triLoop[0] = _triPts[0];',
+      '            _triLoop[1] = _triPts[1];',
+      '            _triLoop[2] = _triPts[2];',
+      '            _triLoop[3] = _triPts[0];',
+      '            DrawColoredPolygon(_triPts, new Color(accent, 0.2f));',
+      '            DrawPolyline(_triLoop, accent, 2.0f, true);',
+      '        }',
+      '        var tOrigin = new Vector2(center.X - tDim.X * 0.5f, center.Y + font.GetAscent(titleSize) * 0.35f);',
+      '        DrawString(font, tOrigin, title, HorizontalAlignment.Left, -1, titleSize, new Color(0.97f, 0.95f, 0.95f));',
+      '        if (area.Size.Y >= 110.0f)',
+      '        {',
+      '            Vector2 sDim = font.GetStringSize(subtitle, HorizontalAlignment.Left, -1, subSize);',
+      '            if (sDim.X <= area.Size.X * 0.92f)',
+      '            {',
+      '                var sOrigin = new Vector2(center.X - sDim.X * 0.5f, tOrigin.Y + subSize * 1.45f);',
+      '                DrawString(font, sOrigin, subtitle, HorizontalAlignment.Left, -1, subSize, new Color(0.68f, 0.73f, 0.8f));',
+      '            }',
+      '        }',
+      '    }',
+      '}',
+    ));
   }
 
   function guidelineOverlay(spec, r) {
@@ -4221,6 +6269,7 @@ public partial class CameraView : Control
       ),
       '        SyncCalibration();',
       '        Resized += QueueRedraw;',
+      '        CameraCalibration.Changed += OnCalibrationChanged;',
       '        if (ViewState.Instance?.Settings != null)',
       '            ViewState.Instance.Settings.Changed += QueueRedraw;',
       dyn && '        SignalHub.Instance.Vehicle.SteeringAngleChanged += OnSteeringChanged;',
@@ -4229,10 +6278,17 @@ public partial class CameraView : Control
       '    public override void _ExitTree()',
       '    {',
       '        Resized -= QueueRedraw;',
+      '        CameraCalibration.Changed -= OnCalibrationChanged;',
       '        if (ViewState.Instance?.Settings != null)',
       '            ViewState.Instance.Settings.Changed -= QueueRedraw;',
       dyn && '        if (SignalHub.Instance != null)',
       dyn && '            SignalHub.Instance.Vehicle.SteeringAngleChanged -= OnSteeringChanged;',
+      '    }',
+      '',
+      '    private void OnCalibrationChanged()',
+      '    {',
+      '        SyncCalibration();',
+      '        QueueRedraw();',
       '    }',
       '',
       '    private void SyncCalibration()',
@@ -4277,7 +6333,7 @@ public partial class CameraView : Control
       '    public override void _Draw()',
       '    {',
       (stat || dyn) && '        ViewSettings settings = ViewState.Instance?.Settings;',
-      (stat || dyn) && '        if (settings == null || settings.OpticsMode == 2) return;',
+      (stat || dyn) && '        if (settings == null || settings.OpticsMode == 2 || settings.OpticsMode == 3) return;',
       dyn && '        if (settings.DynamicGuidelines) DrawDynamicCarpet();',
       stat && '        if (settings.StaticGuidelines) DrawStatic();',
       dyn && '        if (settings.DynamicGuidelines) DrawDynamicRails();',
@@ -4424,6 +6480,7 @@ uniform vec2 cam_lens[4];
 uniform float cam_distortion[4];
 uniform float cam_k2[4];
 uniform float cam_live[4];
+uniform vec3 cam_exposure_gain[4];
 uniform vec2 car_half = vec2(0.95, 2.3);
 uniform vec2 world_half = vec2(3.05, 4.4);
 uniform float brightness = 1.0;
@@ -4445,7 +6502,8 @@ vec4 tap_ground(sampler2D feed, int cam, vec3 point) {
         return vec4(0.0);
     }
     float view_w = pow(clamp(depth / length(ray), 0.0, 1.0), 1.2);
-    return vec4(texture(feed, plane * vec2(0.5, -0.5) + 0.5).rgb, frame_w * view_w);
+    vec3 gain = dot(cam_exposure_gain[cam], cam_exposure_gain[cam]) > 0.001 ? cam_exposure_gain[cam] : vec3(1.0);
+    return vec4(texture(feed, plane * vec2(0.5, -0.5) + 0.5).rgb * gain, frame_w * view_w);
 }
 
 void fragment() {
@@ -4494,6 +6552,7 @@ void fragment() {
     const isDay = spec.layout.appearance === 'day';
     const steer = h('vehicle.steering_angle'); const gear = h('vehicle.gear'); const fault = h('camera.fault');
     const liveFeed = r.anyCamera && h('camera.feed');
+    const hasAssist = r.anyCamera && (r.on('view_2d') || r.on('view_3d'));
     const doors = h('body.door_open'); const sonic = h('sensor.ultrasonic_distance'); const traffic = h('sensor.cross_traffic_distance');
     const arcs = sonic || traffic; const path = spec.view2d.topViewGuidelines && steer;
     const colF = (c, a = 1) => `new Color(${c.map((v) => num(v) + 'f').join(', ')}, ${num(a)}f)`;
@@ -4502,7 +6561,7 @@ void fragment() {
       '',
       '/// <summary>',
       '/// The car seen from above, to scale in metres' + (arcs ? ', with translucent acoustic sonar arcs on all four sides.' : '.'),
-      liveFeed && '/// Supports real-time 4-camera GLES 3.0 orthographic Bird-Eye View (IPM) GPU ground stitching.',
+      liveFeed && '/// Supports real-time 4-camera GLES 3.0 orthographic Bird-Eye View (IPM) GPU ground stitching with photometric gain balance.',
       fault && '/// The side of a camera with a fault blacks out its stitched ground sector.',
       '/// </summary>',
       '[GlobalClass]',
@@ -4540,6 +6599,9 @@ void fragment() {
       '',
       liveFeed && '    private ColorRect _liveBevQuad;',
       liveFeed && '    private ShaderMaterial _liveBevMat;',
+      liveFeed && '    private readonly Vector3[] _exposureGains = { Vector3.One, Vector3.One, Vector3.One, Vector3.One };',
+      liveFeed && '    private bool _gainsDirty = true;',
+      hasAssist && '    private readonly Vector2[] _apaCurveM = new Vector2[20];',
       '    private int _activeCamera = -1;',
       '    /// <summary>Camera whose field of view is highlighted (0 front, 1 rear, 2 left, 3 right), or -1 for none.</summary>',
       '    [Export]',
@@ -4579,8 +6641,10 @@ void fragment() {
         '            _liveBevQuad.Material = _liveBevMat;',
         '        }',
       ),
-      (path || liveFeed) && '        if (ViewState.Instance?.Settings != null)',
-      (path || liveFeed) && '            ViewState.Instance.Settings.Changed += QueueRedraw;',
+      r.anyCamera && '        CameraCalibration.Changed += OnCalibrationOrAssistChanged;',
+      hasAssist && '        ParkAssistState.Changed += QueueRedraw;',
+      (path || liveFeed || hasAssist) && '        if (ViewState.Instance?.Settings != null)',
+      (path || liveFeed || hasAssist) && '            ViewState.Instance.Settings.Changed += QueueRedraw;',
       liveFeed && '        if (CameraPipeline.Instance != null)',
       liveFeed && '            CameraPipeline.Instance.BackendChanged += OnBackendChanged;',
       (path || fault || doors || arcs || liveFeed) && '        var hub = SignalHub.Instance;',
@@ -4596,8 +6660,10 @@ void fragment() {
       '    public override void _ExitTree()',
       '    {',
       '        Resized -= QueueRedraw;',
-      (path || liveFeed) && '        if (ViewState.Instance?.Settings != null)',
-      (path || liveFeed) && '            ViewState.Instance.Settings.Changed -= QueueRedraw;',
+      r.anyCamera && '        CameraCalibration.Changed -= OnCalibrationOrAssistChanged;',
+      hasAssist && '        ParkAssistState.Changed -= QueueRedraw;',
+      (path || liveFeed || hasAssist) && '        if (ViewState.Instance?.Settings != null)',
+      (path || liveFeed || hasAssist) && '            ViewState.Instance.Settings.Changed -= QueueRedraw;',
       liveFeed && '        if (CameraPipeline.Instance != null)',
       liveFeed && '            CameraPipeline.Instance.BackendChanged -= OnBackendChanged;',
       (path || fault || doors || arcs || liveFeed) && block(
@@ -4614,13 +6680,43 @@ void fragment() {
         '        }',
       ),
       '    }',
+      r.anyCamera && block(
+        '    private void OnCalibrationOrAssistChanged()',
+        '    {',
+        liveFeed && '        _gainsDirty = true;',
+        '        QueueRedraw();',
+        '    }',
+      ),
       path && '    private void OnSteeringChanged(float _value) => QueueRedraw();',
       (path && gear) && '    private void OnGearChanged(Gear _value) => QueueRedraw();',
-      fault && '    private void OnFaultChanged(Cam _index, bool _value) => QueueRedraw();',
-      liveFeed && '    private void OnFeedChanged(Cam _index, Texture2D _tex) => QueueRedraw();',
-      liveFeed && '    private void OnBackendChanged(string _backend) => QueueRedraw();',
+      fault && `    private void OnFaultChanged(Cam _index, bool _value) {${liveFeed ? ' _gainsDirty = true;' : ''} QueueRedraw(); }`,
+      liveFeed && '    private void OnFeedChanged(Cam _index, Texture2D _tex) { _gainsDirty = true; QueueRedraw(); }',
+      liveFeed && '    private void OnBackendChanged(string _backend) { _gainsDirty = true; QueueRedraw(); }',
       doors && '    private void OnDoorChanged(Door _index, bool _value) => QueueRedraw();',
       arcs && '    private void OnSensorChanged(int _index, float _value) => QueueRedraw();',
+      hasAssist && block(
+        '',
+        '    public override void _GuiInput(InputEvent @event)',
+        '    {',
+        '        if (!(ViewState.Instance?.Settings?.ApaAssist ?? false)) return;',
+        '        Vector2? clickPos = null;',
+        '        if (@event is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)',
+        '            clickPos = mb.Position;',
+        '        else if (@event is InputEventScreenTouch st && st.Pressed)',
+        '            clickPos = st.Position;',
+        '        if (clickPos.HasValue)',
+        '        {',
+        '            float unit = Mathf.Max(1.0f, ScalePx());',
+        '            Vector2 ptM = (clickPos.Value - Size * 0.5f) / unit;',
+        '            int hit = ParkAssistState.HitTestBay(ptM);',
+        '            if (hit >= 0)',
+        '            {',
+        '                ParkAssistState.SelectBay(hit);',
+        '                AcceptEvent();',
+        '            }',
+        '        }',
+        '    }',
+      ),
       '',
       '    /// <summary>Pixels per metre that fit the car and its margin into this control.</summary>',
       '    public float ScalePx() => Mathf.Min(Size.X / (CarWidthM + MarginM * 2.0f), Size.Y / (CarLengthM + MarginM * 2.0f));',
@@ -4665,10 +6761,12 @@ void fragment() {
         : '        if (_activeCamera >= 0)',
       '            DrawFieldOfView(half);',
       arcs && '        DrawArcs(half);',
+      hasAssist && '        if (ViewState.Instance?.Settings?.ApaAssist ?? false) DrawApaBays(half);',
       path && block(
-        '        if (_path != PathMode.None && (ViewState.Instance?.Settings?.TopViewGuidelines ?? true))',
+        `        if (_path != PathMode.None && (ViewState.Instance?.Settings?.TopViewGuidelines ?? true)${hasAssist ? ' && !(ViewState.Instance?.Settings?.ApaAssist ?? false)' : ''})`,
         '            DrawPath(half);',
       ),
+      hasAssist && '        if (ViewState.Instance?.Settings?.ModAlerts ?? false) DrawModMarker(half);',
       '        if (CarTexture != null)',
       '        {',
       '            Vector2 texSz = CarTexture.GetSize();',
@@ -4681,6 +6779,73 @@ void fragment() {
       '        }',
       doors && '        DrawDoors(half);',
       '    }',
+      hasAssist && block(
+        '',
+        '    private void DrawApaBays(Vector2 half)',
+        '    {',
+        '        ApaBaySlot[] bays = ParkAssistState.GetBays();',
+        '        int selected = ParkAssistState.SelectedBayIndex;',
+        '        Font font = GetThemeDefaultFont();',
+        '        int fsize = Mathf.Max(11, (int)(Size.X * 0.024f));',
+        '        Color sapphire = new(0.35f, 0.72f, 1.0f);',
+        '        Color idleCol = new(0.66f, 0.78f, 0.92f);',
+        '',
+        '        for (int i = 0; i < bays.Length; i++)',
+        '        {',
+        '            ApaBaySlot bay = bays[i];',
+        '            bool isSel = i == selected;',
+        '            Vector2 bHalf = bay.SizeM * 0.5f;',
+        '            Vector2 tl = ToPx(bay.CenterM + new Vector2(-bHalf.X, -bHalf.Y));',
+        '            Vector2 br = ToPx(bay.CenterM + new Vector2(bHalf.X, bHalf.Y));',
+        '            var rect = new Rect2(tl, br - tl);',
+        '            DrawRect(rect, isSel ? new Color(sapphire.R, sapphire.G, sapphire.B, 0.18f) : new Color(0.08f, 0.12f, 0.18f, 0.22f));',
+        '            Color rim = isSel ? new Color(sapphire, 0.95f) : new Color(idleCol, 0.46f);',
+        '            DrawRect(rect, rim, false, isSel ? 2.4f : 1.4f);',
+        '            string tag = isSel ? $"{bay.Code} · LOCKED" : $"{bay.Code} · TAP";',
+        '            Vector2 dim = font.GetStringSize(tag, HorizontalAlignment.Left, -1, fsize);',
+        '            Vector2 center = rect.Position + rect.Size * 0.5f;',
+        '            DrawString(font, new Vector2(center.X - dim.X * 0.5f, center.Y + fsize * 0.35f), tag, HorizontalAlignment.Left, -1, fsize, isSel ? Colors.White : new Color(0.84f, 0.90f, 0.98f, 0.85f));',
+        '        }',
+        '',
+        '        ApaBaySlot target = ParkAssistState.GetSelectedBay();',
+        '        ParkAssistState.SampleDockingCurve(half.Y, target.CenterM, _apaCurveM);',
+        '        float halfTrackPx = half.X * 0.82f * ScalePx();',
+        '        for (int i = 0; i < _apaCurveM.Length - 1; i++)',
+        '        {',
+        '            Vector2 a = ToPx(_apaCurveM[i]);',
+        '            Vector2 b = ToPx(_apaCurveM[i + 1]);',
+        '            Vector2 dir = (b - a).Normalized();',
+        '            if (dir.LengthSquared() < 0.01f) dir = new Vector2(0.0f, 1.0f);',
+        '            Vector2 n = new(-dir.Y * halfTrackPx, dir.X * halfTrackPx);',
+        '            float t = (float)i / (_apaCurveM.Length - 1);',
+        '            Color fill = new(sapphire.R, sapphire.G, sapphire.B, Mathf.Lerp(0.24f, 0.08f, t));',
+        '            DrawColoredPolygon(new[] { a - n, a + n, b + n, b - n }, fill);',
+        '            DrawLine(a - n, b - n, new Color(sapphire, 0.88f), 2.2f, true);',
+        '            DrawLine(a + n, b + n, new Color(sapphire, 0.88f), 2.2f, true);',
+        '            if (i % 3 == 0)',
+        '                DrawLine(a, b, new Color(0.90f, 0.97f, 1.0f, 0.82f), 2.0f, true);',
+        '        }',
+        '    }',
+        '',
+        '    private void DrawModMarker(Vector2 half)',
+        '    {',
+        '        ModDetection mod = ParkAssistState.CurrentMod;',
+        '        if (!mod.Active) return;',
+        '        float lateral = (mod.UvRect.Position.X + mod.UvRect.Size.X * 0.5f - 0.5f) * 2.4f;',
+        '        Vector2 ptM = mod.Camera switch',
+        '        {',
+        '            Cam.Front => new Vector2(lateral, -half.Y - Mathf.Clamp(mod.DistanceM, 0.5f, MarginM - 0.25f)),',
+        '            Cam.Rear => new Vector2(-lateral, half.Y + Mathf.Clamp(mod.DistanceM, 0.5f, MarginM - 0.25f)),',
+        '            Cam.Left => new Vector2(-half.X - Mathf.Clamp(mod.DistanceM, 0.5f, MarginM - 0.25f), lateral),',
+        '            _ => new Vector2(half.X + Mathf.Clamp(mod.DistanceM, 0.5f, MarginM - 0.25f), -lateral),',
+        '        };',
+        '        Vector2 pxPt = ToPx(ptM);',
+        '        Color amber = new(1.0f, 0.72f, 0.16f);',
+        '        DrawCircle(pxPt, 13.0f, new Color(amber, 0.22f));',
+        '        DrawArc(pxPt, 11.0f, 0.0f, Mathf.Tau, 24, new Color(amber, 0.95f), 2.0f, true);',
+        '        DrawCircle(pxPt, 4.2f, Colors.White);',
+        '    }',
+      ),
       liveFeed && block(
         '',
         '    private bool SyncLiveBevStitch(float unit, Vector2 half)',
@@ -4695,6 +6860,8 @@ void fragment() {
         '        }',
         '        var camSig = SignalHub.Instance.Camera;',
         '        string[] names = { "feed_front", "feed_rear", "feed_left", "feed_right" };',
+        '        var feeds = new Texture2D[4];',
+        '        var liveBool = new bool[4];',
         '        var origins = new Vector3[4];',
         '        var rights = new Vector3[4];',
         '        var ups = new Vector3[4];',
@@ -4718,12 +6885,21 @@ void fragment() {
         '            dists[i] = cal.K1;',
         '            k2s[i] = cal.K2;',
         '            Texture2D tex = camSig.GetFeed(cam);',
+        '            feeds[i] = tex;',
         '            if (tex != null) { _liveBevMat.SetShaderParameter(names[i], tex); anyReady = true; }',
         fault
-          ? '            live[i] = tex != null && !camSig.GetFault(cam) ? 1.0f : 0.0f;'
-          : '            live[i] = tex != null ? 1.0f : 0.0f;',
+          ? '            liveBool[i] = tex != null && !camSig.GetFault(cam);'
+          : '            liveBool[i] = tex != null;',
+        '            live[i] = liveBool[i] ? 1.0f : 0.0f;',
         '        }',
         '        if (!anyReady) { _liveBevQuad.Visible = false; return false; }',
+        '        bool balance = ViewState.Instance?.Settings?.PhotometricBalance ?? true;',
+        '        if (balance && _gainsDirty)',
+        '        {',
+        '            PhotometricBalancer.UpdateFromFeeds(feeds, liveBool, CarLengthM, CarWidthM, _exposureGains, 0.35f);',
+        '            _gainsDirty = false;',
+        '        }',
+        '        Vector3[] activeGains = balance ? _exposureGains : new[] { Vector3.One, Vector3.One, Vector3.One, Vector3.One };',
         '        _liveBevMat.SetShaderParameter("cam_origin", origins);',
         '        _liveBevMat.SetShaderParameter("cam_right", rights);',
         '        _liveBevMat.SetShaderParameter("cam_up", ups);',
@@ -4732,6 +6908,7 @@ void fragment() {
         '        _liveBevMat.SetShaderParameter("cam_distortion", dists);',
         '        _liveBevMat.SetShaderParameter("cam_k2", k2s);',
         '        _liveBevMat.SetShaderParameter("cam_live", live);',
+        '        _liveBevMat.SetShaderParameter("cam_exposure_gain", activeGains);',
         '        _liveBevMat.SetShaderParameter("car_half", half);',
         '        _liveBevMat.SetShaderParameter("world_half", Size * 0.5f / Mathf.Max(1.0f, unit));',
         '        _liveBevMat.SetShaderParameter("brightness", ViewState.Instance?.Settings?.CameraBrightness ?? 1.0f);',
@@ -5075,7 +7252,7 @@ void fragment() {
       { name: 'VehiclePanel', type: 'PanelContainer', props: ['clip_children = 2', 'theme_type_variation = &"Card"', `script = ${ext(e, e[0].path)}`] },
       { name: 'Body', type: 'Control', parent: '.', props: ['layout_mode = 2'] },
       liveFeed && { name: 'LiveBevQuad', type: 'ColorRect', parent: 'Body', props: ['unique_name_in_owner = true', 'visible = false', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', 'color = Color(1, 1, 1, 1)'] },
-      { name: 'TopView', type: 'Control', parent: 'Body', props: ['unique_name_in_owner = true', 'clip_contents = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, e[1].path)}`, `CarTexture = ${ext(e, e[2].path)}`, ...(r.anyCamera ? [`BevTexture = ${ext(e, 'res://common/mock/feeds/bev_top.jpg')}`] : [])] },
+      { name: 'TopView', type: 'Control', parent: 'Body', props: ['unique_name_in_owner = true', 'clip_contents = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 1', `script = ${ext(e, e[1].path)}`, `CarTexture = ${ext(e, e[2].path)}`, ...(r.anyCamera ? [`BevTexture = ${ext(e, 'res://common/mock/feeds/bev_top.jpg')}`] : [])] },
       { name: 'BevTag', type: 'PanelContainer', parent: 'Body', props: ['layout_mode = 0', `offset_left = ${px(r, 12)}.0`, `offset_top = ${px(r, 12)}.0`, 'mouse_filter = 2', 'theme_override_styles/panel = SubResource("StyleBoxFlat_bev_pill")'] },
       { name: 'BevTagLabel', type: 'Label', parent: 'Body/BevTag', props: ['layout_mode = 2', `theme_override_font_sizes/font_size = ${px(r, 12)}`, 'theme_override_colors/font_color = Color(0.86, 0.90, 0.96, 0.92)', 'text = "360° TOP VIEW"'] },
       ...[0, 1, 2, 3, 4, 5, 6, 7].map(button),
@@ -5141,9 +7318,9 @@ public static class BowlMeshBuilder
 shader_type spatial;
 render_mode unshaded, cull_back;
 // Projects the four camera feeds onto the 3D surround-view bowl using wide Hermite
-// angular-sector seam feathering, continuous nadir continuation, four-wheel tire
-// contact-patch AO, sculpted luxury obsidian chassis plinth, and ClearSight
-// Transparent Chassis underbody ground advection + wheel-track blueprint lines.
+// angular-sector seam feathering, photometric 4-camera auto-exposure equalization,
+// continuous nadir continuation, four-wheel tire contact-patch AO, sculpted luxury
+// obsidian chassis plinth, and true temporal ClearSight underbody ground memory.
 //
 // Every fragment is a point in car space (metres, Y up, -Z to the front).
 
@@ -5151,6 +7328,7 @@ uniform sampler2D feed_front : source_color, filter_linear, repeat_disable;
 uniform sampler2D feed_rear : source_color, filter_linear, repeat_disable;
 uniform sampler2D feed_left : source_color, filter_linear, repeat_disable;
 uniform sampler2D feed_right : source_color, filter_linear, repeat_disable;
+uniform sampler2D underbody_tex : source_color, filter_linear, repeat_disable;
 // Pose of each camera, in Cam order.
 uniform vec3 cam_origin[4];
 uniform vec3 cam_right[4];
@@ -5163,6 +7341,8 @@ uniform float cam_distortion[4];
 uniform float cam_k2[4];
 // 0 leaves a camera out: no frame yet, or a fault.
 uniform float cam_live[4];
+// Per-camera RGB exposure & white-balance equalization gain (defaults to unity if unset).
+uniform vec3 cam_exposure_gain[4];
 // Half the width and half the length of the car, in metres.
 uniform vec2 car_half = vec2(0.95, 2.3);
 uniform vec3 blind_color : source_color = vec3(0.018, 0.022, 0.030);
@@ -5173,6 +7353,7 @@ uniform float fade_to = 3.2;
 uniform float brightness = 1.0;
 // Transparent chassis Ground View (0 = solid obsidian plinth, 1 = ClearSight X-ray ground + wheel tracks).
 uniform float transparent_chassis = 0.0;
+uniform float underbody_tex_ready = 0.0;
 uniform float odometry_scroll = 0.0;
 
 varying vec3 car_point;
@@ -5180,6 +7361,12 @@ varying vec3 car_point;
 
 void vertex() {
     car_point = VERTEX;
+}
+
+
+vec3 cam_gain(int cam) {
+    vec3 g = cam_exposure_gain[cam];
+    return dot(g, g) > 0.001 ? g : vec3(1.0);
 }
 
 
@@ -5200,7 +7387,7 @@ vec4 tap_raw(sampler2D feed, int cam, vec3 point) {
         return vec4(0.0);
     }
     float view_w = pow(clamp(depth / length(ray), 0.0, 1.0), 1.25);
-    return vec4(texture(feed, plane * vec2(0.5, -0.5) + 0.5).rgb, frame_w * view_w);
+    return vec4(texture(feed, plane * vec2(0.5, -0.5) + 0.5).rgb * cam_gain(cam), frame_w * view_w);
 }
 
 
@@ -5216,7 +7403,7 @@ vec4 tap_clamped(sampler2D feed, int cam, vec3 point) {
     vec2 clamped = vec2(clamp(plane.x, -0.992, 0.992), clamp(plane.y, -0.992, max_y));
     float out_x = max(0.0, abs(plane.x) - 0.96);
     float fwd_w = smoothstep(-0.08, 0.26, horiz_depth) * exp(-3.2 * out_x);
-    return vec4(texture(feed, clamped * vec2(0.5, -0.5) + 0.5).rgb, cam_live[cam] * fwd_w);
+    return vec4(texture(feed, clamped * vec2(0.5, -0.5) + 0.5).rgb * cam_gain(cam), cam_live[cam] * fwd_w);
 }
 
 
@@ -5293,12 +7480,18 @@ void fragment() {
     float super_r = pow(pow(nd.x, 3.6) + pow(nd.y, 3.6), 1.0 / 3.6);
     float under_mask = smoothstep(1.02, 0.94, super_r) * floor_mask;
 
-    // ClearSight Transparent Chassis underbody asphalt advection & sapphire wheel-track blueprint
+    // ClearSight Transparent Chassis temporal ground-history memory & sapphire wheel-track blueprint
     if (transparent_chassis > 0.01 && under_mask > 0.005) {
-        float adv_z = -car_half.y - 0.65 - mod(car_point.z + car_half.y + odometry_scroll, 2.2);
-        vec3 adv_pt = vec3(car_point.x * 0.92, 0.0, adv_z);
-        vec4 under_f = tap_clamped(feed_front, 0, adv_pt);
-        vec3 under_col = under_f.a > 0.01 ? under_f.rgb * brightness * 0.78 : color;
+        vec3 under_col;
+        if (underbody_tex_ready > 0.5) {
+            vec2 u_uv = clamp(car_point.xz / (car_half * vec2(1.12, 1.07)) * 0.5 + 0.5, vec2(0.005), vec2(0.995));
+            under_col = texture(underbody_tex, u_uv).rgb * brightness * 0.86;
+        } else {
+            float adv_z = -car_half.y - 0.65 - mod(car_point.z + car_half.y + odometry_scroll, 2.2);
+            vec3 adv_pt = vec3(car_point.x * 0.92, 0.0, adv_z);
+            vec4 under_f = tap_clamped(feed_front, 0, adv_pt);
+            under_col = under_f.a > 0.01 ? under_f.rgb * brightness * 0.78 : color;
+        }
 
         float track_x = abs(abs(car_point.x) - car_half.x * 0.82);
         float track_band = smoothstep(0.13, 0.10, track_x);
@@ -5581,7 +7774,7 @@ public static class CarMeshBuilder
       '',
       '/// <summary>',
       `/// 2D view: the selected camera in a clean full-bleed viewport (${w} x ${hgt} reference)`,
-      '/// with GPU Kannala-Brandt dewarp, 180-deg cylindrical panorama, and Curb Dual-Wheel Split View.',
+      '/// with GPU Kannala-Brandt dewarp, 180-deg panorama, Curb Dual-Wheel Split, Trailer Hitch Zoom, and MOD alerts.',
       '/// </summary>',
       'public partial class View2D : Control',
       '{',
@@ -5591,6 +7784,8 @@ public static class CarMeshBuilder
       '    private MarginContainer _safe;',
       '    private CameraView _cameraView;',
       '    private Button _opticsBtn;',
+      '    private Control _assistOverlay;',
+      '    private StyleBoxFlat _modBadgeBox;',
       guides && '    private GuidelineOverlay _guidelines;',
       sonic && '    private Control _nearestPill;',
       sonic && '    private Label _nearest;',
@@ -5602,10 +7797,24 @@ public static class CarMeshBuilder
       '        _opticsBtn = GetNodeOrNull<Button>("%OpticsModeBtn");',
       '        if (_opticsBtn != null)',
       '            _opticsBtn.Pressed += OnOpticsModePressed;',
+      '        _assistOverlay = GetNodeOrNull<Control>("%AssistOverlay");',
+      '        _modBadgeBox = new StyleBoxFlat',
+      '        {',
+      '            BgColor = new Color(0.06f, 0.045f, 0.015f, 0.88f),',
+      '            BorderColor = new Color(1.0f, 0.74f, 0.18f, 0.82f),',
+      '        };',
+      '        _modBadgeBox.SetBorderWidthAll(1);',
+      '        _modBadgeBox.SetCornerRadiusAll(7);',
+      '        if (_assistOverlay != null)',
+      '        {',
+      '            _assistOverlay.Draw += OnAssistOverlayDraw;',
+      '            _assistOverlay.Resized += _assistOverlay.QueueRedraw;',
+      '        }',
       guides && '        _guidelines = GetNode<GuidelineOverlay>("%Guidelines");',
       sonic && '        _nearestPill = GetNode<Control>("%NearestPill");',
       sonic && '        _nearest = GetNode<Label>("%Nearest");',
       '        ViewState.Instance.Panel.CameraChanged += OnPanelCameraChanged;',
+      '        ParkAssistState.Changed += RefreshAssistOverlay;',
       r.hasSettings && '        if (ViewState.Instance?.Settings != null)',
       r.hasSettings && '            ViewState.Instance.Settings.Changed += RefreshOpticsUi;',
       '        VisibilityChanged += ClaimPanel;',
@@ -5615,13 +7824,19 @@ public static class CarMeshBuilder
       '        RefreshOpticsUi();',
       '        ClaimPanel();',
       gear && '        SignalHub.Instance.Vehicle.GearChanged += OnGearChanged;',
-      guides && '        SignalHub.Instance.Camera.FaultChanged += OnCameraFaultChanged;',
+      '        SignalHub.Instance.Camera.FaultChanged += OnCameraFaultChanged;',
       sonic && '        SignalHub.Instance.Sensor.UltrasonicDistanceChanged += OnDistanceChanged;',
       sonic && '        RefreshNearest();',
       '    }',
       '',
       '    public override void _ExitTree()',
       '    {',
+      '        if (_assistOverlay != null)',
+      '        {',
+      '            _assistOverlay.Draw -= OnAssistOverlayDraw;',
+      '            _assistOverlay.Resized -= _assistOverlay.QueueRedraw;',
+      '        }',
+      '        ParkAssistState.Changed -= RefreshAssistOverlay;',
       '        if (ViewState.Instance?.Panel != null)',
       '            ViewState.Instance.Panel.CameraChanged -= OnPanelCameraChanged;',
       r.hasSettings && '        if (ViewState.Instance?.Settings != null)',
@@ -5630,7 +7845,7 @@ public static class CarMeshBuilder
       '        if (SignalHub.Instance != null)',
       '        {',
       gear && '            SignalHub.Instance.Vehicle.GearChanged -= OnGearChanged;',
-      guides && '            SignalHub.Instance.Camera.FaultChanged -= OnCameraFaultChanged;',
+      '            SignalHub.Instance.Camera.FaultChanged -= OnCameraFaultChanged;',
       sonic && '            SignalHub.Instance.Sensor.UltrasonicDistanceChanged -= OnDistanceChanged;',
       '        }',
       '    }',
@@ -5641,6 +7856,7 @@ public static class CarMeshBuilder
       '        _cameraView.Cam = cam;',
       guides && '        _guidelines.ActiveCam = cam;',
       guides && '        RefreshGuidelinesVisibility();',
+      '        RefreshAssistOverlay();',
       '        ViewState.Instance.Panel.Camera = (int)cam;',
       '    }',
       '',
@@ -5649,7 +7865,7 @@ public static class CarMeshBuilder
       r.hasSettings ? block(
         '        ViewSettings settings = ViewState.Instance?.Settings;',
         '        if (settings == null) return;',
-        '        settings.OpticsMode = (settings.OpticsMode + 1) % 3;',
+        '        settings.OpticsMode = (settings.OpticsMode + 1) % 4;',
         '        settings.Save();',
       ) : '        return;',
       '    }',
@@ -5665,17 +7881,20 @@ public static class CarMeshBuilder
       '            {',
       '                1 => "OPTICS  ·  180° PANO",',
       '                2 => "OPTICS  ·  CURB WHEELS",',
+      '                3 => "OPTICS  ·  HITCH ZOOM",',
       '                _ => "OPTICS  ·  NORMAL",',
       '            };',
       '        }',
       guides && '        RefreshGuidelinesVisibility();',
+      '        RefreshAssistOverlay();',
+      '    }',
+      '',
+      '    private void OnCameraFaultChanged(Cam index, bool _faulted)',
+      '    {',
+      guides && '        if (index == _cameraView.Cam) RefreshGuidelinesVisibility();',
+      '        if (index == _cameraView.Cam) RefreshAssistOverlay();',
       '    }',
       guides && block(
-        '',
-        '    private void OnCameraFaultChanged(Cam index, bool _faulted)',
-        '    {',
-        '        if (index == _cameraView.Cam) RefreshGuidelinesVisibility();',
-        '    }',
         '',
         '    private void RefreshGuidelinesVisibility()',
         '    {',
@@ -5684,9 +7903,63 @@ public static class CarMeshBuilder
           ? '        int mode = ViewState.Instance?.Settings?.OpticsMode ?? 0;'
           : '        const int mode = 0;',
         '        Cam cam = _cameraView.Cam;',
-        '        _guidelines.Visible = mode != 2 && (cam == Cam.Front || cam == Cam.Rear) && !SignalHub.Instance.Camera.GetFault(cam);',
+        '        _guidelines.Visible = mode != 2 && mode != 3 && (cam == Cam.Front || cam == Cam.Rear) && !SignalHub.Instance.Camera.GetFault(cam);',
         '    }',
       ),
+      '',
+      '    private void RefreshAssistOverlay()',
+      '    {',
+      '        _assistOverlay?.QueueRedraw();',
+      '    }',
+      '',
+      '    private void OnAssistOverlayDraw()',
+      '    {',
+      '        if (_assistOverlay == null) return;',
+      r.hasSettings
+        ? '        int mode = ViewState.Instance?.Settings?.OpticsMode ?? 0;\n        bool modOn = ViewState.Instance?.Settings?.ModAlerts ?? true;'
+        : '        const int mode = 0;\n        const bool modOn = true;',
+      '        if (!modOn || mode >= 2) return;',
+      '        Cam cam = _cameraView.Cam;',
+      '        if (SignalHub.Instance.Camera.GetFault(cam)) return;',
+      '        ModDetection mod = ParkAssistState.CurrentMod;',
+      '        if (!mod.Active || mod.Camera != cam) return;',
+      '',
+      '        Vector2 sz = _assistOverlay.Size;',
+      '        var box = new Rect2(mod.UvRect.Position * sz, mod.UvRect.Size * sz);',
+      '        Color amber = new(1.0f, 0.74f, 0.16f, 0.96f);',
+      '        _assistOverlay.DrawRect(box, new Color(1.0f, 0.68f, 0.12f, 0.11f));',
+      '',
+      '        float leg = Mathf.Clamp(Mathf.Min(box.Size.X, box.Size.Y) * 0.24f, 12.0f, 28.0f);',
+      '        Vector2 tl = box.Position;',
+      '        Vector2 tr = new(box.End.X, box.Position.Y);',
+      '        Vector2 br = box.End;',
+      '        Vector2 bl = new(box.Position.X, box.End.Y);',
+      '        (Vector2 P, Vector2 A, Vector2 B)[] corners =',
+      '        {',
+      '            (tl, tl + new Vector2(leg, 0), tl + new Vector2(0, leg)),',
+      '            (tr, tr + new Vector2(-leg, 0), tr + new Vector2(0, leg)),',
+      '            (br, br + new Vector2(-leg, 0), br + new Vector2(0, -leg)),',
+      '            (bl, bl + new Vector2(leg, 0), bl + new Vector2(0, -leg)),',
+      '        };',
+      '        foreach (var c in corners)',
+      '        {',
+      '            _assistOverlay.DrawLine(c.P, c.A, new Color(0.01f, 0.015f, 0.025f, 0.55f), 5.6f, true);',
+      '            _assistOverlay.DrawLine(c.P, c.B, new Color(0.01f, 0.015f, 0.025f, 0.55f), 5.6f, true);',
+      '            _assistOverlay.DrawLine(c.P, c.A, amber, 2.8f, true);',
+      '            _assistOverlay.DrawLine(c.P, c.B, amber, 2.8f, true);',
+      '        }',
+      '',
+      '        Font font = GetThemeDefaultFont();',
+      '        int fsize = Mathf.Max(11, (int)(sz.Y * 0.019f));',
+      '        string tag = $"{mod.Label}  ·  {mod.DistanceM:0.0} M";',
+      '        Vector2 dim = font.GetStringSize(tag, HorizontalAlignment.Left, -1, fsize);',
+      '        var pad = new Vector2(10.0f, 5.0f);',
+      '        var pillRect = new Rect2(',
+      '            new Vector2(Mathf.Clamp(box.Position.X, 14.0f, Mathf.Max(14.0f, sz.X - dim.X - pad.X * 2.0f - 14.0f)), Mathf.Max(14.0f, box.Position.Y - dim.Y - pad.Y * 2.0f - 8.0f)),',
+      '            dim + pad * 2.0f);',
+      '        _assistOverlay.DrawStyleBox(_modBadgeBox, pillRect);',
+      '        _assistOverlay.DrawString(font, pillRect.Position + new Vector2(pad.X, pad.Y + fsize * 0.82f), tag, HorizontalAlignment.Left, -1, fsize, new Color(1.0f, 0.90f, 0.66f, 0.98f));',
+      '    }',
       '',
       '    /// <summary>Asks the shared vehicle panel for the four camera buttons while this view is in front.</summary>',
       '    private void ClaimPanel()',
@@ -5741,6 +8014,7 @@ public static class CarMeshBuilder
       { name: 'FeedCard', type: 'Panel', parent: area, props: ['clip_children = 2', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"Mask"'] },
       { name: 'CameraView', type: 'Control', parent: feed, props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, CAMERA_VIEW)}`, 'AllowOpticsModes = true'] },
       guides && { name: 'Guidelines', type: 'Control', parent: feed, props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, 'res://common/guidelines/GuidelineOverlay.cs')}`] },
+      { name: 'AssistOverlay', type: 'Control', parent: feed, props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2'] },
       { name: 'Edge', type: 'Panel', parent: area, props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"Edge"'] },
       ...safeArea(area),
       r.hasSettings && { name: 'OpticsModeBtn', type: 'Button', parent: chrome, props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(0, ${px(r, 38)})`, 'layout_mode = 1', 'anchors_preset = 2', 'anchor_top = 1.0', 'anchor_bottom = 1.0', `offset_left = ${g}.0`, `offset_top = ${-g}.0`, `offset_right = ${g}.0`, `offset_bottom = ${-g}.0`, 'grow_vertical = 0', 'focus_mode = 0', `theme_override_font_sizes/font_size = ${px(r, 12)}`, 'theme_override_colors/font_color = Color(0.88, 0.92, 0.98, 0.94)', 'theme_override_colors/font_hover_color = Color(0.96, 0.98, 1.0, 1.0)', 'theme_override_styles/normal = SubResource("StyleBoxFlat_optics_btn")', 'theme_override_styles/hover = SubResource("StyleBoxFlat_optics_hover")', 'theme_override_styles/pressed = SubResource("StyleBoxFlat_optics_hover")', 'text = "OPTICS  ·  NORMAL"'] },
@@ -5769,8 +8043,8 @@ public static class CarMeshBuilder
       '',
       '/// <summary>',
       '/// 3D view: the 2024 Model 3 Highland inside a seamless angular-sector bowl with',
-      '/// studio softbox IBL reflections, 3D ultrasonic PDC light-curtains, ClearSight',
-      '/// Transparent Chassis mode, and live wheel/lamp physics.',
+      '/// photometric 4-camera auto-exposure balancing, studio softbox IBL reflections,',
+      '/// 3D ultrasonic PDC light-curtains, temporal ClearSight underbody memory, and 3D APA/MOD.',
       '/// </summary>',
       'public partial class View3D : Control',
       '{',
@@ -5810,20 +8084,30 @@ public static class CarMeshBuilder
       '    private MeshInstance3D _carBody;',
       '    private MarginContainer _safe;',
       '    private Button _chassisBtn;',
+      '    private Button _apaBtn;',
+      '    private MeshInstance3D _assist3d;',
       guides && '    private MeshInstance3D _guideline;',
       prox && '    private MeshInstance3D _proximity3d;',
       '',
       '    private readonly ShaderMaterial _material = new();',
+      '    private readonly ClearSightMemory _clearSight = new();',
+      '    private readonly Vector3[] _exposureGains = { Vector3.One, Vector3.One, Vector3.One, Vector3.One };',
+      '    private readonly Vector2[] _apaCurve2D = new Vector2[24];',
       '    private readonly List<(StandardMaterial3D Mat, float BaseAlpha)> _bodyGhostMats = new();',
       '    private readonly List<StandardMaterial3D> _tailLampMats = new();',
       '    private Tween _snap;',
       '    private bool _camerasDirty;',
+      '    private bool _assistDirty;',
+      '    private readonly ImmediateMesh _assistMesh = new();',
+      '    private readonly StandardMaterial3D _assistMaterial = new();',
       '    private Node3D _wheelFl;',
       '    private Node3D _wheelFr;',
       '    private Node3D _wheelRl;',
       '    private Node3D _wheelRr;',
       '    private float _wheelSpinRad;',
       '    private float _odometryScroll;',
+      speed && '    private float _odoAccumM;',
+      speed && '    private float _odoAccumYaw;',
       indicator && '    private readonly List<StandardMaterial3D> _indicatorLMats = new();',
       indicator && '    private readonly List<StandardMaterial3D> _indicatorRMats = new();',
       indicator && '    private TurnIndicator _indicatorState = TurnIndicator.Off;',
@@ -5846,13 +8130,19 @@ public static class CarMeshBuilder
       '        _chassisBtn = GetNodeOrNull<Button>("%ChassisBtn");',
       '        if (_chassisBtn != null)',
       '            _chassisBtn.Pressed += OnChassisBtnPressed;',
+      '        _apaBtn = GetNodeOrNull<Button>("%ApaBtn");',
+      '        if (_apaBtn != null)',
+      '            _apaBtn.Pressed += OnApaBtnPressed;',
+      '        _assist3d = GetNodeOrNull<MeshInstance3D>("%Assist3D");',
       guides && '        _guideline = GetNode<MeshInstance3D>("%Guidelines3D");',
       prox && '        _proximity3d = GetNode<MeshInstance3D>("%Proximity3D");',
+      '        _clearSight.EnsureInitialized();',
       '        _material.Shader = Projection;',
       '        _material.SetShaderParameter("fade_color", FadeColor);',
       '        _material.SetShaderParameter("fade_from", BowlHeightM * 0.28f);',
       '        _material.SetShaderParameter("fade_to", BowlHeightM * 0.88f);',
       '        _material.SetShaderParameter("car_half", new Vector2(CarWidthM, CarLengthM) * 0.5f);',
+      '        _material.SetShaderParameter("underbody_tex", _clearSight.Texture);',
       '        _bowl.Mesh = BowlMeshBuilder.Build(FloorRadiusM, RimRadiusM, BowlHeightM);',
       '        _bowl.MaterialOverride = _material;',
       '        if (!SetupCarModel())',
@@ -5865,7 +8155,19 @@ public static class CarMeshBuilder
       '                _bodyGhostMats.Add((dup, dup.AlbedoColor.A));',
       '            }',
       '        }',
+      '        _assistMaterial.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;',
+      '        _assistMaterial.CullMode = BaseMaterial3D.CullModeEnum.Disabled;',
+      '        _assistMaterial.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;',
+      '        _assistMaterial.DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled;',
+      '        _assistMaterial.VertexColorUseAsAlbedo = true;',
+      '        _assistMaterial.RenderPriority = 4;',
+      '        _assistMaterial.AlbedoColor = Colors.White;',
+      '        if (_assist3d != null)',
+      '            _assist3d.Mesh = _assistMesh;',
       '        ApplyCameras();',
+      '        BuildAssist3D();',
+      '        CameraCalibration.Changed += OnCalibrationChanged;',
+      '        ParkAssistState.Changed += OnParkAssistChanged;',
       '        var hub = SignalHub.Instance;',
       '        hub.Camera.FeedChanged += OnFeedChanged;',
       '        hub.Camera.FaultChanged += OnFaultChanged;',
@@ -5914,6 +8216,8 @@ public static class CarMeshBuilder
       '',
       '    public override void _ExitTree()',
       '    {',
+      '        CameraCalibration.Changed -= OnCalibrationChanged;',
+      '        ParkAssistState.Changed -= OnParkAssistChanged;',
       '        var hub = SignalHub.Instance;',
       '        if (hub != null)',
       '        {',
@@ -5930,6 +8234,14 @@ public static class CarMeshBuilder
       '        if (ViewState.Instance?.Panel != null)',
       '            ViewState.Instance.Panel.AnglePicked -= OnAnglePicked;',
       '        VisibilityChanged -= ClaimPanel;',
+      '    }',
+      '',
+      '    private void OnCalibrationChanged() => _camerasDirty = true;',
+      '',
+      '    private void OnParkAssistChanged()',
+      '    {',
+      '        _assistDirty = true;',
+      '        RefreshApaButtonText();',
       '    }',
       '',
       '    public override void _Process(double delta)',
@@ -5949,17 +8261,38 @@ public static class CarMeshBuilder
       prox && '            _proxDirty = false;',
       prox && '            BuildProximity3D();',
       prox && '        }',
+      '        if (_assistDirty)',
+      '        {',
+      '            _assistDirty = false;',
+      '            BuildAssist3D();',
+      '        }',
       speed && block(
         '        float speedMps = SignalHub.Instance.Vehicle.Speed / 3.6f;',
         gear
           ? '        Gear g = SignalHub.Instance.Vehicle.Gear;\n        float gearSign = g == Gear.Reverse ? -1.0f : (g == Gear.Park ? 0.0f : 1.0f);'
           : '        const float gearSign = 1.0f;',
-        '        if (Mathf.Abs(speedMps * gearSign) > 0.01f)',
+        '        float signedVel = speedMps * gearSign;',
+        '        if (Mathf.Abs(signedVel) > 0.01f)',
         '        {',
-        '            _wheelSpinRad = Mathf.Wrap(_wheelSpinRad - (speedMps * gearSign / 0.34f) * (float)delta, -Mathf.Tau, Mathf.Tau);',
-        '            _odometryScroll = Mathf.Wrap(_odometryScroll + speedMps * gearSign * (float)delta, 0.0f, 22.0f);',
+        '            float ds = signedVel * (float)delta;',
+        '            _wheelSpinRad = Mathf.Wrap(_wheelSpinRad - (ds / 0.34f), -Mathf.Tau, Mathf.Tau);',
+        '            _odometryScroll = Mathf.Wrap(_odometryScroll + ds, 0.0f, 22.0f);',
         '            _material.SetShaderParameter("odometry_scroll", _odometryScroll);',
         '            ApplyWheelPose();',
+        '            _odoAccumM += ds;',
+        steering
+          ? '            float wheelRad = Mathf.DegToRad(SignalHub.Instance.Vehicle.SteeringAngle / SteeringRatio);\n            _odoAccumYaw += (ds / Mathf.Max(1.0f, WheelbaseM)) * Mathf.Tan(wheelRad);'
+          : '            _odoAccumYaw += 0.0f;',
+        '            if ((ViewState.Instance?.Settings?.TransparentChassis ?? false) && (Mathf.Abs(_odoAccumM) >= 0.035f || Mathf.Abs(_odoAccumYaw) >= 0.012f))',
+        '            {',
+        '                bool rev = signedVel < 0.0f;',
+        '                Cam leadCam = rev ? Cam.Rear : Cam.Front;',
+        '                Texture2D leadTex = SignalHub.Instance.Camera.GetFeed(leadCam);',
+        '                _clearSight.StepOdometry(_odoAccumM, _odoAccumYaw, leadTex, rev, CarLengthM, CarWidthM, _exposureGains[(int)leadCam]);',
+        '                _material.SetShaderParameter("underbody_tex_ready", _clearSight.IsSeeded ? 1.0f : 0.0f);',
+        '                _odoAccumM = 0.0f;',
+        '                _odoAccumYaw = 0.0f;',
+        '            }',
         '        }',
       ),
       indicator && block(
@@ -6009,6 +8342,37 @@ public static class CarMeshBuilder
       ) : '        return;',
       '    }',
       '',
+      '    private static void OnApaBtnPressed()',
+      '    {',
+      r.hasSettings ? block(
+        '        ViewSettings settings = ViewState.Instance?.Settings;',
+        '        if (settings == null) return;',
+        '        if (!settings.ApaAssist)',
+        '        {',
+        '            ParkAssistState.SelectBay(0);',
+        '            settings.ApaAssist = true;',
+        '        }',
+        '        else if (ParkAssistState.SelectedBayIndex == 0)',
+        '        {',
+        '            ParkAssistState.SelectBay(1);',
+        '        }',
+        '        else',
+        '        {',
+        '            settings.ApaAssist = false;',
+        '        }',
+        '        settings.Save();',
+      ) : '        return;',
+      '    }',
+      '',
+      '    private void RefreshApaButtonText()',
+      '    {',
+      '        if (_apaBtn == null) return;',
+      r.hasSettings
+        ? '        bool apaOn = ViewState.Instance?.Settings?.ApaAssist ?? false;'
+        : '        const bool apaOn = false;',
+      '        _apaBtn.Text = apaOn ? $"APA  ·  BAY {ParkAssistState.GetSelectedBay().Code}" : "APA  ·  OFF";',
+      '    }',
+      '',
       '    private void OrbitBy(Vector2 relative)',
       '    {',
       '        _snap?.Kill();',
@@ -6053,12 +8417,14 @@ public static class CarMeshBuilder
       '    }',
       '',
       '    private void OnFeedChanged(Cam _index, Texture2D _value) => _camerasDirty = true;',
-      `    private void OnFaultChanged(Cam _index, bool _value) { _camerasDirty = true;${prox ? ' _proxDirty = true;' : ''} }`,
+      `    private void OnFaultChanged(Cam _index, bool _value) { _camerasDirty = true; _assistDirty = true;${prox ? ' _proxDirty = true;' : ''} }`,
       sonic && '    private void OnUltrasonicChanged(int _index, float _value) => _proxDirty = true;',
       doors && '    private void OnDoorChanged(Door _door, bool _open) => _proxDirty = true;',
       '',
       '    private void ApplyCameras()',
       '    {',
+      '        var feeds = new Texture2D[CameraSignals.CamCount];',
+      '        var liveBool = new bool[CameraSignals.CamCount];',
       '        var origins = new Vector3[CameraSignals.CamCount];',
       '        var rights = new Vector3[CameraSignals.CamCount];',
       '        var ups = new Vector3[CameraSignals.CamCount];',
@@ -6073,6 +8439,7 @@ public static class CarMeshBuilder
       '            Cam cam = (Cam)i;',
       '            Transform3D mount = CameraRig.Mount(cam, CarLengthM, CarWidthM);',
       '            Texture2D feed = camera.GetFeed(cam);',
+      '            feeds[i] = feed;',
       '            float tanX = Mathf.Tan(Mathf.DegToRad(Mathf.Clamp(CameraRig.FovDeg(cam), 40.0f, 175.0f) * 0.5f));',
       `            float aspect = ${num(CAMERA.aspect, 4)}f;`,
       '            if (feed != null && feed.GetHeight() > 0)',
@@ -6084,9 +8451,18 @@ public static class CarMeshBuilder
       '            lenses[i] = new Vector2(tanX, tanX / aspect);',
       '            distortions[i] = CameraRig.Distortion(cam);',
       '            k2s[i] = CameraRig.K2(cam);',
-      '            live[i] = feed == null || camera.GetFault(cam) ? 0.0f : 1.0f;',
+      '            liveBool[i] = feed != null && !camera.GetFault(cam);',
+      '            live[i] = liveBool[i] ? 1.0f : 0.0f;',
       '            _material.SetShaderParameter(Feeds[i], feed);',
       '        }',
+      r.hasSettings
+        ? '        bool balance = ViewState.Instance?.Settings?.PhotometricBalance ?? true;'
+        : '        const bool balance = true;',
+      '        if (balance)',
+      '            PhotometricBalancer.UpdateFromFeeds(feeds, liveBool, CarLengthM, CarWidthM, _exposureGains, 0.35f);',
+      '        Vector3[] activeGains = balance ? _exposureGains : new[] { Vector3.One, Vector3.One, Vector3.One, Vector3.One };',
+      '        if (!_clearSight.IsSeeded && (feeds[0] != null || feeds[1] != null))',
+      '            _clearSight.SeedFromCameras(feeds[0], feeds[1], CarLengthM, CarWidthM, activeGains[0], activeGains[1]);',
       '        _material.SetShaderParameter("cam_origin", origins);',
       '        _material.SetShaderParameter("cam_right", rights);',
       '        _material.SetShaderParameter("cam_up", ups);',
@@ -6095,6 +8471,9 @@ public static class CarMeshBuilder
       '        _material.SetShaderParameter("cam_distortion", distortions);',
       '        _material.SetShaderParameter("cam_k2", k2s);',
       '        _material.SetShaderParameter("cam_live", live);',
+      '        _material.SetShaderParameter("cam_exposure_gain", activeGains);',
+      '        _material.SetShaderParameter("underbody_tex", _clearSight.Texture);',
+      '        _material.SetShaderParameter("underbody_tex_ready", _clearSight.IsSeeded ? 1.0f : 0.0f);',
       '    }',
       '',
       '    private void OnSettingsChanged()',
@@ -6102,13 +8481,22 @@ public static class CarMeshBuilder
       '        ViewSettings settings = ViewState.Instance?.Settings;',
       '        if (settings == null) return;',
       '        _material.SetShaderParameter("brightness", settings.CameraBrightness);',
-      guides && '        _guideline.Visible = settings.Guidelines3d;',
+      guides && '        _guideline.Visible = settings.Guidelines3d && !settings.ApaAssist;',
       '        ApplyTransparentChassis(settings.TransparentChassis);',
+      '        RefreshApaButtonText();',
+      '        _camerasDirty = true;',
+      '        _assistDirty = true;',
       '    }',
       '',
       '    public void ApplyTransparentChassis(bool transparent)',
       '    {',
+      '        if (transparent && !_clearSight.IsSeeded)',
+      '        {',
+      '            var cam = SignalHub.Instance.Camera;',
+      '            _clearSight.SeedFromCameras(cam.GetFeed(Cam.Front), cam.GetFeed(Cam.Rear), CarLengthM, CarWidthM, _exposureGains[0], _exposureGains[1]);',
+      '        }',
       '        _material.SetShaderParameter("transparent_chassis", transparent ? 1.0f : 0.0f);',
+      '        _material.SetShaderParameter("underbody_tex_ready", _clearSight.IsSeeded ? 1.0f : 0.0f);',
       '        if (_chassisBtn != null)',
       '            _chassisBtn.Text = transparent ? "CHASSIS  ·  CLEAR VIEW" : "CHASSIS  ·  SOLID";',
       '        foreach (var entry in _bodyGhostMats)',
@@ -6121,6 +8509,131 @@ public static class CarMeshBuilder
       '            Color c = mat.AlbedoColor;',
       '            mat.AlbedoColor = new Color(c.R, c.G, c.B, transparent ? Mathf.Min(baseA, 0.24f) : baseA);',
       '        }',
+      '    }',
+      '',
+      '    private void BuildAssist3D()',
+      '    {',
+      '        _assistMesh.ClearSurfaces();',
+      r.hasSettings
+        ? '        bool apaOn = ViewState.Instance?.Settings?.ApaAssist ?? false;\n        bool modOn = ViewState.Instance?.Settings?.ModAlerts ?? true;'
+        : '        const bool apaOn = false;\n        const bool modOn = true;',
+      '        ModDetection mod = ParkAssistState.CurrentMod;',
+      '        if (!apaOn && !(modOn && mod.Active)) return;',
+      '',
+      '        bool hasGeom = false;',
+      '        void EnsureBegun()',
+      '        {',
+      '            if (!hasGeom)',
+      '            {',
+      '                _assistMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _assistMaterial);',
+      '                hasGeom = true;',
+      '            }',
+      '        }',
+      '',
+      '        if (apaOn)',
+      '        {',
+      '            EnsureBegun();',
+      '            ApaBaySlot[] bays = ParkAssistState.GetBays();',
+      '            int sel = ParkAssistState.SelectedBayIndex;',
+      '            Color sapphire = new(0.36f, 0.74f, 1.0f);',
+      '            Color titanium = new(0.72f, 0.82f, 0.94f);',
+      '            const float yBay = 0.034f;',
+      '',
+      '            for (int i = 0; i < bays.Length; i++)',
+      '            {',
+      '                ApaBaySlot bay = bays[i];',
+      '                bool isSel = i == sel;',
+      '                Vector2 bh = bay.SizeM * 0.5f;',
+      '                Vector3 c0 = new(bay.CenterM.X - bh.X, yBay, bay.CenterM.Y - bh.Y);',
+      '                Vector3 c1 = new(bay.CenterM.X + bh.X, yBay, bay.CenterM.Y - bh.Y);',
+      '                Vector3 c2 = new(bay.CenterM.X + bh.X, yBay, bay.CenterM.Y + bh.Y);',
+      '                Vector3 c3 = new(bay.CenterM.X - bh.X, yBay, bay.CenterM.Y + bh.Y);',
+      '                Color fill = isSel ? new Color(sapphire, 0.16f) : new Color(titanium, 0.05f);',
+      '                AddQuadTo(_assistMesh, c0, c1, c2, c3, fill, fill, fill, fill);',
+      '                Color edge = isSel ? new Color(sapphire, 0.94f) : new Color(titanium, 0.42f);',
+      '                float w = isSel ? 0.065f : 0.038f;',
+      '                AddStripTo(_assistMesh, c0, c1, w, edge);',
+      '                AddStripTo(_assistMesh, c1, c2, w, edge);',
+      '                AddStripTo(_assistMesh, c2, c3, w, edge);',
+      '                AddStripTo(_assistMesh, c3, c0, w, edge);',
+      '                if (isSel)',
+      '                {',
+      '                    var up = new Vector3(0.0f, 0.24f, 0.0f);',
+      '                    Color wallBtm = new(sapphire, 0.30f);',
+      '                    Color wallTop = new(sapphire, 0.0f);',
+      '                    AddQuadTo(_assistMesh, c0, c1, c1 + up, c0 + up, wallBtm, wallBtm, wallTop, wallTop);',
+      '                    AddQuadTo(_assistMesh, c1, c2, c2 + up, c1 + up, wallBtm, wallBtm, wallTop, wallTop);',
+      '                    AddQuadTo(_assistMesh, c2, c3, c3 + up, c2 + up, wallBtm, wallBtm, wallTop, wallTop);',
+      '                    AddQuadTo(_assistMesh, c3, c0, c0 + up, c3 + up, wallBtm, wallBtm, wallTop, wallTop);',
+      '                }',
+      '            }',
+      '',
+      '            ApaBaySlot target = ParkAssistState.GetSelectedBay();',
+      '            ParkAssistState.SampleDockingCurve(CarLengthM * 0.5f, target.CenterM, _apaCurve2D);',
+      '            float halfTrack = CarWidthM * 0.42f;',
+      '            const float yPath = 0.044f;',
+      '            for (int i = 0; i < _apaCurve2D.Length - 1; i++)',
+      '            {',
+      '                Vector2 a2 = _apaCurve2D[i];',
+      '                Vector2 b2 = _apaCurve2D[i + 1];',
+      '                Vector2 dir = (b2 - a2).Normalized();',
+      '                if (dir.LengthSquared() < 0.01f) dir = new Vector2(0.0f, 1.0f);',
+      '                Vector2 n2 = new(-dir.Y * halfTrack, dir.X * halfTrack);',
+      '                Vector3 al = new(a2.X - n2.X, yPath, a2.Y - n2.Y);',
+      '                Vector3 ar = new(a2.X + n2.X, yPath, a2.Y + n2.Y);',
+      '                Vector3 bl = new(b2.X - n2.X, yPath, b2.Y - n2.Y);',
+      '                Vector3 br = new(b2.X + n2.X, yPath, b2.Y + n2.Y);',
+      '                float t = (float)i / (_apaCurve2D.Length - 1);',
+      '                Color rib = new(sapphire, Mathf.Lerp(0.28f, 0.08f, t));',
+      '                AddQuadTo(_assistMesh, al, ar, br, bl, rib, rib, rib, rib);',
+      '                AddStripTo(_assistMesh, al, bl, 0.064f, new Color(sapphire, 0.94f));',
+      '                AddStripTo(_assistMesh, ar, br, 0.064f, new Color(sapphire, 0.94f));',
+      '                if (i % 3 == 1)',
+      '                    AddStripTo(_assistMesh, new Vector3(a2.X, yPath + 0.002f, a2.Y), new Vector3(b2.X, yPath + 0.002f, b2.Y), 0.032f, new Color(0.90f, 0.97f, 1.0f, 0.85f));',
+      '            }',
+      '        }',
+      '',
+      '        if (modOn && mod.Active)',
+      '        {',
+      fault && '            if (!SignalHub.Instance.Camera.GetFault(mod.Camera))',
+      '            {',
+      '                EnsureBegun();',
+      '                float halfL = CarLengthM * 0.5f;',
+      '                float halfW = CarWidthM * 0.5f;',
+      '                float lat = (mod.UvRect.Position.X + mod.UvRect.Size.X * 0.5f - 0.5f) * 2.4f;',
+      '                float d = Mathf.Clamp(mod.DistanceM, 0.45f, FloorRadiusM - halfL - 0.45f);',
+      '                Vector2 centerXz = mod.Camera switch',
+      '                {',
+      '                    Cam.Front => new Vector2(lat, -halfL - d),',
+      '                    Cam.Rear => new Vector2(-lat, halfL + d),',
+      '                    Cam.Left => new Vector2(-halfW - d, lat),',
+      '                    _ => new Vector2(halfW + d, -lat),',
+      '                };',
+      '                const float r = 0.42f;',
+      '                const float yMod = 0.038f;',
+      '                Color amber = new(1.0f, 0.72f, 0.14f);',
+      '                Vector3 m0 = new(centerXz.X - r, yMod, centerXz.Y - r);',
+      '                Vector3 m1 = new(centerXz.X + r, yMod, centerXz.Y - r);',
+      '                Vector3 m2 = new(centerXz.X + r, yMod, centerXz.Y + r);',
+      '                Vector3 m3 = new(centerXz.X - r, yMod, centerXz.Y + r);',
+      '                Color mFill = new(amber, 0.20f);',
+      '                AddQuadTo(_assistMesh, m0, m1, m2, m3, mFill, mFill, mFill, mFill);',
+      '                AddStripTo(_assistMesh, m0, m1, 0.058f, new Color(amber, 0.96f));',
+      '                AddStripTo(_assistMesh, m1, m2, 0.058f, new Color(amber, 0.96f));',
+      '                AddStripTo(_assistMesh, m2, m3, 0.058f, new Color(amber, 0.96f));',
+      '                AddStripTo(_assistMesh, m3, m0, 0.058f, new Color(amber, 0.96f));',
+      '                var beaconH = new Vector3(0.0f, 0.48f, 0.0f);',
+      '                Color bBtm = new(amber, 0.42f);',
+      '                Color bTop = new(amber, 0.0f);',
+      '                AddQuadTo(_assistMesh, m0, m1, m1 + beaconH, m0 + beaconH, bBtm, bBtm, bTop, bTop);',
+      '                AddQuadTo(_assistMesh, m1, m2, m2 + beaconH, m1 + beaconH, bBtm, bBtm, bTop, bTop);',
+      '                AddQuadTo(_assistMesh, m2, m3, m3 + beaconH, m2 + beaconH, bBtm, bBtm, bTop, bTop);',
+      '                AddQuadTo(_assistMesh, m3, m0, m0 + beaconH, m3 + beaconH, bBtm, bBtm, bTop, bTop);',
+      '            }',
+      '        }',
+      '',
+      '        if (hasGeom)',
+      '            _assistMesh.SurfaceEnd();',
       '    }',
       '',
       '    private void ApplyWheelPose()',
@@ -6402,33 +8915,31 @@ public static class CarMeshBuilder
         '        }',
         '    }',
       ),
-      (guides || prox) && block(
-        '',
-        '    private static void AddStripTo(ImmediateMesh mesh, Vector3 from, Vector3 to, float width, Color col)',
-        '    {',
-        '        Vector3 delta = to - from;',
-        '        var across = new Vector3(-delta.Z, 0.0f, delta.X);',
-        '        if (across.LengthSquared() < 0.000001f) return;',
-        '        across = across.Normalized() * width * 0.5f;',
-        '        AddQuadTo(mesh, from - across, from + across, to + across, to - across, col, col, col, col);',
-        '    }',
-        '',
-        '    private static void AddQuadTo(ImmediateMesh mesh, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color ca, Color cb, Color cc, Color cd)',
-        '    {',
-        '        mesh.SurfaceSetColor(ca);',
-        '        mesh.SurfaceAddVertex(a);',
-        '        mesh.SurfaceSetColor(cb);',
-        '        mesh.SurfaceAddVertex(b);',
-        '        mesh.SurfaceSetColor(cc);',
-        '        mesh.SurfaceAddVertex(c);',
-        '        mesh.SurfaceSetColor(ca);',
-        '        mesh.SurfaceAddVertex(a);',
-        '        mesh.SurfaceSetColor(cc);',
-        '        mesh.SurfaceAddVertex(c);',
-        '        mesh.SurfaceSetColor(cd);',
-        '        mesh.SurfaceAddVertex(d);',
-        '    }',
-      ),
+      '',
+      '    private static void AddStripTo(ImmediateMesh mesh, Vector3 from, Vector3 to, float width, Color col)',
+      '    {',
+      '        Vector3 delta = to - from;',
+      '        var across = new Vector3(-delta.Z, 0.0f, delta.X);',
+      '        if (across.LengthSquared() < 0.000001f) return;',
+      '        across = across.Normalized() * width * 0.5f;',
+      '        AddQuadTo(mesh, from - across, from + across, to + across, to - across, col, col, col, col);',
+      '    }',
+      '',
+      '    private static void AddQuadTo(ImmediateMesh mesh, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color ca, Color cb, Color cc, Color cd)',
+      '    {',
+      '        mesh.SurfaceSetColor(ca);',
+      '        mesh.SurfaceAddVertex(a);',
+      '        mesh.SurfaceSetColor(cb);',
+      '        mesh.SurfaceAddVertex(b);',
+      '        mesh.SurfaceSetColor(cc);',
+      '        mesh.SurfaceAddVertex(c);',
+      '        mesh.SurfaceSetColor(ca);',
+      '        mesh.SurfaceAddVertex(a);',
+      '        mesh.SurfaceSetColor(cc);',
+      '        mesh.SurfaceAddVertex(c);',
+      '        mesh.SurfaceSetColor(cd);',
+      '        mesh.SurfaceAddVertex(d);',
+      '    }',
       '',
       '    /// <summary>',
       '    /// Loads the standardized vehicle GLB (Y-up, -Z forward), upgrades PBR materials for',
@@ -6668,6 +9179,19 @@ public static class CarMeshBuilder
     const world = 'Card/ViewportContainer/Viewport/World';
     const wx = car.width / 2 - 0.13; const wz = car.wheelbase / 2;
     const wheel = (name, x, z) => ({ name, type: 'MeshInstance3D', parent: world + '/Car', props: [`transform = ${xform(0, 0, 90, x, 0.34, z)}`, 'mesh = SubResource("Mesh_wheel")'] });
+    const toolBtnProps = (text) => [
+      'unique_name_in_owner = true',
+      `custom_minimum_size = Vector2(0, ${px(r, 38)})`,
+      'layout_mode = 2',
+      'focus_mode = 0',
+      `theme_override_font_sizes/font_size = ${px(r, 12)}`,
+      'theme_override_colors/font_color = Color(0.88, 0.92, 0.98, 0.94)',
+      'theme_override_colors/font_hover_color = Color(0.96, 0.98, 1.0, 1.0)',
+      'theme_override_styles/normal = SubResource("StyleBoxFlat_chassis_btn")',
+      'theme_override_styles/hover = SubResource("StyleBoxFlat_chassis_hover")',
+      'theme_override_styles/pressed = SubResource("StyleBoxFlat_chassis_hover")',
+      `text = "${text}"`,
+    ];
     return tscn(e, sub, [
       { name: 'View3D', type: 'Control', props: ['layout_mode = 3', ...FULL, `script = ${ext(e, 'res://features/view_3d/View3D.cs')}`] },
       { name: 'Card', type: 'Panel', parent: '.', props: ['clip_children = 2', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"Mask"'] },
@@ -6681,6 +9205,7 @@ public static class CarMeshBuilder
       { name: 'Bowl', type: 'MeshInstance3D', parent: world, props: ['unique_name_in_owner = true'] },
       guides && { name: 'Guidelines3D', type: 'MeshInstance3D', parent: world, props: ['unique_name_in_owner = true'] },
       prox && { name: 'Proximity3D', type: 'MeshInstance3D', parent: world, props: ['unique_name_in_owner = true'] },
+      { name: 'Assist3D', type: 'MeshInstance3D', parent: world, props: ['unique_name_in_owner = true'] },
       { name: 'Car', type: 'Node3D', parent: world, props: ['unique_name_in_owner = true'] },
       { name: 'Body', type: 'MeshInstance3D', parent: world + '/Car', props: ['unique_name_in_owner = true', 'material_override = SubResource("Material_paint")'] },
       wheel('WheelFrontLeft', -wx, -wz), wheel('WheelFrontRight', wx, -wz), wheel('WheelRearLeft', -wx, wz), wheel('WheelRearRight', wx, wz),
@@ -6689,7 +9214,9 @@ public static class CarMeshBuilder
       { name: 'Edge', type: 'Panel', parent: '.', props: ['layout_mode = 1', ...FULL, 'mouse_filter = 2', 'theme_type_variation = &"Edge"'] },
       ...safeArea('.'),
       ...pill(r, 'Safe/Chrome', 'HintPill', '360° 3D ORBIT  ·  DRAG TO ROTATE', 'bl'),
-      r.hasSettings && { name: 'ChassisBtn', type: 'Button', parent: 'Safe/Chrome', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(0, ${px(r, 38)})`, 'layout_mode = 1', 'anchors_preset = 3', 'anchor_left = 1.0', 'anchor_top = 1.0', 'anchor_right = 1.0', 'anchor_bottom = 1.0', `offset_left = ${-g}.0`, `offset_top = ${-g}.0`, `offset_right = ${-g}.0`, `offset_bottom = ${-g}.0`, 'grow_horizontal = 0', 'grow_vertical = 0', 'focus_mode = 0', `theme_override_font_sizes/font_size = ${px(r, 12)}`, 'theme_override_colors/font_color = Color(0.88, 0.92, 0.98, 0.94)', 'theme_override_colors/font_hover_color = Color(0.96, 0.98, 1.0, 1.0)', 'theme_override_styles/normal = SubResource("StyleBoxFlat_chassis_btn")', 'theme_override_styles/hover = SubResource("StyleBoxFlat_chassis_hover")', 'theme_override_styles/pressed = SubResource("StyleBoxFlat_chassis_hover")', 'text = "CHASSIS  ·  SOLID"'] },
+      r.hasSettings && { name: 'BottomTools', type: 'HBoxContainer', parent: 'Safe/Chrome', props: ['layout_mode = 1', 'anchors_preset = 3', 'anchor_left = 1.0', 'anchor_top = 1.0', 'anchor_right = 1.0', 'anchor_bottom = 1.0', `offset_left = ${-g}.0`, `offset_top = ${-g}.0`, `offset_right = ${-g}.0`, `offset_bottom = ${-g}.0`, 'grow_horizontal = 0', 'grow_vertical = 0', `theme_override_constants/separation = ${px(r, 10)}`] },
+      r.hasSettings && { name: 'ApaBtn', type: 'Button', parent: 'Safe/Chrome/BottomTools', props: toolBtnProps('APA  ·  OFF') },
+      r.hasSettings && { name: 'ChassisBtn', type: 'Button', parent: 'Safe/Chrome/BottomTools', props: toolBtnProps('CHASSIS  ·  SOLID') },
     ].filter(Boolean));
   }
 
@@ -6851,7 +9378,7 @@ public partial class BlindMirror : Control
       'using Godot;',
       '',
       '/// <summary>',
-      '/// Settings: runtime switches' + (bright ? ' and camera brightness.' : '.') + ' Each check button carries the',
+      '/// Settings: runtime switches' + (bright ? ', camera brightness, and EOL 4-point calibration launcher.' : '.') + ' Each check button carries the',
       '/// ViewSettings flag id in its "flag" metadata.',
       '/// </summary>',
       'public partial class SettingsView : Control',
@@ -6859,6 +9386,7 @@ public partial class BlindMirror : Control
       flags && '    private VBoxContainer _list;',
       bright && '    private HSlider _brightness;',
       bright && '    private Label _brightnessVal;',
+      bright && '    private Button _openCalBtn;',
       '    private CheckButton _mock;',
       '    private MarginContainer _safe;',
       '',
@@ -6867,6 +9395,7 @@ public partial class BlindMirror : Control
       flags && '        _list = GetNode<VBoxContainer>("%List");',
       bright && '        _brightness = GetNode<HSlider>("%Brightness");',
       bright && '        _brightnessVal = GetNodeOrNull<Label>("%BrightnessVal");',
+      bright && '        _openCalBtn = GetNodeOrNull<Button>("%OpenCalBtn");',
       '        _mock = GetNode<CheckButton>("%MockData");',
       '        _safe = GetNode<MarginContainer>("%Safe");',
       flags && block(
@@ -6881,6 +9410,7 @@ public partial class BlindMirror : Control
         '        _brightness.MaxValue = ViewSettings.BrightnessMax;',
         '        _brightness.ValueChanged += OnBrightnessChanged;',
         '        _brightness.DragEnded += OnBrightnessDragEnded;',
+        '        if (_openCalBtn != null) _openCalBtn.Pressed += OnOpenCalPressed;',
       ),
       r.hasSettings && '        if (ViewState.Instance?.Settings != null)',
       r.hasSettings && '            ViewState.Instance.Settings.Changed += Refresh;',
@@ -6893,6 +9423,7 @@ public partial class BlindMirror : Control
       '',
       '    public override void _ExitTree()',
       '    {',
+      bright && '        if (_openCalBtn != null) _openCalBtn.Pressed -= OnOpenCalPressed;',
       r.hasSettings && '        if (ViewState.Instance?.Settings != null)',
       r.hasSettings && '            ViewState.Instance.Settings.Changed -= Refresh;',
       '        VisibilityChanged -= ClaimPanel;',
@@ -6952,6 +9483,11 @@ public partial class BlindMirror : Control
         '    {',
         '        ViewState.Instance?.Settings?.Save();',
         '    }',
+        '',
+        '    private static void OnOpenCalPressed()',
+        '    {',
+        '        ViewState.Instance?.SetServiceCalibrationOpen(true);',
+        '    }',
       ),
       '',
       '    private static void OnMockToggled(bool pressed)',
@@ -6983,9 +9519,393 @@ public partial class BlindMirror : Control
       r.anyCamera && { name: 'Label', type: 'Label', parent: list + '/BrightnessCard/BrightnessRow', props: ['layout_mode = 2', 'size_flags_horizontal = 3', 'text = "Optical exposure & brightness"'] },
       r.anyCamera && { name: 'BrightnessVal', type: 'Label', parent: list + '/BrightnessCard/BrightnessRow', props: ['unique_name_in_owner = true', 'layout_mode = 2', 'theme_type_variation = &"Dim"', 'text = "100%"'] },
       r.anyCamera && { name: 'Brightness', type: 'HSlider', parent: list + '/BrightnessCard/BrightnessRow', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(${px(r, 220)}, ${px(r, 32)})`, 'layout_mode = 2', 'size_flags_vertical = 4', 'tooltip_text = "Camera brightness"', 'min_value = 0.6', 'max_value = 1.4', 'step = 0.05', 'value = 1.0'] },
+      r.anyCamera && { name: 'ServiceCalCard', type: 'PanelContainer', parent: list, props: ['layout_mode = 2', 'theme_type_variation = &"SubCard"'] },
+      r.anyCamera && { name: 'ServiceCalRow', type: 'HBoxContainer', parent: list + '/ServiceCalCard', props: ['layout_mode = 2', `theme_override_constants/separation = ${px(r, 16)}`] },
+      r.anyCamera && { name: 'CalLabel', type: 'Label', parent: list + '/ServiceCalCard/ServiceCalRow', props: ['layout_mode = 2', 'size_flags_horizontal = 3', 'text = "Factory / dealership 4-point camera calibration"'] },
+      r.anyCamera && { name: 'OpenCalBtn', type: 'Button', parent: list + '/ServiceCalCard/ServiceCalRow', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(${px(r, 196)}, ${px(r, 34)})`, 'layout_mode = 2', 'text = "4-POINT CALIBRATOR"'] },
       check('MockData', 'Simulated vehicle telemetry'),
     ].filter(Boolean));
   }
+
+  /* on-target EOL factory & dealership 4-point touchscreen calibration */
+
+  function serviceCalScript(spec, _r) {
+    return cs(block(
+      'using Godot;',
+      '',
+      '/// <summary>',
+      '/// On-target EOL Factory &amp; Dealership 4-Point Touchscreen Camera Calibration Console.',
+      '/// Operators drag four floor-mat target reticles over the live camera feed to solve',
+      '/// 6-DoF extrinsics + Kannala-Brandt radial distortion and persist user://camera_calibration.json.',
+      '/// </summary>',
+      'public partial class ServiceCalView : Control',
+      '{',
+      `    private const float CarLengthM = ${num(spec.vehicle.length)}f;`,
+      `    private const float CarWidthM = ${num(spec.vehicle.width)}f;`,
+      '    private static readonly string[] CamLabels = { "FRONT", "REAR", "LEFT", "RIGHT" };',
+      '    private static readonly string[] CornerTags = { "1 · NL", "2 · NR", "3 · FR", "4 · FL" };',
+      '',
+      '    private CameraView _camView;',
+      '    private Control _pad;',
+      '    private Label _statusLabel;',
+      '    private Label _metricsLabel;',
+      '    private Button[] _camBtns;',
+      '    private Button _solveBtn;',
+      '    private Button _saveBtn;',
+      '    private Button _resetBtn;',
+      '    private Button _closeBtn;',
+      '',
+      '    private Cam _activeCam = Cam.Front;',
+      '    private Vector2[] _cornersUv = new Vector2[4];',
+      '    private int _dragIndex = -1;',
+      '    private float _lastRmsePx;',
+      '    private bool _lastConverged = true;',
+      '',
+      '    public override void _Ready()',
+      '    {',
+      '        _camView = GetNode<CameraView>("%CalCameraView");',
+      '        _pad = GetNode<Control>("%CalPad");',
+      '        _statusLabel = GetNode<Label>("%SolveStatus");',
+      '        _metricsLabel = GetNode<Label>("%CalMetricsLabel");',
+      '        _camBtns = new[]',
+      '        {',
+      '            GetNode<Button>("%CamBtn0"),',
+      '            GetNode<Button>("%CamBtn1"),',
+      '            GetNode<Button>("%CamBtn2"),',
+      '            GetNode<Button>("%CamBtn3"),',
+      '        };',
+      '        _solveBtn = GetNode<Button>("%SolveBtn");',
+      '        _saveBtn = GetNode<Button>("%SaveCalBtn");',
+      '        _resetBtn = GetNode<Button>("%ResetCalBtn");',
+      '        _closeBtn = GetNode<Button>("%CloseCalBtn");',
+      '',
+      '        for (int i = 0; i < _camBtns.Length; i++)',
+      '        {',
+      '            int camIdx = i;',
+      '            _camBtns[i].Pressed += () => SelectCamera((Cam)camIdx);',
+      '        }',
+      '        _solveBtn.Pressed += RunSolveFromHandles;',
+      '        _saveBtn.Pressed += OnSavePressed;',
+      '        _resetBtn.Pressed += OnResetPressed;',
+      '        _closeBtn.Pressed += OnClosePressed;',
+      '',
+      '        _pad.Draw += OnPadDraw;',
+      '        _pad.GuiInput += OnPadGuiInput;',
+      '        _pad.Resized += _pad.QueueRedraw;',
+      '        CameraCalibration.Changed += RefreshMetrics;',
+      '',
+      '        SelectCamera(Cam.Front);',
+      '    }',
+      '',
+      '    public override void _ExitTree()',
+      '    {',
+      '        if (_pad != null)',
+      '        {',
+      '            _pad.Draw -= OnPadDraw;',
+      '            _pad.GuiInput -= OnPadGuiInput;',
+      '            _pad.Resized -= _pad.QueueRedraw;',
+      '        }',
+      '        CameraCalibration.Changed -= RefreshMetrics;',
+      '        if (_solveBtn != null) _solveBtn.Pressed -= RunSolveFromHandles;',
+      '        if (_saveBtn != null) _saveBtn.Pressed -= OnSavePressed;',
+      '        if (_resetBtn != null) _resetBtn.Pressed -= OnResetPressed;',
+      '        if (_closeBtn != null) _closeBtn.Pressed -= OnClosePressed;',
+      '    }',
+      '',
+      '    public void SelectCamera(Cam cam)',
+      '    {',
+      '        _activeCam = cam;',
+      '        _dragIndex = -1;',
+      '        if (_camView != null) _camView.Cam = cam;',
+      '        for (int i = 0; i < _camBtns.Length; i++)',
+      '            _camBtns[i].SetPressedNoSignal(i == (int)cam);',
+      '        CameraCalProfile cal = CameraCalibration.GetCamera(cam);',
+      '        _cornersUv = HomographyCalibrator.ProjectQuadToUv(cam, cal, CarLengthM, CarWidthM);',
+      '        _lastRmsePx = 0.0f;',
+      '        _lastConverged = true;',
+      '        UpdateStatusText($"READY  ·  {CamLabels[(int)cam]} TARGET MAT", new Color(0.35f, 0.78f, 1.0f));',
+      '        RefreshMetrics();',
+      '        _pad?.QueueRedraw();',
+      '    }',
+      '',
+      '    public CalSolveResult SetObservedQuadAndSolve(Vector2[] observedUvs)',
+      '    {',
+      '        if (observedUvs != null && observedUvs.Length >= 4)',
+      '        {',
+      '            for (int i = 0; i < 4; i++)',
+      '                _cornersUv[i] = new Vector2(Mathf.Clamp(observedUvs[i].X, 0.04f, 0.96f), Mathf.Clamp(observedUvs[i].Y, 0.06f, 0.96f));',
+      '        }',
+      '        return SolveAndApply();',
+      '    }',
+      '',
+      '    private void RunSolveFromHandles() => SolveAndApply();',
+      '',
+      '    private CalSolveResult SolveAndApply()',
+      '    {',
+      '        CameraCalProfile seed = CameraCalibration.GetCamera(_activeCam);',
+      '        CalSolveResult res = HomographyCalibrator.SolveFromQuad(_activeCam, seed, _cornersUv, CarLengthM, CarWidthM);',
+      '        _lastRmsePx = res.RmsePx;',
+      '        _lastConverged = res.Converged;',
+      '        CameraCalibration.SetCamera(_activeCam, res.Profile);',
+      '        Color col = res.Converged ? new Color(0.26f, 0.92f, 0.62f) : new Color(1.0f, 0.74f, 0.24f);',
+      '        string badge = res.Converged ? "CONVERGED" : "HIGH RESIDUAL";',
+      '        UpdateStatusText($"{badge}  ·  RMSE {res.RmsePx:0.00} PX", col);',
+      '        RefreshMetrics();',
+      '        _pad?.QueueRedraw();',
+      '        return res;',
+      '    }',
+      '',
+      '    private void OnSavePressed()',
+      '    {',
+      '        Error err = CameraCalibration.SaveOverride();',
+      '        if (err == Error.Ok)',
+      '            UpdateStatusText("SAVED  ·  user://camera_calibration.json", new Color(0.26f, 0.92f, 0.62f));',
+      '        else',
+      '            UpdateStatusText($"SAVE ERROR  ·  {err}", new Color(1.0f, 0.38f, 0.36f));',
+      '    }',
+      '',
+      '    private void OnResetPressed()',
+      '    {',
+      '        CameraCalibration.ResetOverrides();',
+      '        SelectCamera(_activeCam);',
+      '        UpdateStatusText("FACTORY CALIBRATION RESTORED", new Color(0.35f, 0.78f, 1.0f));',
+      '    }',
+      '',
+      '    private static void OnClosePressed() => ViewState.Instance?.SetServiceCalibrationOpen(false);',
+      '',
+      '    private void UpdateStatusText(string text, Color color)',
+      '    {',
+      '        if (_statusLabel == null) return;',
+      '        _statusLabel.Text = text;',
+      '        _statusLabel.AddThemeColorOverride("font_color", color);',
+      '    }',
+      '',
+      '    private void RefreshMetrics()',
+      '    {',
+      '        if (_metricsLabel == null) return;',
+      '        CameraCalProfile p = CameraCalibration.GetCamera(_activeCam);',
+      '        Vector2[] mat = HomographyCalibrator.DefaultTargetQuadMeters(_activeCam, CarLengthM, CarWidthM);',
+      '        _metricsLabel.Text =',
+      '            $"CAMERA       {CamLabels[(int)_activeCam]} ({(int)_activeCam})\\n" +',
+      '            $"HEIGHT       {p.HeightM:0.00} m\\n" +',
+      '            $"PITCH        {p.PitchDeg:0.00}°\\n" +',
+      '            $"ROLL         {p.RollDeg:+0.00;-0.00;0.00}°\\n" +',
+      '            $"YAW OFFSET   {p.YawOffsetDeg:+0.00;-0.00;0.00}°\\n" +',
+      '            $"HORIZ FOV    {p.FovDeg:0.0}°\\n" +',
+      '            $"RADIAL K1    {p.K1:+0.000;-0.000;0.000}\\n" +',
+      '            $"RADIAL K2    {p.K2:+0.000;-0.000;0.000}\\n" +',
+      '            $"RESIDUAL     {_lastRmsePx:0.00} px ({(_lastConverged ? "OK" : "CHECK")})\\n\\n" +',
+      '            $"TARGET FLOOR MAT (Y = 0 m)\\n" +',
+      '            $"  NL ({mat[0].X:+0.00;-0.00}, {mat[0].Y:+0.00;-0.00}) m\\n" +',
+      '            $"  NR ({mat[1].X:+0.00;-0.00}, {mat[1].Y:+0.00;-0.00}) m\\n" +',
+      '            $"  FR ({mat[2].X:+0.00;-0.00}, {mat[2].Y:+0.00;-0.00}) m\\n" +',
+      '            $"  FL ({mat[3].X:+0.00;-0.00}, {mat[3].Y:+0.00;-0.00}) m";',
+      '    }',
+      '',
+      '    private void OnPadGuiInput(InputEvent @event)',
+      '    {',
+      '        if (_pad == null || _pad.Size.X < 16.0f || _pad.Size.Y < 16.0f) return;',
+      '        Vector2 sz = _pad.Size;',
+      '',
+      '        if (@event is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)',
+      '        {',
+      '            if (mb.Pressed)',
+      '            {',
+      '                _dragIndex = PickHandle(mb.Position, sz);',
+      '                if (_dragIndex >= 0) _pad.AcceptEvent();',
+      '            }',
+      '            else if (_dragIndex >= 0)',
+      '            {',
+      '                _dragIndex = -1;',
+      '                SolveAndApply();',
+      '                _pad.AcceptEvent();',
+      '            }',
+      '        }',
+      '        else if (@event is InputEventMouseMotion mm && _dragIndex >= 0)',
+      '        {',
+      '            MoveHandle(_dragIndex, mm.Position, sz);',
+      '            _pad.AcceptEvent();',
+      '        }',
+      '        else if (@event is InputEventScreenTouch st)',
+      '        {',
+      '            if (st.Pressed)',
+      '            {',
+      '                _dragIndex = PickHandle(st.Position, sz);',
+      '                if (_dragIndex >= 0) _pad.AcceptEvent();',
+      '            }',
+      '            else if (_dragIndex >= 0)',
+      '            {',
+      '                _dragIndex = -1;',
+      '                SolveAndApply();',
+      '                _pad.AcceptEvent();',
+      '            }',
+      '        }',
+      '        else if (@event is InputEventScreenDrag sd && _dragIndex >= 0)',
+      '        {',
+      '            MoveHandle(_dragIndex, sd.Position, sz);',
+      '            _pad.AcceptEvent();',
+      '        }',
+      '    }',
+      '',
+      '    private int PickHandle(Vector2 posPx, Vector2 sz)',
+      '    {',
+      '        int best = -1;',
+      '        float bestDist = 42.0f;',
+      '        for (int i = 0; i < 4; i++)',
+      '        {',
+      '            Vector2 hPx = _cornersUv[i] * sz;',
+      '            float d = hPx.DistanceTo(posPx);',
+      '            if (d < bestDist)',
+      '            {',
+      '                bestDist = d;',
+      '                best = i;',
+      '            }',
+      '        }',
+      '        return best;',
+      '    }',
+      '',
+      '    private void MoveHandle(int idx, Vector2 posPx, Vector2 sz)',
+      '    {',
+      '        _cornersUv[idx] = new Vector2(',
+      '            Mathf.Clamp(posPx.X / sz.X, 0.04f, 0.96f),',
+      '            Mathf.Clamp(posPx.Y / sz.Y, 0.06f, 0.96f));',
+      '        _pad.QueueRedraw();',
+      '    }',
+      '',
+      '    private void OnPadDraw()',
+      '    {',
+      '        Vector2 sz = _pad.Size;',
+      '        if (sz.X < 32.0f || sz.Y < 32.0f) return;',
+      '',
+      '        Color sapphire = new(0.35f, 0.75f, 1.0f);',
+      '        Color emerald = new(0.24f, 0.90f, 0.60f);',
+      '        Color amber = new(1.0f, 0.74f, 0.20f);',
+      '',
+      '        // Reprojected 5x5 ground floor-mat grid using current solved 6-DoF + Kannala-Brandt pose',
+      '        CameraCalProfile cal = CameraCalibration.GetCamera(_activeCam);',
+      '        Vector2[] mat = HomographyCalibrator.DefaultTargetQuadMeters(_activeCam, CarLengthM, CarWidthM);',
+      '        const int gridN = 5;',
+      '        var gridPx = new Vector2[gridN + 1, gridN + 1];',
+      '        var gridOk = new bool[gridN + 1, gridN + 1];',
+      '        for (int iu = 0; iu <= gridN; iu++)',
+      '        {',
+      '            float fu = (float)iu / gridN;',
+      '            Vector2 nearPt = mat[0].Lerp(mat[1], fu);',
+      '            Vector2 farPt = mat[3].Lerp(mat[2], fu);',
+      '            for (int iv = 0; iv <= gridN; iv++)',
+      '            {',
+      '                float fv = (float)iv / gridN;',
+      '                Vector2 worldXz = nearPt.Lerp(farPt, fv);',
+      '                if (HomographyCalibrator.TryProjectGroundToUv(worldXz, _activeCam, cal, CarLengthM, CarWidthM, out Vector2 uv))',
+      '                {',
+      '                    gridPx[iu, iv] = uv * sz;',
+      '                    gridOk[iu, iv] = true;',
+      '                }',
+      '            }',
+      '        }',
+      '',
+      '        for (int iu = 0; iu <= gridN; iu++)',
+      '        {',
+      '            for (int iv = 0; iv < gridN; iv++)',
+      '            {',
+      '                if (gridOk[iu, iv] && gridOk[iu, iv + 1])',
+      '                    _pad.DrawLine(gridPx[iu, iv], gridPx[iu, iv + 1], new Color(sapphire, iu == 0 || iu == gridN ? 0.85f : 0.44f), iu == 0 || iu == gridN ? 2.2f : 1.3f, true);',
+      '            }',
+      '        }',
+      '        for (int iv = 0; iv <= gridN; iv++)',
+      '        {',
+      '            for (int iu = 0; iu < gridN; iu++)',
+      '            {',
+      '                if (gridOk[iu, iv] && gridOk[iu + 1, iv])',
+      '                    _pad.DrawLine(gridPx[iu, iv], gridPx[iu + 1, iv], new Color(sapphire, iv == 0 || iv == gridN ? 0.85f : 0.44f), iv == 0 || iv == gridN ? 2.2f : 1.3f, true);',
+      '            }',
+      '        }',
+      '',
+      '        // Observed operator target quad',
+      '        var quadPx = new Vector2[4];',
+      '        for (int i = 0; i < 4; i++) quadPx[i] = _cornersUv[i] * sz;',
+      '        _pad.DrawColoredPolygon(quadPx, new Color(sapphire.R, sapphire.G, sapphire.B, 0.08f));',
+      '        for (int i = 0; i < 4; i++)',
+      '        {',
+      '            Vector2 a = quadPx[i];',
+      '            Vector2 b = quadPx[(i + 1) % 4];',
+      '            _pad.DrawLine(a, b, new Color(0.0f, 0.0f, 0.0f, 0.55f), 4.4f, true);',
+      '            _pad.DrawLine(a, b, new Color(emerald, 0.92f), 2.0f, true);',
+      '        }',
+      '',
+      '        // Optical center principal crosshair',
+      '        Vector2 centerPx = sz * 0.5f + new Vector2(cal.PrincipalX, cal.PrincipalY) * sz * 0.5f;',
+      '        _pad.DrawLine(centerPx + new Vector2(-12.0f, 0.0f), centerPx + new Vector2(12.0f, 0.0f), new Color(1.0f, 1.0f, 1.0f, 0.45f), 1.4f, true);',
+      '        _pad.DrawLine(centerPx + new Vector2(0.0f, -12.0f), centerPx + new Vector2(0.0f, 12.0f), new Color(1.0f, 1.0f, 1.0f, 0.45f), 1.4f, true);',
+      '',
+      '        // 4 Draggable Target Reticles',
+      '        Font font = GetThemeDefaultFont();',
+      '        int fsize = Mathf.Max(12, (int)(sz.Y * 0.024f));',
+      '        for (int i = 0; i < 4; i++)',
+      '        {',
+      '            Vector2 p = quadPx[i];',
+      '            bool active = _dragIndex == i;',
+      '            Color ring = active ? amber : emerald;',
+      '            _pad.DrawCircle(p, active ? 22.0f : 17.0f, new Color(0.02f, 0.04f, 0.07f, 0.72f));',
+      '            _pad.DrawArc(p, active ? 21.0f : 16.0f, 0.0f, Mathf.Tau, 28, ring, 2.4f, true);',
+      '            _pad.DrawLine(p + new Vector2(-10.0f, 0.0f), p + new Vector2(10.0f, 0.0f), new Color(ring, 0.85f), 1.5f, true);',
+      '            _pad.DrawLine(p + new Vector2(0.0f, -10.0f), p + new Vector2(0.0f, 10.0f), new Color(ring, 0.85f), 1.5f, true);',
+      '            _pad.DrawCircle(p, 3.6f, Colors.White);',
+      '',
+      '            string tag = CornerTags[i];',
+      '            Vector2 tdim = font.GetStringSize(tag, HorizontalAlignment.Left, -1, fsize);',
+      '            var pillRect = new Rect2(p + new Vector2(18.0f, -fsize * 0.8f - 4.0f), new Vector2(tdim.X + 14.0f, fsize + 8.0f));',
+      '            if (pillRect.End.X > sz.X - 8.0f) pillRect.Position = new Vector2(p.X - 18.0f - pillRect.Size.X, pillRect.Position.Y);',
+      '            _pad.DrawRect(pillRect, new Color(0.03f, 0.05f, 0.08f, 0.88f));',
+      '            _pad.DrawRect(pillRect, new Color(ring, 0.65f), false, 1.2f);',
+      '            _pad.DrawString(font, pillRect.Position + new Vector2(7.0f, fsize + 1.0f), tag, HorizontalAlignment.Left, -1, fsize, Colors.White);',
+      '        }',
+      '    }',
+      '}',
+    ));
+  }
+
+  function serviceCalScene(r) {
+    const e = [S.script('res://features/service_cal/ServiceCalView.cs'), S.script(CAMERA_VIEW)];
+    const pad = px(r, 14);
+    const sub = [
+      { type: 'StyleBoxFlat', id: 'StyleBoxFlat_scal_bg', props: [`content_margin_left = ${pad}.0`, `content_margin_top = ${pad}.0`, `content_margin_right = ${pad}.0`, `content_margin_bottom = ${pad}.0`, 'bg_color = Color(0.032, 0.042, 0.062, 0.94)', 'border_width_left = 1', 'border_width_top = 1', 'border_width_right = 1', 'border_width_bottom = 1', 'border_color = Color(0.76, 0.86, 0.98, 0.20)', `corner_radius_top_left = ${px(r, 14)}`, `corner_radius_top_right = ${px(r, 14)}`, `corner_radius_bottom_right = ${px(r, 14)}`, `corner_radius_bottom_left = ${px(r, 14)}`] },
+    ];
+    const camBtn = (idx, label) => ({
+      name: `CamBtn${idx}`,
+      type: 'Button',
+      parent: 'Margin/Root/Header/HeaderRow',
+      props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(${px(r, 94)}, ${px(r, 34)})`, 'layout_mode = 2', 'toggle_mode = true', idx === 0 && 'button_pressed = true', `text = "${label}"`],
+    });
+    return tscn(e, sub, [
+      { name: 'ServiceCal', type: 'Control', props: ['layout_mode = 3', ...FULL, `script = ${ext(e, e[0].path)}`] },
+      { name: 'Backdrop', type: 'ColorRect', parent: '.', props: ['layout_mode = 1', ...FULL, 'color = Color(0.018, 0.024, 0.036, 0.97)'] },
+      { name: 'Margin', type: 'MarginContainer', parent: '.', props: ['layout_mode = 1', ...FULL, ...margins(px(r, 18))] },
+      { name: 'Root', type: 'VBoxContainer', parent: 'Margin', props: ['layout_mode = 2', `theme_override_constants/separation = ${px(r, 12)}`] },
+      { name: 'Header', type: 'PanelContainer', parent: 'Margin/Root', props: ['layout_mode = 2', 'theme_override_styles/panel = SubResource("StyleBoxFlat_scal_bg")'] },
+      { name: 'HeaderRow', type: 'HBoxContainer', parent: 'Margin/Root/Header', props: ['layout_mode = 2', `theme_override_constants/separation = ${px(r, 10)}`] },
+      { name: 'HeaderTitle', type: 'Label', parent: 'Margin/Root/Header/HeaderRow', props: ['layout_mode = 2', 'size_flags_horizontal = 3', `theme_override_font_sizes/font_size = ${px(r, 15)}`, 'text = "EOL FACTORY & DEALERSHIP  ·  6-DOF 4-POINT CALIBRATION"'] },
+      camBtn(0, 'FRONT'),
+      camBtn(1, 'REAR'),
+      camBtn(2, 'LEFT'),
+      camBtn(3, 'RIGHT'),
+      { name: 'SolveStatus', type: 'Label', parent: 'Margin/Root/Header/HeaderRow', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(${px(r, 230)}, 0)`, 'layout_mode = 2', 'horizontal_alignment = 2', `theme_override_font_sizes/font_size = ${px(r, 13)}`, 'text = "READY  ·  FRONT TARGET MAT"'] },
+      { name: 'CloseCalBtn', type: 'Button', parent: 'Margin/Root/Header/HeaderRow', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(${px(r, 110)}, ${px(r, 34)})`, 'layout_mode = 2', 'text = "CLOSE  ✕"'] },
+      { name: 'Content', type: 'HBoxContainer', parent: 'Margin/Root', props: ['layout_mode = 2', 'size_flags_vertical = 3', `theme_override_constants/separation = ${px(r, 12)}`] },
+      { name: 'ViewportFrame', type: 'Panel', parent: 'Margin/Root/Content', props: ['clip_children = 2', 'layout_mode = 2', 'size_flags_horizontal = 3', 'size_flags_vertical = 3', 'theme_type_variation = &"Mask"'] },
+      { name: 'CalCameraView', type: 'Control', parent: 'Margin/Root/Content/ViewportFrame', props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 2', `script = ${ext(e, CAMERA_VIEW)}`, 'Cam = 0', 'AllowOpticsModes = false'] },
+      { name: 'CalPad', type: 'Control', parent: 'Margin/Root/Content/ViewportFrame', props: ['unique_name_in_owner = true', 'layout_mode = 1', ...FULL, 'mouse_filter = 0'] },
+      { name: 'SideCard', type: 'PanelContainer', parent: 'Margin/Root/Content', props: [`custom_minimum_size = Vector2(${px(r, 336)}, 0)`, 'layout_mode = 2', 'theme_override_styles/panel = SubResource("StyleBoxFlat_scal_bg")'] },
+      { name: 'SideCol', type: 'VBoxContainer', parent: 'Margin/Root/Content/SideCard', props: ['layout_mode = 2', `theme_override_constants/separation = ${px(r, 10)}`] },
+      { name: 'SideEyebrow', type: 'Label', parent: 'Margin/Root/Content/SideCard/SideCol', props: ['layout_mode = 2', 'theme_type_variation = &"Dim"', `theme_override_font_sizes/font_size = ${px(r, 11)}`, 'text = "6-DOF EXTRINSICS  ·  KANNALA-BRANDT"'] },
+      { name: 'CalMetricsLabel', type: 'Label', parent: 'Margin/Root/Content/SideCard/SideCol', props: ['unique_name_in_owner = true', 'layout_mode = 2', 'size_flags_vertical = 3', `theme_override_font_sizes/font_size = ${px(r, 13)}`, 'text = "CAMERA  FRONT"'] },
+      { name: 'GuideHint', type: 'Label', parent: 'Margin/Root/Content/SideCard/SideCol', props: ['layout_mode = 2', 'theme_type_variation = &"Dim"', 'autowrap_mode = 3', `theme_override_font_sizes/font_size = ${px(r, 12)}`, 'text = "Drag the 4 floor-mat corner reticles onto physical targets to auto-solve 6-DoF pose and k1 radial lens parameters."'] },
+      { name: 'SolveBtn', type: 'Button', parent: 'Margin/Root/Content/SideCard/SideCol', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(0, ${px(r, 38)})`, 'layout_mode = 2', 'text = "AUTO-SOLVE 6-DOF"'] },
+      { name: 'SaveCalBtn', type: 'Button', parent: 'Margin/Root/Content/SideCard/SideCol', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(0, ${px(r, 38)})`, 'layout_mode = 2', 'text = "SAVE TO ECU (user://)"'] },
+      { name: 'ResetCalBtn', type: 'Button', parent: 'Margin/Root/Content/SideCard/SideCol', props: ['unique_name_in_owner = true', `custom_minimum_size = Vector2(0, ${px(r, 36)})`, 'layout_mode = 2', 'text = "RESET FACTORY DEFAULTS"'] },
+    ]);
+  }
+
 
   /* early rear camera */
 
@@ -7207,6 +10127,7 @@ public partial class BlindMirror : Control
       `    private static readonly int[] SafeMargins = { ${r.layout.safe.left}, ${r.layout.safe.top}, ${r.layout.safe.right}, ${r.layout.safe.bottom} };`,
       gear && '    private static readonly string[] Gears = { "P", "R", "N", "D" };',
       r.early && '    private const string EarlyRvcPath = "res://features/early_rvc/early_rvc.tscn";',
+      r.anyCamera && '    private const string ServiceCalPath = "res://features/service_cal/service_cal.tscn";',
       diag && '    private const string DiagHudPath = "res://common/diagnostics/diagnostics_hud.tscn";',
       '',
       '    private Control _stage;',
@@ -7233,6 +10154,7 @@ public partial class BlindMirror : Control
       '    private readonly Dictionary<StringName, Control> _views = new();',
       '    private readonly Dictionary<StringName, Control> _overlays = new();',
       r.early && '    private Control _early;',
+      r.anyCamera && '    private Control _serviceCal;',
       '',
       '    public override void _Ready()',
       '    {',
@@ -7320,6 +10242,8 @@ public partial class BlindMirror : Control
       '        vs.ModeChanged += OnModeChanged;',
       '        vs.ViewRequested += ShowView;',
       hold && '        vs.HoldChanged += OnHoldChanged;',
+      r.anyCamera && '        vs.ServiceCalibrationChanged += OnServiceCalibrationChanged;',
+      r.anyCamera && '        if (vs.ServiceCalibrationOpen) OnServiceCalibrationChanged(true);',
       '        RefreshLayers();',
       banner && '        RefreshSafetyBanner();',
       '    }',
@@ -7345,10 +10269,29 @@ public partial class BlindMirror : Control
       '            vs.ModeChanged -= OnModeChanged;',
       '            vs.ViewRequested -= ShowView;',
       hold && '            vs.HoldChanged -= OnHoldChanged;',
+      r.anyCamera && '            vs.ServiceCalibrationChanged -= OnServiceCalibrationChanged;',
       '        }',
       '    }',
       '',
       '    private void OnOpenButtonPressed() => ViewState.Instance.OpenView();',
+      r.anyCamera && block(
+        '',
+        '    private void OnServiceCalibrationChanged(bool open)',
+        '    {',
+        '        if (open && _serviceCal == null && ResourceLoader.Exists(ServiceCalPath))',
+        '        {',
+        '            _serviceCal = InstantiateFeature(ServiceCalPath);',
+        '            if (_serviceCal != null)',
+        '            {',
+        '                _serviceCal.ZIndex = 22;',
+        '                AddChild(_serviceCal);',
+        banner && '                if (_safetyBanner != null) MoveChild(_safetyBanner, GetChildCount() - 1);',
+        '            }',
+        '        }',
+        '        if (_serviceCal != null)',
+        '            _serviceCal.Visible = open;',
+        '    }',
+      ),
       r.has('camera.fault') && block(
         '',
         `    private void OnCameraFaultChanged(Cam _index, bool _faulted) { RefreshCamHealth();${banner ? ' RefreshSafetyBanner();' : ''} }`,
@@ -7383,12 +10326,15 @@ public partial class BlindMirror : Control
         '        }',
         '    }',
       ),
-      diag && block(
+      (diag || r.anyCamera) && block(
         '',
         '    public override void _UnhandledKeyInput(InputEvent @event)',
         '    {',
-        '        if (@event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.F12)',
-        '            ViewState.Instance.ToggleDiagnostics();',
+        '        if (@event is InputEventKey key && key.Pressed && !key.Echo)',
+        '        {',
+        diag && '            if (key.Keycode == Key.F12) ViewState.Instance.ToggleDiagnostics();',
+        r.anyCamera && '            if (key.Keycode == Key.F9) ViewState.Instance.SetServiceCalibrationOpen(!ViewState.Instance.ServiceCalibrationOpen);',
+        '        }',
         '    }',
       ),
       '',
@@ -8075,23 +11021,61 @@ public partial class CheckDependencies : SceneTree
         artifacts: ['common/camera/CameraCalibration.cs', 'common/camera/calibration.json'],
         verification: ['TC-CAL-001'],
       });
+      entries.push({
+        reqId: 'REQ-CAL-002',
+        aspice: 'SWE.3 / SWE.6',
+        title: 'On-Target EOL Factory & Dealership 4-Point Touchscreen Calibration',
+        specification: 'HomographyCalibrator and isolated ServiceCalView shall solve 6-DoF extrinsics + Kannala-Brandt radial distortion from 4 floor-mat target corners and persist user://camera_calibration.json.',
+        sourceDocs: [specFile],
+        artifacts: ['common/camera/HomographyCalibrator.cs', 'features/service_cal/ServiceCalView.cs', 'features/service_cal/service_cal.tscn'],
+        verification: ['TC-CAL-002'],
+      });
+      entries.push({
+        reqId: 'REQ-OPT-001',
+        aspice: 'SWE.3 / SWE.4',
+        title: 'Photometric 4-Camera Seam Auto-Exposure & Temporal ClearSight Ground Memory',
+        specification: `PhotometricBalancer shall equalize per-camera RGB exposure gains across the 4 diagonal overlap zones${r.on('view_3d') ? ' and ClearSightMemory shall advect underbody road history by wheel-speed & steering yaw odometry' : ''}.`,
+        sourceDocs: [specFile],
+        artifacts: [
+          'common/camera/PhotometricBalancer.cs',
+          ...(r.on('view_3d') ? ['common/camera/ClearSightMemory.cs', 'common/bowl/bowl_projection.gdshader'] : []),
+          ...(r.has('camera.feed') ? ['common/car/bev_stitch.gdshader'] : []),
+        ],
+        verification: ['TC-OPT-001'],
+      });
+      entries.push({
+        reqId: 'REQ-ADAS-001',
+        aspice: 'SWE.1 / SWE.6',
+        title: 'Auto-Park (APA) S-Curve Maneuver Planner, Hitch Zoom & Moving Object Detection',
+        specification: 'ParkAssistState and CameraView shall provide touch-selectable APA bay slots with C1 Hermite S-curve docking trajectories, clamped MOD hazard overlays, and 2D Trailer Hitch Coupling Zoom (OpticsMode=3).',
+        sourceDocs: [specFile],
+        artifacts: ['common/assist/ParkAssistModel.cs', 'common/camera/CameraView.cs'],
+        verification: ['TC-ADAS-001'],
+      });
     }
 
     if (r.anyCamera && r.hwbuffer.enabled) {
       entries.push({
         reqId: 'REQ-HAL-001',
         aspice: 'SWE.2 / SWE.4',
-        title: 'Zero-Copy C++17 HardwareBuffer / DMA-BUF Video Ingestion & Frozen-Stream Watchdog',
-        specification: `svs::CameraBufferHub (${r.hwbuffer.backend}, ${r.hwbuffer.pixelFormat}, ${r.hwbuffer.frameWidth}x${r.hwbuffer.frameHeight}@${r.hwbuffer.targetFps}fps) shall support lock-safe multi-threaded latest-frame overwrite, ITU-R BT.709 NV12/YUYV conversion, CRC64 frozen-stream detection, and zero DMA-BUF file-descriptor leaks.`,
+        title: 'Zero-Copy C++17 HardwareBuffer / V4L2 DMA-BUF / SocketCAN / AAOS EVS Drivers',
+        specification: `svs::CameraBufferHub (${r.hwbuffer.backend}, ${r.hwbuffer.pixelFormat}, ${r.hwbuffer.frameWidth}x${r.hwbuffer.frameHeight}@${r.hwbuffer.targetFps}fps), V4L2 VIDIOC_EXPBUF DMA-BUF capture, SocketCAN Intel/Motorola DBC telemetry decoder, and AAOS EVS AHardwareBuffer adapter shall operate lock-safely with zero FD leaks.`,
         sourceDocs: [specFile],
         artifacts: [
           'native/hwbuffer_camera/include/svs_camera_buffer_api.h',
           'native/hwbuffer_camera/include/svs_vehicle_bus_api.h',
+          'native/hwbuffer_camera/include/svs_v4l2_capture.h',
+          'native/hwbuffer_camera/include/svs_socketcan_bridge.h',
+          'native/hwbuffer_camera/include/svs_aaos_evs_adapter.h',
           'native/hwbuffer_camera/src/camera_buffer_hub.cpp',
+          'native/hwbuffer_camera/src/v4l2_dmabuf_capture.cpp',
+          'native/hwbuffer_camera/src/socketcan_bridge.cpp',
+          'native/hwbuffer_camera/src/aaos_evs_adapter.cpp',
           'native/hwbuffer_camera/src/hwbuffer_camera_server.cpp',
+          'native/hwbuffer_camera/examples/svs_target_bringup_daemon.cpp',
           'native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp',
         ],
-        verification: ['TC-CPP-001', 'TC-CPP-002', 'TC-CPP-003', 'TC-CPP-004', 'TC-CPP-005'],
+        verification: ['TC-CPP-001', 'TC-CPP-002', 'TC-CPP-003', 'TC-CPP-004', 'TC-CPP-005', 'TC-CPP-006'],
       });
     }
 
@@ -8324,6 +11308,9 @@ Produces:
       r.early && '        RunCase("TC-SM-002", "REQ-SAF-002", "Early Boot RVC preemption & standby handoff", VerifyEarlyRvc);',
       '        await RunCaseAsync("TC-WDG-001", "REQ-SAF-003", "Safety degradation, fault ring cap & bus watchdog", VerifyFaultAndWatchdogAsync);',
       r.anyCamera && '        RunCase("TC-CAL-001", "REQ-CAL-001", "Per-camera calibration profile validation", VerifyCalibration);',
+      r.anyCamera && '        await RunCaseAsync("TC-CAL-002", "REQ-CAL-002", "On-target 4-point 6-DoF homography solver & calibration console", VerifyServiceCalibratorAsync);',
+      r.anyCamera && '        RunCase("TC-OPT-001", "REQ-OPT-001", "Photometric 4-camera seam gain convergence & ClearSight memory", VerifyPhotometricAndClearSight);',
+      r.anyCamera && '        RunCase("TC-ADAS-001", "REQ-ADAS-001", "Auto-Park S-curve trajectory, MOD clamping & Hitch Zoom optics", VerifyParkAssistAndOptics);',
       r.features.map((f) => `        await RunCaseAsync("TC-UI-${f.id.toUpperCase()}", "REQ-FEAT-${f.id.toUpperCase()}", "${f.title} scene instantiation & frame execution", () => VerifyFeatureSceneAsync("${f.id}", "res://features/${f.id}/${f.id}.tscn"));`),
       '        await RunCaseAsync("TC-UI-SHELL", "REQ-UI-SHELL", "Full cockpit HMI shell integration & view switching", VerifyShellIntegrationAsync);',
       '',
@@ -8360,6 +11347,8 @@ Produces:
       h('vehicle.gear') && '        hub.Vehicle.Gear = Gear.Park;',
       h('vehicle.steering_angle') && '        hub.Vehicle.SteeringAngle = 0.0f;',
       h('vehicle.turn_indicator') && '        hub.Vehicle.TurnIndicator = TurnIndicator.Off;',
+      r.anyCamera && '        ParkAssistState.Reset();',
+      r.anyCamera && '        ViewState.Instance.SetServiceCalibrationOpen(false);',
       '        hub.EvaluateHealth();',
       '        ViewState.Instance.CloseView();',
       '    }',
@@ -8640,6 +11629,77 @@ Produces:
         `            Transform3D mount = CameraRig.Mount((Cam)cam, ${num(spec.vehicle.length)}f, ${num(spec.vehicle.width)}f);`,
         '            Check(mount.Basis.Determinant() > 0.95f, $"Camera {cam} 6-DoF CameraRig mount orthonormal");',
         '        }',
+        '    }',
+        '',
+        '    private async Task VerifyServiceCalibratorAsync()',
+        '    {',
+        '        CameraCalibration.Reload();',
+        '        CameraCalProfile seed = CameraCalibration.GetCamera(Cam.Front).Clone();',
+        '        CameraCalProfile truth = seed.Clone();',
+        '        truth.PitchDeg = Mathf.Clamp(seed.PitchDeg + 2.4f, 5.0f, 60.0f);',
+        '        truth.RollDeg = 1.6f;',
+        '        truth.YawOffsetDeg = -1.5f;',
+        '        truth.FovDeg = Mathf.Clamp(seed.FovDeg - 3.5f, 70.0f, 180.0f);',
+        `        Vector2[] observed = HomographyCalibrator.ProjectQuadToUv(Cam.Front, truth, ${num(spec.vehicle.length)}f, ${num(spec.vehicle.width)}f);`,
+        `        CalSolveResult solved = HomographyCalibrator.SolveFromQuad(Cam.Front, seed, observed, ${num(spec.vehicle.length)}f, ${num(spec.vehicle.width)}f);`,
+        '        Check(solved.Converged && solved.RmsePx < 2.5f, $"HomographyCalibrator 6-DoF solver converged (RMSE={solved.RmsePx:0.00} px)");',
+        '        const string tempCalPath = "user://svs_verify_cal_override.json";',
+        '        Check(CameraCalibration.SaveOverride(tempCalPath) == Error.Ok && FileAccess.FileExists(tempCalPath), "CameraCalibration.SaveOverride persists JSON calibration to user://");',
+        '        CameraCalibration.ResetOverrides(tempCalPath);',
+        '        Check(!FileAccess.FileExists(tempCalPath), "CameraCalibration.ResetOverrides removes temporary override");',
+        '        await VerifyFeatureSceneAsync("service_cal", "res://features/service_cal/service_cal.tscn");',
+        '    }',
+        '',
+        '    private void VerifyPhotometricAndClearSight()',
+        '    {',
+        '        float[] camExp = { 1.26f, 0.90f, 0.78f, 1.05f };',
+        '        (int A, int B)[] pairs = { (0, 2), (0, 3), (1, 2), (1, 3) };',
+        '        var meansA = new Vector3[4];',
+        '        var meansB = new Vector3[4];',
+        '        var valid = new[] { true, true, true, true };',
+        '        var gains = new Vector3[4];',
+        '        Vector3 patch = new(0.42f, 0.44f, 0.46f);',
+        '        for (int p = 0; p < 4; p++)',
+        '        {',
+        '            meansA[p] = patch * camExp[pairs[p].A];',
+        '            meansB[p] = patch * camExp[pairs[p].B];',
+        '        }',
+        '        PhotometricBalancer.SolveFromOverlapMeans(meansA, meansB, valid, gains);',
+        '        for (int c = 0; c < 4; c++)',
+        '            Check(gains[c].X >= PhotometricBalancer.MinGain && gains[c].X <= PhotometricBalancer.MaxGain, $"Camera {c} exposure gain within safety bounds");',
+        '        for (int p = 0; p < 4; p++)',
+        '        {',
+        '            float diff = Mathf.Abs(meansA[p].X * gains[pairs[p].A].X - meansB[p].X * gains[pairs[p].B].X);',
+        '            Check(diff < 0.045f, $"Photometric overlap seam {p} equalized within tolerance (diff={diff:0.000})");',
+        '        }',
+        r.on('view_3d') && block(
+          '        var mem = new ClearSightMemory();',
+          '        mem.EnsureInitialized();',
+          '        Check(mem.Texture != null, "ClearSightMemory allocates RGBA8 ImageTexture");',
+          `        mem.StepOdometry(0.55f, 0.06f, null, false, ${num(spec.vehicle.length)}f, ${num(spec.vehicle.width)}f, Vector3.One);`,
+          '        Check(mem.IsSeeded && mem.AdvectedSteps == 1, "ClearSightMemory seeds & advects underbody history by wheel odometry");',
+        ),
+        '    }',
+        '',
+        '    private void VerifyParkAssistAndOptics()',
+        '    {',
+        '        ParkAssistState.Reset();',
+        '        Check(ParkAssistState.HitTestBay(new Vector2(-2.02f, 1.15f)) == 0, "HitTestBay identifies P1 left parking slot");',
+        '        Check(ParkAssistState.HitTestBay(new Vector2(2.02f, 1.15f)) == 1, "HitTestBay identifies P2 right parking slot");',
+        '        ParkAssistState.SelectBay(0);',
+        '        Check(ParkAssistState.SelectedBayIndex == 0 && ParkAssistState.GetSelectedBay().Code == "P1", "SelectBay switches active target slot");',
+        '        var curve = new Vector2[16];',
+        '        ParkAssistState.SampleDockingCurve(2.35f, ParkAssistState.GetSelectedBay().CenterM, curve);',
+        '        Check(curve[0].DistanceTo(new Vector2(0.0f, 2.35f)) < 1e-3f, "APA S-curve starts at rear bumper origin");',
+        '        Check(curve[^1].DistanceTo(ParkAssistState.GetSelectedBay().CenterM + new Vector2(0.0f, 0.35f)) < 1e-3f, "APA S-curve terminates inside target bay");',
+        '        ParkAssistState.SetModDetection(true, Cam.Rear, new Rect2(-0.4f, 1.5f, 0.95f, 0.95f), 42.0f, "");',
+        '        Check(ParkAssistState.CurrentMod.Active && ParkAssistState.CurrentMod.DistanceM <= 15.0f && ParkAssistState.CurrentMod.UvRect.Position.X >= 0.02f, "MOD target clamps out-of-bounds UV & range");',
+        '        ParkAssistState.ClearModDetection();',
+        '        Check(!ParkAssistState.CurrentMod.Active, "ClearModDetection resets active MOD hazard");',
+        '        ViewState.Instance.Settings.OpticsMode = 3;',
+        '        Check(ViewState.Instance.Settings.OpticsMode == 3, "OpticsMode=3 selects Trailer Hitch Coupling Zoom");',
+        '        ViewState.Instance.Settings.OpticsMode = 0;',
+        '        ParkAssistState.Reset();',
         '    }',
       ),
       '',
@@ -9430,24 +12490,36 @@ ${docs ? '\n## Attached requirements\n\n' + docs + '\n' : ''}`;
     if (r.anyCamera) {
       add('common/camera/calibration.json', cameraCalibrationJson(r), 'Per-camera 6-DoF extrinsics, FOV and radial distortion calibration profile');
       add('common/camera/CameraCalibration.cs', cameraCalibrationCs(r), 'CameraCalibration: loads bundled + optional user:// runtime calibration override');
+      add('common/camera/HomographyCalibrator.cs', homographyCalibratorCs(), 'HomographyCalibrator: on-target 4-point 6-DoF + Kannala-Brandt calibration solver');
+      add('common/camera/PhotometricBalancer.cs', photometricBalancerCs(), 'PhotometricBalancer: closed-loop 4-camera RGB overlap exposure equalizer');
+      add('common/assist/ParkAssistModel.cs', parkAssistModelCs(), 'ParkAssistModel: Auto-Park (APA) bay slots, Hermite S-curve planner & MOD alerts');
       add('common/camera/CameraRig.cs', cameraRig(), 'CameraRig: calibrated 6-DoF camera poses, FOV and radial distortion');
       add('common/camera/CameraPipeline.cs', cameraPipeline(r), 'CameraPipeline autoload: HardwareBuffer server selector + frame-freeze watchdog');
       add('common/camera/camera_dewarp.gdshader', cameraDewarpShader(), 'GLES 3.0 2D Kannala-Brandt fisheye dewarp & 180-deg cylindrical panorama shader');
-      add('common/camera/CameraView.cs', cameraView(), 'CameraView: GPU dewarp, 180-deg panorama, Curb Dual-Wheel Split View, and cross-dissolve');
+      add('common/camera/CameraView.cs', cameraView(r), 'CameraView: GPU dewarp, 180-deg panorama, Curb Dual-Wheel Split, Trailer Hitch Zoom, and cross-dissolve');
       if (r.has('camera.feed')) add('common/car/bev_stitch.gdshader', bevStitchShader(), 'GLES 3.0 live 4-camera orthographic Bird-Eye View ground stitcher');
       add('common/camera/AndroidCameraSource.cs', androidCameraSource(), 'AndroidCameraSource: HardwareBuffer frames through ExternalTexture');
+      add('features/service_cal/service_cal.tscn', serviceCalScene(r), 'On-target EOL factory & dealership 4-point touchscreen calibration scene');
+      add('features/service_cal/ServiceCalView.cs', serviceCalScript(spec, r), 'On-target 4-point touchscreen camera calibration console');
       ['front', 'rear', 'left', 'right'].forEach((c) => copy(`common/mock/feeds/${c}.jpg`, `feeds/${c}.jpg`, `Production ${c} camera frame`));
       copy('common/mock/feeds/bev_top.jpg', 'feeds/bev_top.jpg', 'Production stitched 2D Bird-Eye View (BEV) surround feed');
       if (r.hwbuffer.enabled) {
         add('native/hwbuffer_camera/include/svs_camera_buffer_api.h', hwbufferApiHeader(r), 'Public C++17 svs::CameraBufferHub & extern "C" ABI for any C++ caller');
         add('native/hwbuffer_camera/include/svs_vehicle_bus_api.h', hwbufferVehicleBusHeader(r), 'Header-only C++17 UDP JSON telemetry publisher for VHAL / SOME/IP / SocketCAN');
+        add('native/hwbuffer_camera/include/svs_v4l2_capture.h', hwbufferV4l2Header(r), 'Linux V4L2 VIDIOC_EXPBUF zero-copy DMA-BUF multi-camera capture driver header');
+        add('native/hwbuffer_camera/include/svs_socketcan_bridge.h', hwbufferSocketCanHeader(r), 'Linux SocketCAN (PF_CAN) + Intel/Motorola DBC bitfield telemetry decoder header');
+        add('native/hwbuffer_camera/include/svs_aaos_evs_adapter.h', hwbufferAaosEvsHeader(r), 'Android Automotive OS Extended View System (EVS) AHardwareBuffer C++/JNI adapter header');
         add('native/hwbuffer_camera/src/camera_buffer_hub.cpp', hwbufferHubCpp(r), 'Thread-safe latest-frame HardwareBuffer / DMA-BUF / CPU ring hub');
+        add('native/hwbuffer_camera/src/v4l2_dmabuf_capture.cpp', hwbufferV4l2Cpp(), 'Linux V4L2 VIDIOC_EXPBUF DMA-BUF & mmap ring buffer capture implementation');
+        add('native/hwbuffer_camera/src/socketcan_bridge.cpp', hwbufferSocketCanCpp(), 'Linux SocketCAN raw frame listener & DBC signal decoder -> UDP JSON bridge');
+        add('native/hwbuffer_camera/src/aaos_evs_adapter.cpp', hwbufferAaosEvsCpp(), 'AAOS EVS AHardwareBuffer format introspection & C/JNI entrypoint implementation');
         add('native/hwbuffer_camera/src/hwbuffer_camera_server.h', hwbufferServerHeader(), 'Godot 4 GDExtension HardwareBufferCameraServer header');
         add('native/hwbuffer_camera/src/hwbuffer_camera_server.cpp', hwbufferServerCpp(r), 'Zero-copy ExternalTexture + CPU ImageTexture bridge to SignalHub');
         add('native/hwbuffer_camera/src/register_types.cpp', hwbufferRegisterTypesCpp(), 'GDExtension module registration entry point');
         add('native/hwbuffer_camera/examples/sample_cpp_caller.cpp', hwbufferSampleCallerCpp(r), 'Standalone multi-threaded C++ caller demo (push_hardware_buffer / push_dmabuf / push_cpu_frame)');
-        add('native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp', hwbufferTestsCpp(r), 'Automated C++17 multi-threaded stress, boundary & zero-FD-leak unit test suite (CTest)');
-        add('native/hwbuffer_camera/CMakeLists.txt', hwbufferCMake(r), 'CMake build: svs_hwbuffer_core shared library, CTest suite, demo binary, and optional GDExtension');
+        add('native/hwbuffer_camera/examples/svs_target_bringup_daemon.cpp', hwbufferTargetDaemonCpp(r), 'Turnkey target SoC V4L2 (/dev/video0..3) + SocketCAN (can0) bring-up daemon');
+        add('native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp', hwbufferTestsCpp(r), 'Automated C++17 multi-threaded stress, boundary, DBC & zero-FD-leak unit test suite (CTest)');
+        add('native/hwbuffer_camera/CMakeLists.txt', hwbufferCMake(r), 'CMake build: svs_hwbuffer_core shared library, CTest suite, target daemon, and optional GDExtension');
         add('native/hwbuffer_camera/svs_hwbuffer.gdextension', hwbufferGdExtension(), 'Godot 4 GDExtension library manifest');
         add('native/hwbuffer_camera/.gdignore', '', 'Silences Godot GDExtension loader until CMake builds svs_hwbuffer_gdext');
         add('native/hwbuffer_camera/build/.gdignore', '', 'Keeps Godot from scanning native CMake build output');
@@ -9459,6 +12531,7 @@ ${docs ? '\n## Attached requirements\n\n' + docs + '\n' : ''}`;
       add('features/view_2d/View2D.cs', view2dScript(spec, r), '2D view logic');
     }
     if (on('view_3d')) {
+      add('common/camera/ClearSightMemory.cs', clearSightMemoryCs(), 'ClearSightMemory: temporal wheel-odometry advected underbody ground history');
       add('common/bowl/BowlMeshBuilder.cs', bowlMeshBuilder(), 'BowlMeshBuilder: procedural bowl');
       add('common/bowl/bowl_projection.gdshader', bowlShader(), 'Projects the four feeds onto the bowl with radial distortion compensation');
       add('common/car/CarMeshBuilder.cs', carMeshBuilder(), 'CarMeshBuilder: fallback procedural car body');

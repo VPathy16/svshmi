@@ -57,6 +57,10 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
     'common/theme/ThemeFonts.cs',
     'common/camera/calibration.json',
     'common/camera/CameraCalibration.cs',
+    'common/camera/HomographyCalibrator.cs',
+    'common/camera/PhotometricBalancer.cs',
+    'common/camera/ClearSightMemory.cs',
+    'common/assist/ParkAssistModel.cs',
     'common/camera/CameraPipeline.cs',
     'common/camera/CameraView.cs',
     'common/camera/CameraRig.cs',
@@ -76,14 +80,23 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
     'features/blind_mirror/BlindMirror.cs',
     'features/early_rvc/EarlyRvc.cs',
     'features/settings/SettingsView.cs',
+    'features/service_cal/ServiceCalView.cs',
+    'features/service_cal/service_cal.tscn',
     'shell/Main.cs',
     'native/hwbuffer_camera/include/svs_camera_buffer_api.h',
     'native/hwbuffer_camera/include/svs_vehicle_bus_api.h',
+    'native/hwbuffer_camera/include/svs_v4l2_capture.h',
+    'native/hwbuffer_camera/include/svs_socketcan_bridge.h',
+    'native/hwbuffer_camera/include/svs_aaos_evs_adapter.h',
     'native/hwbuffer_camera/src/camera_buffer_hub.cpp',
+    'native/hwbuffer_camera/src/v4l2_dmabuf_capture.cpp',
+    'native/hwbuffer_camera/src/socketcan_bridge.cpp',
+    'native/hwbuffer_camera/src/aaos_evs_adapter.cpp',
     'native/hwbuffer_camera/src/hwbuffer_camera_server.h',
     'native/hwbuffer_camera/src/hwbuffer_camera_server.cpp',
     'native/hwbuffer_camera/src/register_types.cpp',
     'native/hwbuffer_camera/examples/sample_cpp_caller.cpp',
+    'native/hwbuffer_camera/examples/svs_target_bringup_daemon.cpp',
     'native/hwbuffer_camera/tests/test_camera_buffer_hub.cpp',
     'native/hwbuffer_camera/CMakeLists.txt',
     'native/hwbuffer_camera/svs_hwbuffer.gdextension',
@@ -125,7 +138,7 @@ test('default spec enables 2D + 3D + C++17 HardwareBuffer project with clean vid
   const trace = JSON.parse(files.find((f) => f.path === 'deploy/traceability_matrix.json').content);
   assert.equal(trace.schema, 'svs.traceability.v1');
   assert.equal(trace.summary.coveragePercent, 100);
-  assert.ok(trace.summary.requirementCount >= 14);
+  assert.ok(trace.summary.requirementCount >= 17);
 });
 
 test('generated C++17 HardwareBuffer library compiles cleanly (-Wall -Wextra -Werror) and passes CTest + demo', () => {
@@ -149,7 +162,7 @@ test('generated C++17 HardwareBuffer library compiles cleanly (-Wall -Wextra -We
     assert.match(stdout, /Front consumed=1 bytes=1024/);
 
     const testOut = execFileSync('ctest', ['--test-dir', buildDir, '--output-on-failure', '-V'], { encoding: 'utf8' });
-    assert.match(testOut, /SVS_HWBUFFER_TESTS: PASS suites=5/);
+    assert.match(testOut, /SVS_HWBUFFER_TESTS: PASS suites=6/);
     assert.match(testOut, /100% tests passed, 0 tests failed/);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
